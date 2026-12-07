@@ -19,7 +19,7 @@ are not part of this set.
 | [Continuous integration](ci.md)    | What each automated lane runs, and where its evidence stops                       |
 | [Security policy](../SECURITY.md)  | How to report a problem and which trust boundaries apply                          |
 | [Product](PRODUCT.md)              | Users, purpose, voice, principles, and accessibility commitments                  |
-| [Design system](DESIGN.md)         | The Signal & Ink visual language and cross-platform interaction rules             |
+| [Design system](DESIGN.md)         | The Deep Field visual language and cross-platform interaction rules               |
 
 ## Product and contract references
 
