@@ -4,7 +4,7 @@ import Foundation
 import TransitScienceContracts
 
 /// Writes the radial-velocity artifact contract as an Arrow IPC file.
-public struct ArrowSwiftIPCWriter: ArrowIPCArtifactWriting {
+public struct ArrowSwiftIPCWriter: Sendable {
   /// Creates the concrete Arrow-backed writer used only after its API is compiled.
   public init() {}
 

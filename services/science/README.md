@@ -32,7 +32,7 @@ The dependency sets are intentionally separate:
 | `service`    | FastAPI, Uvicorn              | HTTP transport             |
 | `artifacts`  | PyArrow                       | Arrow IPC artifacts        |
 | `test`       | pytest, HTTPX2, Ruff, Pyright | Local checks               |
-| `dev`        | All of the above plus `build` | Development environment    |
+| `dev`        | All of the above              | Development environment    |
 
 To install only the HTTP execution dependencies:
 

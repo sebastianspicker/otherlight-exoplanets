@@ -43,13 +43,6 @@ export default tseslint.config(
     },
   },
   {
-    // Scripts may use `any` for type coercion and migration helpers.
-    files: ["scripts/**/*.ts"],
-    rules: {
-      "@typescript-eslint/no-explicit-any": "off",
-    },
-  },
-  {
     files: ["apps/demo/**/*.js"],
     languageOptions: {
       globals: {

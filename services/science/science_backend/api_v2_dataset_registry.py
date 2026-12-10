@@ -73,10 +73,6 @@ class V6DatasetRegistry:
         self._import_slot = BoundedSemaphore(1)
         self._closed = False
 
-    def import_bytes(self, source: bytes) -> dict[str, Any]:
-        descriptor, _created = self.import_bytes_with_status(source)
-        return descriptor
-
     def import_bytes_with_status(self, source: bytes) -> tuple[dict[str, Any], bool]:
         """Import bytes atomically and report whether a new record was admitted."""
 

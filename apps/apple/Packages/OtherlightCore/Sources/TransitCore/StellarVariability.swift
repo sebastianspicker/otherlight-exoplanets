@@ -113,12 +113,6 @@ public struct StellarSurfaceActivity: Codable, Sendable, Hashable {
     self.differentialRotationK = differentialRotationK
   }
 
-  /// Returns the granulation and activity-cycle sines at absolute observer seconds, as the
-  /// Browser `granulationFlux + activityCycleFlux`.
-  public func surfaceActivityFlux(atAbsoluteSeconds seconds: Double) -> Double {
-    granulationFlux(atAbsoluteSeconds: seconds) + activityCycleFlux(atAbsoluteSeconds: seconds)
-  }
-
   /// Returns `sigma sin(2π t / max(1, timescale ?? 300))`, or 0 without a finite sigma.
   func granulationFlux(atAbsoluteSeconds seconds: Double) -> Double {
     guard let sigma = granulationSigma, sigma.isFinite else { return 0 }

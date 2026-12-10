@@ -15,4 +15,3 @@ export {
   mapBrowserScenarioDraftToEducationScenarioV4,
   normalizeEducationScenarioV4Input,
 } from "./migrate";
-export { ScientificBrowserRuntimeError } from "./scientificErrors";

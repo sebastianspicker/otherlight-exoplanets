@@ -158,11 +158,6 @@ extension EducationSession {
       from: simulationTimeSeconds, elapsedSeconds: elapsedSeconds, speed: playbackSpeed)
   }
 
-  /// Exposes the policy's playback bounds for presentation and test consistency.
-  static func playbackBounds(for scenario: EducationScenarioV4) -> ClosedRange<Double> {
-    PlaybackClockPolicy(scenario: scenario).bounds
-  }
-
   /// Synchronizes pause state with runtime activity revisions to reject stale resumes.
   private func updateRenderingActivity(wasActive: Bool) {
     let isActive = isRenderingActive

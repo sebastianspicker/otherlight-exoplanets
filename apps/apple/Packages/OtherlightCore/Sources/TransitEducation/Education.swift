@@ -65,13 +65,6 @@ public enum ScenarioCatalog {
         primary: primary, secondary: secondary, relativeOrbit: relativeOrbit),
       binaryLab: .default)
   }()
-  /// Decodes the native compatible scenario representation without applying browser migration rules.
-  ///
-  /// Missing required values or incompatible data fail decoding so callers retain their last valid
-  /// scenario instead of presenting a partially defaulted physical model.
-  public static func decodeCompatibleRealSystem(from data: Data) throws -> EducationScenarioV4 {
-    try JSONDecoder().decode(EducationScenarioV4.self, from: data)
-  }
 }
 
 /// Describes one catalogued lesson so UI and reports share stable learning metadata.
@@ -109,18 +102,6 @@ public enum LessonCatalog {
     "exomoon-transit-lab": ["exomoon-step-1", "exomoon-step-2"],
     "limb-darkening-lab": ["ld-step-1", "ld-step-2"],
   ]
-}
-/// Tracks the completed steps for one learner without coupling progress to presentation state.
-public struct LessonSession: Codable, Sendable, Hashable {
-  public var lessonID: String
-  public private(set) var completedStepIDs: Set<String>
-  /// Starts empty progress for the identified lesson.
-  public init(lessonID: String) {
-    self.lessonID = lessonID
-    self.completedStepIDs = []
-  }
-  /// Records a completed stable step identifier so progress can be restored.
-  public mutating func complete(stepID: String) { completedStepIDs.insert(stepID) }
 }
 /// Captures the outcome and explanatory message for one lesson evaluation criterion.
 public struct LessonCheck: Codable, Sendable, Hashable {

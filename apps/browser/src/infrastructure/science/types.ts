@@ -16,10 +16,6 @@ export const MAX_FORWARD_SAMPLES = 100_000;
 export const MAX_FORWARD_BODIES = 3;
 /** Shared fail-closed limit for accepted integration steps in one direction. */
 export const MAX_INTEGRATOR_STEPS = 500_000;
-/** Shared fail-closed limit for right-hand-side evaluations in one run. */
-export const MAX_RHS_EVALUATIONS = 8_000_000;
-/** Shared elapsed-time watchdog for a foreground scientific job. */
-export const MAX_FORWARD_WALL_TIME_SECONDS = 60;
 export const RUN_MANIFEST_V2_SCHEMA_VERSION = "science-run-manifest-v2" as const;
 
 export type ScientificBodyKind = "star" | "planet" | "moon" | "companion";

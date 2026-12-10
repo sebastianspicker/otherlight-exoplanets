@@ -216,54 +216,6 @@ private struct LightCurveMarkerCanvas: View {
   }
 }
 
-/// Displays the static O-C series supplied by the presentation snapshot.
-struct OCChart: View {
-  let series: SeriesSnapshot
-
-  /// Builds the equatable O-C Canvas wrapper.
-  var body: some View {
-    StaticOCChart(series: series)
-      .equatable()
-      .accessibilityHidden(true)
-  }
-}
-
-/// Caches the snapshot O-C drawing until its series identity changes.
-@MainActor
-private struct StaticOCChart: View, Equatable {
-  let series: SeriesSnapshot
-
-  /// Compares the rendered-series key to suppress redundant Canvas updates.
-  nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
-    lhs.series.key == rhs.series.key
-  }
-
-  /// Builds the zero-baseline residual Canvas and event points.
-  var body: some View {
-    Canvas { context, size in
-      let plot = CGRect(origin: .zero, size: size).insetBy(dx: 24, dy: 18)
-      let middle = plot.midY
-      drawResidualAxes(context, in: plot)
-      let points = series.oc.timings.compactMap { timing -> (number: Int, residual: Double)? in
-        guard timing.isValid, let number = timing.transitNumber,
-          let residual = timing.observedMinusCalculatedSeconds, residual.isFinite
-        else { return nil }
-        return (number, residual)
-      }
-      guard points.count > 1 else { return }
-      for point in points {
-        let x =
-          plot.minX + CGFloat(point.number - points[0].number)
-          / CGFloat(max(1, points.last!.number - points[0].number)) * plot.width
-        let y = middle - point.residual / 120 * plot.height * 0.45
-        context.fill(
-          Path(ellipseIn: CGRect(x: x - 3, y: y - 3, width: 6, height: 6)),
-          with: .color(DeepField.accent))
-      }
-    }
-  }
-}
-
 /// Precomputes the coordinate conversion and path inputs for a light-curve Canvas.
 private struct LightCurveDrawing {
   let mapper: LightCurveCoordinateMapper

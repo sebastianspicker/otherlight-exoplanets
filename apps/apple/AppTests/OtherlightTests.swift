@@ -609,7 +609,7 @@ final class OtherlightTests: XCTestCase {
     let key = SeriesKey(revision: 1, scenario: scenario, samples: 32, centerSeconds: transit)
     let frame = try await deliveredFrame(
       from: runtime, request: .init(generation: 1, seriesKey: key, timeSeconds: transit))
-    let bounds = EducationSession.playbackBounds(for: scenario)
+    let bounds = PlaybackClockPolicy(scenario: scenario).bounds
     let firstTime = try XCTUnwrap(frame.plot.points.first?.timeSeconds)
     let lastTime = try XCTUnwrap(frame.plot.points.last?.timeSeconds)
 

@@ -20,11 +20,8 @@ history keeps removed code.
 through a channel Knip cannot trace, or that must stay for a documented reason.
 Each entry names one exact file, symbol, finding kind, and reason; there are no
 directory suppressions. Symbols that scripts load through Vite `ssrLoadModule`
-strings are an example of an untraceable channel. The current entries keep the
-mixed-shape opaque-transit integrator that model
-`photometry.transit.opaque-disks` in [the model registry](physics/model-registry.json)
-describes, although no runtime path calls it yet. The remaining entries are
-Browser model and helper exports that only the unpublished validation suite
-exercised.
+strings are an example of an untraceable channel. The current entries are
+Browser model and helper exports that production code uses inside their own
+module and that are exported only for the unpublished validation suite.
 
 An allowance added only to make the gate pass defeats the purpose of the gate.

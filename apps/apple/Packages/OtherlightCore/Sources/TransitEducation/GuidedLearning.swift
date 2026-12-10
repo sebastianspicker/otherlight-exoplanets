@@ -63,10 +63,6 @@ public struct GuidedLabSession: Codable, Sendable, Hashable {
     self.responses = responses
     self.comparison = comparison
   }
-  /// Stores a response under its stable prompt key for later rubric evaluation.
-  public mutating func setResponse(_ response: String, for key: String) {
-    responses[key] = response
-  }
   /// Marks a phase as passed without inferring progress from the current screen.
   public mutating func pass(phaseID: String) { passedPhaseIDs.insert(phaseID) }
   /// Moves within the available phases while clamping untrusted navigation indices.

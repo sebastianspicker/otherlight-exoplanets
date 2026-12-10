@@ -20,17 +20,10 @@ struct ScientificRadialVelocityPropagation: Sendable {
   let rhsEvaluations: Int
 }
 
-/// Native propagation is usable before Arrow IPC is linked; `run` remains fail-closed.
-public struct NativeDOP853ForwardPropagator: ScientificForwardPropagating {
-  /// Creates the native propagator, whose direct result publication remains intentionally unavailable.
+/// Propagates strict V5 requests with the native DOP853 integrator.
+public struct NativeDOP853ForwardPropagator: Sendable {
+  /// Creates the native propagator.
   public init() {}
-
-  /// Validates then rejects direct result publication to require Arrow-linked provenance ownership.
-  public func run(_ request: ScientificForwardRequestV5) throws -> LatestScientificResult {
-    try request.validate()
-    throw ScienceContractError.unsupportedExecution(
-      "Use NativeScientificForwardRunner for the Arrow-linked experimental native lane")
-  }
 
   /// Propagates a strict V5 request and samples radial velocity at its requested cadence.
   public func propagate(

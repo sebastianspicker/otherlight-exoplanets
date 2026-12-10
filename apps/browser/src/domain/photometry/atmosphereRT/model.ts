@@ -4,9 +4,6 @@
 import type { AtmosphereRTLayer, AtmosphereRTParams } from "../../model/types";
 import { gaussianFeatureStrength } from "./gaussianFeatures";
 
-/** Buffer factor for the outer shell boundary; ensures the sampling grid outer edge is outside the body. */
-const SHELL_OUTER_BUFFER_FACTOR = 1.000001;
-
 function finiteOr(v: unknown, fb: number): number {
   return typeof v === "number" && Number.isFinite(v) ? v : fb;
 }
@@ -116,98 +113,4 @@ export function spectralContaminationWeight(params: {
   if (!cfg?.spectralContamination?.enabled) return 1;
   const loss = gaussianFeatureStrength(lambdaNm, cfg.spectralContamination);
   return Math.max(0, Math.exp(-Math.max(0, loss)));
-}
-
-export function effectiveCircleAtmosphereOpacity(params: {
-  bodyRadius: number;
-  config: AtmosphereRTParams;
-  lambdaNm?: number;
-  radialSamples?: number;
-  shellWidthFactor?: number;
-}): number {
-  const bodyRadius = params.bodyRadius;
-  if (!(Number.isFinite(bodyRadius) && bodyRadius > 0)) return 1;
-
-  const layers = validAtmosphereLayers(params.config);
-  if (layers.length === 0) return 1;
-
-  const config = { ...params.config, layers };
-  const shell = atmosphereShellBounds(bodyRadius, layers, params.shellWidthFactor);
-  const integrated = integrateAtmosphereShell({ ...params, config, shell });
-  if (!(integrated.weightSum > 0)) return edgeAtmosphereOpacity({ ...params, config, inner: shell.inner });
-
-  const meanTransmission = integrated.weightedTransmission / integrated.weightSum;
-  return Math.max(0, Math.min(1, 1 - meanTransmission));
-}
-
-function validAtmosphereLayers(config: AtmosphereRTParams): AtmosphereRTLayer[] {
-  return (Array.isArray(config.layers) ? config.layers : []).filter(isValidAtmosphereLayer);
-}
-
-function atmosphereShellBounds(
-  bodyRadius: number,
-  layers: AtmosphereRTLayer[],
-  shellWidthFactorRaw: number | undefined,
-): { inner: number; outer: number } {
-  const shellWidthFactor = Math.min(1, Math.max(1e-3, finiteOr(shellWidthFactorRaw, 0.25)));
-  const inner = Math.max(bodyRadius, Math.min(...layers.map((layer) => layer.r0)));
-  return {
-    inner,
-    outer: Math.max(inner * SHELL_OUTER_BUFFER_FACTOR, inner + bodyRadius * shellWidthFactor),
-  };
-}
-
-function radialSampleCount(radialSamples: number | undefined): number {
-  return Math.min(128, Math.max(4, Math.floor(finiteOr(radialSamples, 24))));
-}
-
-function atmosphereAnnulusSample(
-  shell: { inner: number; outer: number },
-  index: number,
-  count: number,
-): {
-  rhoMid: number;
-  annulusWeight: number;
-} {
-  const rhoLo = shell.inner + (shell.outer - shell.inner) * (index / count);
-  const rhoHi = shell.inner + (shell.outer - shell.inner) * ((index + 1) / count);
-  return {
-    rhoMid: 0.5 * (rhoLo + rhoHi),
-    annulusWeight: Math.max(0, rhoHi * rhoHi - rhoLo * rhoLo),
-  };
-}
-
-function integrateAtmosphereShell(params: {
-  config: AtmosphereRTParams;
-  lambdaNm?: number;
-  radialSamples?: number;
-  shell: { inner: number; outer: number };
-}): { weightedTransmission: number; weightSum: number } {
-  let weightedTransmission = 0;
-  let weightSum = 0;
-  const count = radialSampleCount(params.radialSamples);
-  for (let i = 0; i < count; i++) {
-    const sample = atmosphereAnnulusSample(params.shell, i, count);
-    const transmission = totalAtmosphereTransmission({
-      rho: sample.rhoMid,
-      config: params.config,
-      lambdaNm: params.lambdaNm,
-    });
-    weightedTransmission += transmission * sample.annulusWeight;
-    weightSum += sample.annulusWeight;
-  }
-  return { weightedTransmission, weightSum };
-}
-
-function edgeAtmosphereOpacity(params: {
-  config: AtmosphereRTParams;
-  lambdaNm?: number;
-  inner: number;
-}): number {
-  const edgeTransmission = totalAtmosphereTransmission({
-    rho: params.inner * SHELL_OUTER_BUFFER_FACTOR,
-    config: params.config,
-    lambdaNm: params.lambdaNm,
-  });
-  return Math.max(0, Math.min(1, 1 - edgeTransmission));
 }

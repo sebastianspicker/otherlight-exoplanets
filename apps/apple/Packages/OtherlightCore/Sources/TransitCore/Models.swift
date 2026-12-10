@@ -1,21 +1,6 @@
 // Defines SI-domain models and scenario inputs for the deterministic simulation kernel.
 import Foundation
 
-/// Enumerates the SI units used by the simulation's physical quantities.
-public enum SIUnit: String, Codable, Sendable { case metres, seconds, kilograms, radians, watts }
-
-/// Couples a finite scalar with its declared SI unit for interchange boundaries.
-public struct SIValue: Codable, Sendable, Hashable {
-  public let value: Double
-  public let unit: SIUnit
-  /// Creates a finite scalar carrying the supplied SI unit.
-  public init(_ value: Double, unit: SIUnit) throws {
-    guard value.isFinite else { throw ValidationError([.nonFinite(field: unit.rawValue)]) }
-    self.value = value
-    self.unit = unit
-  }
-}
-
 /// Represents a Cartesian vector for orbital positions and velocities in SI units.
 public struct Vector3: Codable, Sendable, Hashable {
   public var x: Double

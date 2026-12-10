@@ -38,7 +38,6 @@
   --fault: #ff8f86;
   --fault-wash: rgb(255 143 134 / 9%);
   --pass: #7fd6a4;
-  --pass-wash: rgb(127 214 164 / 9%);
 
   /* Evidence roles */
   --trace-a: var(--ink);
