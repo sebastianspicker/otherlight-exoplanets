@@ -9,7 +9,7 @@ from typing import Any
 from urllib.parse import urljoin
 
 from .errors import ContractError
-from .research_contracts import SCHEMAS
+from .research_contracts import MAX_BASELINE_JULIAN_YEARS, SCHEMAS
 
 
 def _fail(path: str, reason: str) -> None:
@@ -172,9 +172,12 @@ def _observation_time_domain(payload: dict[str, Any]) -> None:
         windows.append((start, start + duration))
     if (
         max(end for _, end in windows) - min(start for start, _ in windows)
-        > 30 * 365.25
+        > MAX_BASELINE_JULIAN_YEARS * 365.25
     ):
-        _fail("observations.rows", "exposure baseline exceeds 30 Julian years")
+        _fail(
+            "observations.rows",
+            f"exposure baseline exceeds {MAX_BASELINE_JULIAN_YEARS} Julian years",
+        )
 
 
 def _calibration(payload: dict[str, Any]) -> None:

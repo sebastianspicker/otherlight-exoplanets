@@ -38,10 +38,7 @@ export function integrateCircularSpectralVisibility(args: {
   const gridSize = clampGridRes(
     isFiniteNumber(args.gridRes) ? Math.floor(args.gridRes) : args.gridRes,
     DEFAULT_TRANSIT_GRID_RES,
-    {
-      minRes: 32,
-      maxRes: MAX_TRANSIT_GRID_RES,
-    },
+    { maxRes: MAX_TRANSIT_GRID_RES },
   );
   const step = (2 * star.r) / gridSize;
   const halfStep = 0.5 * step;

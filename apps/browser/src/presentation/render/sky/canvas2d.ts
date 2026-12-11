@@ -138,6 +138,8 @@ export class Canvas2DRenderer {
    */
   public pixelsPerUnit = 1.2;
   private basePixelsPerUnit = 1.2;
+  /** Short canvas side the scale was fitted or last rescaled for. */
+  private fittedShortSide = 0;
   private zoomMultiplier = 1;
 
   /** Debug overlay toggles (visual-only). */
@@ -145,6 +147,9 @@ export class Canvas2DRenderer {
 
   private opts: Required<Canvas2DRendererOptions>;
   private starDiskCache = new StarDiskCache();
+  // Bound once: the draw helpers take these per body per frame.
+  private readonly boundToPxInto = this.toPxInto.bind(this);
+  private readonly boundResolveSecondaryStarParams = this.resolveSecondaryStarParams.bind(this);
   private drawList: Drawable[] = [];
   private autoFitScene = false;
   private hasSceneScale = false;
@@ -218,6 +223,17 @@ export class Canvas2DRenderer {
     if (!(cssW > 0 && cssH > 0)) return;
     this.basePixelsPerUnit = sceneScaleForSize(cssW, cssH, sceneMaxExtent(params, step));
     this.pixelsPerUnit = this.basePixelsPerUnit * this.zoomMultiplier;
+    this.fittedShortSide = Math.min(cssW, cssH);
+  }
+
+  /** Keeps the fitted extent in view across a resize; the fit is proportional to the short side. */
+  private rescaleSceneToCanvas(): void {
+    const { cssW, cssH } = rendererCssSize(this.size, this.canvas);
+    const shortSide = Math.min(cssW, cssH);
+    if (!(shortSide > 0 && this.fittedShortSide > 0) || shortSide === this.fittedShortSide) return;
+    this.basePixelsPerUnit *= shortSide / this.fittedShortSide;
+    this.pixelsPerUnit = this.basePixelsPerUnit * this.zoomMultiplier;
+    this.fittedShortSide = shortSide;
   }
 
   private drawAxes(): void {
@@ -245,7 +261,7 @@ export class Canvas2DRenderer {
   private drawStar(params: BrowserScenarioDraft, tSec: number): void {
     drawStarGeometry({
       ctx: this.ctx,
-      toPxInto: this.toPxInto.bind(this),
+      toPxInto: this.boundToPxInto,
       scratchPoint: this.scratchPoint0,
       pixelsPerUnit: this.pixelsPerUnit,
       starDiskCache: this.starDiskCache,
@@ -256,7 +272,7 @@ export class Canvas2DRenderer {
       z: 0,
       variant: "primary",
       tSec,
-      resolveSecondaryStarParams: this.resolveSecondaryStarParams.bind(this),
+      resolveSecondaryStarParams: this.boundResolveSecondaryStarParams,
     });
   }
 
@@ -288,7 +304,7 @@ export class Canvas2DRenderer {
   ): void {
     drawOcculterGeometry({
       ctx: this.ctx,
-      toPxInto: this.toPxInto.bind(this),
+      toPxInto: this.boundToPxInto,
       scratchPoint: this.scratchPoint0,
       pixelsPerUnit: this.pixelsPerUnit,
       starDiskCache: this.starDiskCache,
@@ -296,7 +312,7 @@ export class Canvas2DRenderer {
       params,
       geometry,
       rStar,
-      resolveSecondaryStarParams: this.resolveSecondaryStarParams.bind(this),
+      resolveSecondaryStarParams: this.boundResolveSecondaryStarParams,
     });
   }
 
@@ -308,7 +324,7 @@ export class Canvas2DRenderer {
   }
 
   private updateSceneScaleIfNeeded(params: BrowserScenarioDraft, step: SimulationFrame): void {
-    if (!(this.autoFitScene || !this.hasSceneScale)) return;
+    if (!(this.autoFitScene || !this.hasSceneScale)) return this.rescaleSceneToCanvas();
     this.fitSceneScale(params, step);
     this.hasSceneScale = true;
   }
@@ -391,7 +407,7 @@ export class Canvas2DRenderer {
   private drawDidacticOverlayForFrame(cssW: number): void {
     drawDidacticOverlay({
       ctx: this.ctx,
-      toPxInto: this.toPxInto.bind(this),
+      toPxInto: this.boundToPxInto,
       scratchPoint: this.scratchPoint0,
       pixelsPerUnit: this.pixelsPerUnit,
       cssW,

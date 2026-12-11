@@ -62,13 +62,16 @@ export function closestFrontApproach(
     const value = values[i];
     if (!Number.isFinite(value.separation)) continue;
     if (!best || value.separation < best.separation) best = value;
+    // End samples are refined on their one inner side: the window is centred on the orbit
+    // epoch, not the transit, so the true minimum can sit between the last two samples.
+    const left = Math.max(0, i - 1);
+    const right = Math.min(values.length - 1, i + 1);
     if (
-      i > 0 &&
-      i + 1 < values.length &&
-      value.separation <= values[i - 1].separation &&
-      value.separation <= values[i + 1].separation
+      right > left &&
+      value.separation <= values[left].separation &&
+      value.separation <= values[right].separation
     ) {
-      const refined = refineClosestApproach(sampleAt, value, times[i - 1], times[i + 1]);
+      const refined = refineClosestApproach(sampleAt, value, times[left], times[right]);
       if (refined.separation < best.separation) best = refined;
     }
   }

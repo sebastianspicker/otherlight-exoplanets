@@ -61,8 +61,8 @@ __pycache__/
 .mypy_cache/
 .pyright/
 .ruff_cache/
+# Older versions put the service cache in the launch directory; it now defaults to the package.
 /.science-cache/
-# The service creates its cache relative to its working directory.
 /services/science/.science-cache/
 *.arrow
 *.feather

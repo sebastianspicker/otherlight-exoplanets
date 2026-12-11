@@ -37,7 +37,8 @@ function isTerminal(status: ScienceJobStatus): boolean {
   return status.state === "succeeded" || status.state === "failed" || status.state === "cancelled";
 }
 
-function abortError(): DOMException {
+/** The rejection a cancelled scientific request settles with. */
+export function abortError(): DOMException {
   return new DOMException("The scientific request was cancelled.", "AbortError");
 }
 
@@ -74,29 +75,36 @@ function exhaustedBudget(
     : undefined;
 }
 
-async function getJobWithTimeout(
-  client: SciencePollClient,
-  jobId: string,
+/** Default limit for a single submit or result request to the local service. */
+export const SCIENCE_REQUEST_TIMEOUT_MS = 30_000;
+
+/**
+ * Runs one request with its own time limit, still following the caller's cancel signal. A request
+ * that times out is reported as an unanswered service, never as a cancel.
+ */
+export async function withRequestTimeout<T>(
   signal: AbortSignal,
-): Promise<ScienceJobStatus> {
+  timeoutMs: number,
+  activity: string,
+  run: (signal: AbortSignal) => Promise<T>,
+): Promise<T> {
   // A plain controller instead of AbortSignal.any/timeout, which older Safari and Firefox lack.
   const request = new AbortController();
   let timedOut = false;
   const timer = setTimeout(() => {
     timedOut = true;
     request.abort();
-  }, POLL_REQUEST_TIMEOUT_MS);
+  }, timeoutMs);
   const forwardAbort = (): void => request.abort();
   signal.addEventListener("abort", forwardAbort, { once: true });
   if (signal.aborted) request.abort();
   try {
-    return await client.getJob(jobId, request.signal);
+    return await run(request.signal);
   } catch (error) {
     if (timedOut && !signal.aborted) {
-      throw new Error(
-        `The local service did not answer within ${POLL_REQUEST_TIMEOUT_MS / 1_000} s while checking job ${jobId}.`,
-        { cause: error },
-      );
+      throw new Error(`The local service did not answer within ${timeoutMs / 1_000} s while ${activity}.`, {
+        cause: error,
+      });
     }
     throw error;
   } finally {
@@ -114,7 +122,12 @@ export async function pollScienceJobWithinBudget(
   let runningSince: number | undefined;
   for (;;) {
     if (signal.aborted) throw abortError();
-    const status = await getJobWithTimeout(client, jobId, signal);
+    const status = await withRequestTimeout(
+      signal,
+      POLL_REQUEST_TIMEOUT_MS,
+      `checking job ${jobId}`,
+      (request) => client.getJob(jobId, request),
+    );
     if (isTerminal(status)) return { kind: "terminal", status };
     const now = Date.now();
     if (status.state === "running") runningSince ??= now;

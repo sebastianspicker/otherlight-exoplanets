@@ -47,8 +47,12 @@ struct OtherlightWorkspaceDocument: FileDocument, Equatable {
     try self.init(data: data)
   }
 
+  /// Largest workspace file accepted, matching the Browser's open limit.
+  static let maximumFileBytes = 8 * 1024 * 1024
+
   /// Strictly validates JSON shape and semantic workspace rules before decoding succeeds.
   init(data: Data) throws {
+    guard data.count <= Self.maximumFileBytes else { throw WorkspaceDocumentError.fileTooLarge }
     do {
       try WorkspaceJSONShapeValidator.validate(data)
       let decoded = try JSONDecoder().decode(OtherlightWorkspacePayload.self, from: data)
@@ -332,6 +336,7 @@ struct ScientificWorkspace: Codable, Equatable, Sendable {
 /// Enumerates user-recoverable validation failures for workspace import and export.
 enum WorkspaceDocumentError: LocalizedError {
   case missingContents
+  case fileTooLarge
   case invalidJSON(String)
   case unsupportedSchemaVersion(String)
   case unsupportedProductContext
@@ -344,6 +349,7 @@ enum WorkspaceDocumentError: LocalizedError {
   var errorDescription: String? {
     switch self {
     case .missingContents: "The workspace file has no readable contents."
+    case .fileTooLarge: "Workspace files larger than 8 MiB are not supported."
     case .invalidJSON(let message): "The workspace is not valid JSON: \(message)"
     case .unsupportedSchemaVersion(let version): "Unsupported workspace schema version: \(version)."
     case .unsupportedProductContext: "This workspace is not supported by the native education app."

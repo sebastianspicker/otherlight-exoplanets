@@ -8,7 +8,8 @@ import type {
   BrowserScenarioDraft,
   ThermalInertiaParams,
 } from "../../../domain/model/types";
-import { sanitizePositive, writeNumberInput } from "../inputs";
+import { clamp } from "../../../domain/model/units";
+import { writeNumberInput } from "../inputs";
 import type { UiRefs } from "../../shell/refs";
 import { defaultPatchInputs, formatNumberList, patchSlotToggles, type DefaultPatchInputs } from "./common";
 import { loadLimbDarkeningModelIntoUI } from "./limbDarkening";
@@ -64,7 +65,7 @@ const loadSecondaryPatchIntoUI = (
 // both slots stay on so enabling patches offers the template pair.
 const loadBrightnessPatchesIntoUI = (p: BrowserScenarioDraft, ph: PhotometryParams, r: UiRefs): void => {
   const patches = ph.brightnessPatches ?? [];
-  const patchDefaults = defaultPatchInputs(sanitizePositive(p.star.r, 1, 1e12));
+  const patchDefaults = defaultPatchInputs(clamp(p.star.r, 1, 1e12));
   const circle = patches.find((patch) => patch.shape === "circle");
   const ellipse = patches.find((patch) => patch.shape === "ellipse");
   const slots = patchSlotToggles(r);
@@ -153,9 +154,11 @@ const loadMoonPhaseIntoUI = (ph: PhotometryParams, r: UiRefs): void => {
 };
 
 const loadSmearingIntoUI = (ph: PhotometryParams, r: UiRefs): void => {
-  r.smearEnabled.checked = valueOr(ph.cadenceSec, 0) > 0;
-  writeNumberInput(r.cadenceSec, valueOr(ph.cadenceSec, 60));
-  writeNumberInput(r.nSubsamples, valueOr(ph.nSubsamples, 9));
+  const smearing = valueOr(ph.cadenceSec, 0) > 0;
+  r.smearEnabled.checked = smearing;
+  // Switched-off smearing is stored as cadence 0 / 1 sub-sample; show usable values for switching it on.
+  writeNumberInput(r.cadenceSec, smearing ? (ph.cadenceSec as number) : 60);
+  writeNumberInput(r.nSubsamples, smearing ? valueOr(ph.nSubsamples, 9) : 9);
 };
 
 const loadStellarVariabilityIntoUI = (ph: PhotometryParams, r: UiRefs): void => {

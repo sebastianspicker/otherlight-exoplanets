@@ -28,7 +28,7 @@ import {
   safeBodyRadius,
 } from "./nativeSnapshotHelpers";
 import type { MoonBodyV4, PlanetBodyV4, EducationScenarioV4, StarBodyV4 } from "./types";
-import { resolveDetachedBinaryLuminosities } from "../../photometry/stellarBandFlux";
+import { configuredBinaryLuminosities } from "./binaryBaseline";
 import { createScientificBrowserRuntimeError } from "./scientificErrors";
 
 type NativeBodyKind = "star" | "planet" | "moon";
@@ -130,8 +130,14 @@ function scientificBrowserContext(config: EducationScenarioV4): {
   };
 }
 
+// Input checks depend on the config only; timing samplers rebuild snapshots many times per frame.
+const checkedSnapshotInputs = new WeakSet<EducationScenarioV4>();
+
 function createSnapshotContext(config: EducationScenarioV4, tObsSec: number): SnapshotBuildContext {
-  assertScientificBrowserSnapshotInputs(config);
+  if (!checkedSnapshotInputs.has(config)) {
+    assertScientificBrowserSnapshotInputs(config);
+    checkedSnapshotInputs.add(config);
+  }
   return {
     config,
     tObsSec,
@@ -168,24 +174,6 @@ function binaryMassWeights(ctx: SnapshotBuildContext): BinaryMassWeights {
   const mB = mass(b.id, finiteOrDefault(b.m, 0));
   const total = mA + mB;
   return { starA: total > 0 ? -mB / total : 0, starB: total > 0 ? mA / total : 1 };
-}
-
-function detachedBinaryFallbackPassband(config: EducationScenarioV4): string | undefined {
-  return isScientificBrowser(config) ? undefined : config.photometry?.limbDarkeningModel?.bandpass;
-}
-
-function secondaryFallbackLuminosityScale(config: EducationScenarioV4): number {
-  if (isScientificBrowser(config)) return 0;
-  return isDetachedBinaryLab(config) ? 0.3 : 0;
-}
-
-function detachedBinaryLuminosities(config: EducationScenarioV4, starA: StarBodyV4, starB: StarBodyV4) {
-  return resolveDetachedBinaryLuminosities({
-    primary: starA,
-    secondary: starB,
-    fallbackPassband: detachedBinaryFallbackPassband(config),
-    secondaryFallbackLuminosityScale: secondaryFallbackLuminosityScale(config),
-  });
 }
 
 function assertDetachedBinaryPhysicalLuminosities(config: EducationScenarioV4, source: string): void {
@@ -239,7 +227,7 @@ function addBinaryStarStates(ctx: SnapshotBuildContext): void {
   const [starA, starB] = ctx.config.bodies.stars;
   const binary = orbitStateAt(ctx.config.orbits.binary, ctx.tObsSec, ctx.keplerOpts);
   const weights = binaryMassWeights(ctx);
-  const luminosities = detachedBinaryLuminosities(ctx.config, starA, starB);
+  const luminosities = configuredBinaryLuminosities(ctx.config);
   assertDetachedBinaryPhysicalLuminosities(ctx.config, luminosities.source);
 
   const starAState = starStateFromBinary(

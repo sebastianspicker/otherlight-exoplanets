@@ -37,34 +37,48 @@ struct OtherlightMacHostView: View {
       }
     }
     .onAppear {
-      session.setSceneActive(scenePhase == .active)
+      session.setSceneActive(profile == .education && scenePhase == .active)
       session.start()
     }
     .onChange(of: scenePhase) { _, phase in
-      session.setSceneActive(phase == .active)
+      session.setSceneActive(profile == .education && phase == .active)
       if phase != .active { scientificRun.cancel() }
+    }
+    // The Scientific profile shows no Education frames, so playback pauses until it returns.
+    .onChange(of: profile) { _, shown in
+      session.setSceneActive(shown == .education && scenePhase == .active)
     }
     .tint(DeepField.accent)
   }
 }
 
-/// Reuses native Education views while keeping their accepted V4 authoring state in the host session.
+/// Reuses native Education views, the desktop inspector, the shared toolbar and workspace files while
+/// keeping their accepted V4 authoring state in the host session.
 private struct EducationProfileView: View {
   let session: EducationSession
+  @State private var showsInspector = true
+  @State private var files = WorkspaceFiles()
 
   var body: some View {
-    HSplitView {
-      Group {
-        if session.isDetachedBinaryLab {
-          DetachedBinaryLabView(session: session)
-        } else {
-          SimulationDashboard(session: session)
-        }
+    Group {
+      if session.isDetachedBinaryLab {
+        DetachedBinaryLabView(session: session)
+      } else {
+        SimulationDashboard(session: session)
       }
-      .frame(minWidth: 680)
-      ParameterInspector(session: session)
-        .frame(minWidth: 280, idealWidth: 320, maxWidth: 380)
     }
+    .frame(minWidth: 680)
+    .inspector(isPresented: $showsInspector) {
+      ParameterInspector(session: session)
+    }
+    .toolbar {
+      OtherlightWorkspaceToolbar(
+        session: session, showsInspector: $showsInspector, openWorkspace: files.open,
+        saveWorkspace: { files.save(session: session, section: .simulation) },
+        showParameters: { showsInspector.toggle() })
+    }
+    // The Mac host has no Guided Labs section, so a restored lab workspace opens its simulation.
+    .workspaceFilePresentation(files, session: session) { _ in }
     .navigationTitle("Education")
   }
 }
@@ -73,10 +87,11 @@ private struct EducationProfileView: View {
 private struct ScientificProfileView: View {
   let scenario: EducationScenarioV4
   let scientificRun: ScientificRunExecuting
-  @State private var showsArrowExporter = false
-  @State private var showsManifestExporter = false
-  @State private var arrowExportDocument: ScientificExportDocument?
-  @State private var manifestExportDocument: ScientificExportDocument?
+  // One exporter for both files: SwiftUI may honour only one fileExporter per view.
+  @State private var showsExporter = false
+  @State private var exportDocument: ScientificExportDocument?
+  @State private var exportContentType = UTType.data
+  @State private var exportFilename = ""
   @State private var exportError: String?
 
   var body: some View {
@@ -109,7 +124,7 @@ private struct ScientificProfileView: View {
             Button("Cancel") { scientificRun.cancel() }
               .disabled(scientificRun.state != .running)
           }
-          if let publication = scientificRun.publication {
+          if let publication = scientificRun.publication(matching: scenario) {
             Rectangle().fill(DeepField.rule).frame(height: 1)
             LabeledContent("Arrow SHA-256", value: publication.result.arrowArtifactId)
               .font(.deepFieldReadout)
@@ -133,19 +148,11 @@ private struct ScientificProfileView: View {
     .spaceGround()
     .navigationTitle("Scientific")
     .fileExporter(
-      isPresented: $showsArrowExporter,
-      document: arrowExportDocument, contentType: .data,
-      defaultFilename: "otherlight-radial-velocity.arrow"
+      isPresented: $showsExporter,
+      document: exportDocument, contentType: exportContentType,
+      defaultFilename: exportFilename
     ) { result in
-      arrowExportDocument = nil
-      if case .failure(let error) = result { exportError = error.localizedDescription }
-    }
-    .fileExporter(
-      isPresented: $showsManifestExporter,
-      document: manifestExportDocument, contentType: .json,
-      defaultFilename: "otherlight-science-run-manifest.json"
-    ) { result in
-      manifestExportDocument = nil
+      exportDocument = nil
       if case .failure(let error) = result { exportError = error.localizedDescription }
     }
     .alert(
@@ -163,6 +170,10 @@ private struct ScientificProfileView: View {
     switch scientificRun.state {
     case .idle: Label("Ready to compile the accepted Education state.", systemImage: "circle")
     case .running: Label("Running one cancellable native job…", systemImage: "progress.indicator")
+    case .published where scientificRun.publication(matching: scenario) == nil:
+      Label(
+        "The Education scenario changed after this run. Run again to publish it.",
+        systemImage: "arrow.triangle.2.circlepath")
     case .published:
       Label(
         "Published in memory after request, Arrow, manifest, and SHA agreement.",
@@ -174,26 +185,36 @@ private struct ScientificProfileView: View {
 
   /// Snapshots already validated Arrow bytes before presenting a user-selected destination.
   private func prepareArrowExport() {
-    guard let publication = scientificRun.publication else {
+    guard let publication = scientificRun.publication(matching: scenario) else {
       exportError = "No validated scientific run is available to export."
       return
     }
-    arrowExportDocument = ScientificExportDocument(data: publication.arrowIPCFile)
-    showsArrowExporter = true
+    present(
+      ScientificExportDocument(data: publication.arrowIPCFile), type: .data,
+      filename: "otherlight-radial-velocity.arrow")
   }
 
   /// Encodes and snapshots the manifest before presenting a user-selected destination.
   private func prepareManifestExport() {
-    guard let publication = scientificRun.publication else {
+    guard let publication = scientificRun.publication(matching: scenario) else {
       exportError = "No validated scientific run is available to export."
       return
     }
     do {
-      manifestExportDocument = ScientificExportDocument(data: try publication.manifestData())
-      showsManifestExporter = true
+      present(
+        ScientificExportDocument(data: try publication.manifestData()), type: .json,
+        filename: "otherlight-science-run-manifest.json")
     } catch {
       exportError = error.localizedDescription
     }
+  }
+
+  /// Opens the save panel for one snapshotted export.
+  private func present(_ document: ScientificExportDocument, type: UTType, filename: String) {
+    exportDocument = document
+    exportContentType = type
+    exportFilename = filename
+    showsExporter = true
   }
 }
 

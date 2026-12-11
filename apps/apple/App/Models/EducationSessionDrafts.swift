@@ -200,7 +200,11 @@ extension EducationSession {
       true,
       .init(
         enabled: enabled, reflectedAmplitude: reflected, thermalAmplitude: thermal,
-        lambertian: reflectedModel == .lambert, reflectedOffsetRadians: reflectedOffset,
+        // An imported curve may carry a lambertian flag that disagrees with its model; keep it until
+        // the model is edited so an unedited Apply leaves the scenario unchanged.
+        lambertian: existing.flatMap { $0.reflectedModel == reflectedModel ? $0.lambertian : nil }
+          ?? (reflectedModel == .lambert),
+        reflectedOffsetRadians: reflectedOffset,
         thermalOffsetRadians: thermalOffset, constantFlux: constant, reflectedModel: reflectedModel,
         thermalModel: thermalModel, clampsWeights: existing?.clampsWeights ?? true,
         usesPhysicalScaling: existing?.usesPhysicalScaling ?? false)
@@ -211,5 +215,20 @@ extension EducationSession {
   private func presentDraftErrors() {
     displayState = .error("Correct the highlighted parameters before applying them.")
     calculationStatus = "Parameters need attention"
+    // The Essential tier shows only the radii (the binary inspector shows every field in any tier);
+    // reveal the tier that holds a failing field.
+    if interfaceTier == .essential, scenario.detachedBinary == nil,
+      draftValidationErrors.keys.contains(where: { $0 != .planetRadius && $0 != .moonRadius })
+    {
+      interfaceTier = .advanced
+    }
+    // A disabled curve hides its fields, so switch it on to show the failing one.
+    let failing = draftValidationErrors.keys
+    if failing.contains(where: { $0.rawValue.hasPrefix("planetPhase") }) {
+      draftPlanetPhaseEnabled = true
+    }
+    if failing.contains(where: { $0 != .moonPhase && $0.rawValue.hasPrefix("moonPhase") }) {
+      draftMoonPhaseEnabled = true
+    }
   }
 }

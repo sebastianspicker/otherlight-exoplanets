@@ -1,6 +1,8 @@
 name: CI
 
 on:
+  push:
+    branches: ["main", "dev"]
   pull_request:
     branches: ["main", "dev"]
   workflow_dispatch:
@@ -15,7 +17,6 @@ permissions:
 jobs:
   lint:
     name: lint
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -54,7 +55,6 @@ jobs:
 
   typecheck:
     name: typecheck
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -90,7 +90,6 @@ jobs:
 
   python:
     name: Python 3.14.6 backend
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -151,11 +150,10 @@ jobs:
           python -m venv "$RUNNER_TEMP/wheel-smoke"
           "$RUNNER_TEMP/wheel-smoke/bin/python" -m pip install "$RUNNER_TEMP"/wheels/*.whl
           "$RUNNER_TEMP/wheel-smoke/bin/python" -c \
-            "import science_backend; from importlib.metadata import version; assert science_backend.__version__ == '0.2.0-alpha.1'; assert version('otherlight-science-backend') == '0.2.0a1'"
+            "import runpy, science_backend; from importlib.metadata import version; expected = runpy.run_path('services/science/science_backend/__about__.py')['__version__']; assert science_backend.__version__ == expected; assert version('otherlight-science-backend') == expected.replace('-alpha.', 'a').replace('-beta.', 'b').replace('-rc.', 'rc')"
 
   build:
     name: build
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     needs: [lint, typecheck]

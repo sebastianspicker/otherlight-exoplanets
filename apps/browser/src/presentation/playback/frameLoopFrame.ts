@@ -9,18 +9,16 @@ import type { FrameLoopContext, FrameSampleResult, PlotModes } from "./frameLoop
 import {
   drawStepAndReadouts,
   readCurrentPlotModes,
+  rebuildFixedPlotSafely,
   recordDynamicPlotSample,
   setRuntimeStatusWarning,
   setWarningText,
   trySimulationStep,
   warnNoisePipelineOnce,
 } from "./frameLoopControllerShared";
+import { clearFixedComparisonRange, refreshFixedPlotPresentation } from "./frameLoopFixedPlot";
 import {
-  clearFixedComparisonRange,
-  rebuildFixedPlot,
-  refreshFixedPlotPresentation,
-} from "./frameLoopFixedPlot";
-import {
+  clearHistorySamples,
   displayFluxFromStep,
   pushFinitePlotSample,
   pushHistorySamples,
@@ -56,56 +54,31 @@ const frameStep = (
   return undefined;
 };
 
-const resetFramePlotIfTrackingChanged = (ctx: FrameLoopContext, modes: PlotModes): void => {
-  if (modes.trackingMode === ctx.state.lastPlotTrackingMode || modes.trackingMode === "fixed") return;
+const resetFramePlotIfModeChanged = (ctx: FrameLoopContext, modes: PlotModes): void => {
+  if (modes.trackingMode === "fixed") return;
+  const trackingChanged = modes.trackingMode !== ctx.state.lastPlotTrackingMode;
+  // A plot-mode switch starts a new series: appending would mix physical and measured flux in one trace.
+  const plotModeChanged = ctx.state.lastPlotMode !== null && modes.plotMode !== ctx.state.lastPlotMode;
+  if (!trackingChanged && !plotModeChanged) return;
   invalidateFixedPreview(ctx.state);
   clearFixedComparisonRange(ctx.state, ctx.plot);
   ctx.plot.clear();
+  clearHistorySamples(ctx.state);
   ctx.state.lastPlottedT = Number.NaN;
   ctx.state.lastPlotMode = null;
 };
 
 const shouldRebuildFixedFramePlot = (ctx: FrameLoopContext, modes: PlotModes): boolean => {
-  return (
-    modes.trackingMode === "fixed" &&
-    (ctx.state.lastPlotTrackingMode !== "fixed" ||
-      !matchesFixedPreview(
-        ctx.state.fixedPreviewKey,
-        fixedPreviewKey(
-          ctx.getSimulation(),
-          ctx.getParams(),
-          modes.plotMode,
-          ctx.state,
-          ctx.refs.clampSmearedFlux?.checked ?? false,
-        ),
-      ))
+  if (modes.trackingMode !== "fixed") return false;
+  const key = fixedPreviewKey(
+    ctx.getSimulation(),
+    ctx.getParams(),
+    modes.plotMode,
+    ctx.state,
+    ctx.refs.clampSmearedFlux?.checked ?? false,
   );
-};
-
-const rebuildFixedFramePlot = (
-  ctx: FrameLoopContext,
-  simulation: AppSimulationRuntime,
-  params: BrowserScenarioDraft,
-  plotMode: string,
-): void => {
-  try {
-    rebuildFixedPlot({
-      simulation,
-      params,
-      plotMode,
-      state: ctx.state,
-      plot: ctx.plot,
-      renderer: ctx.renderer,
-      sampleFluxForPlot: ctx.sampleFluxForPlot,
-      clampSmearedFlux: ctx.refs.clampSmearedFlux?.checked ?? false,
-    });
-    ctx.state.lastPlottedT = Number.NaN;
-    ctx.state.lastPlotMode = plotMode;
-    ctx.state.lastPlotTrackingMode = "fixed";
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    setWarningText(ctx, `Fixed preview unavailable: ${message}`);
-  }
+  if (matchesFixedPreview(ctx.state.fixedPreviewFailedKey, key)) return false;
+  return ctx.state.lastPlotTrackingMode !== "fixed" || !matchesFixedPreview(ctx.state.fixedPreviewKey, key);
 };
 
 const shouldSampleFrame = (ctx: FrameLoopContext, modes: PlotModes): boolean => {
@@ -193,6 +166,22 @@ function refreshFixedFramePresentation(
   }
 }
 
+/** A drawing failure stops playback with a message instead of silently ending the frame loop. */
+function drawFrameSafely(
+  ctx: FrameLoopContext,
+  params: BrowserScenarioDraft,
+  step: SimulationFrame,
+  plotMode: string,
+  fluxForPlot: number,
+): void {
+  try {
+    drawStepAndReadouts(ctx, params, step, plotMode, fluxForPlot);
+  } catch (error) {
+    ctx.setRunning(false);
+    setWarningText(ctx, `Drawing failed: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
 export function frameForContext(ctx: FrameLoopContext, now: number): void {
   const simulation = ctx.getSimulation();
   const params = ctx.getParams();
@@ -203,22 +192,22 @@ export function frameForContext(ctx: FrameLoopContext, now: number): void {
   if (!step) {
     const lastValidFrame = ctx.state.lastValidFrame;
     if (lastValidFrame) {
-      drawStepAndReadouts(ctx, params, lastValidFrame, modes.plotMode, ctx.state.lastFluxForPlot);
+      drawFrameSafely(ctx, params, lastValidFrame, modes.plotMode, ctx.state.lastFluxForPlot);
     }
     ctx.queueNextFrame();
     return;
   }
 
-  resetFramePlotIfTrackingChanged(ctx, modes);
+  resetFramePlotIfModeChanged(ctx, modes);
   if (shouldRebuildFixedFramePlot(ctx, modes)) {
-    rebuildFixedFramePlot(ctx, simulation, params, modes.plotMode);
+    rebuildFixedPlotSafely(ctx, simulation, params, modes.plotMode);
   } else if (modes.trackingMode === "fixed") {
     refreshFixedFramePresentation(ctx, simulation, params);
   }
 
   const sample = sampleFramePlot(ctx, { simulation, params, modes, step, dtSim });
   applyDynamicVisualizationForFrame(ctx, simulation, params, modes, step);
-  drawStepAndReadouts(ctx, params, step, modes.plotMode, sample.fluxForPlot);
+  drawFrameSafely(ctx, params, step, modes.plotMode, sample.fluxForPlot);
   if (sample.shouldSample) ctx.onSampleStep(step, ctx.state.t);
   ctx.queueNextFrame();
 }

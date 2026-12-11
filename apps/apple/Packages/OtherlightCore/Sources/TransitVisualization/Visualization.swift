@@ -52,7 +52,7 @@ public struct OCSnapshot: Codable, Sendable, Hashable {
     }
   }
 }
-/// Produces concise text alternatives for scene, plot, and O-C snapshots.
+/// Produces concise text alternatives for scene and plot snapshots.
 public enum AccessibleSummary {
   /// Summarizes visible bodies and flux so a scene remains understandable without graphics.
   public static func scene(_ snapshot: SceneSnapshot) -> String {
@@ -63,9 +63,5 @@ public enum AccessibleSummary {
   /// Summarizes the number of light-curve samples for assistive technologies.
   public static func plot(_ snapshot: PlotSnapshot) -> String {
     "Light curve with \(snapshot.points.count) samples."
-  }
-  /// Summarizes the number of timing samples for assistive technologies.
-  public static func oc(_ snapshot: OCSnapshot) -> String {
-    "O-C series with \(snapshot.timings.count) timing samples."
   }
 }

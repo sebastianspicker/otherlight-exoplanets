@@ -48,8 +48,10 @@ Start the service on loopback only:
 pnpm science:backend:serve
 ```
 
-By default it writes artifacts to `.science-cache` relative to the process
-working directory, holds an operating-system advisory ownership lock while
+By default it writes artifacts and stored research inputs to
+`services/science/.science-cache`, whatever directory it starts from (set
+`OTHERLIGHT_SCIENCE_CACHE` to an absolute path to move it; the resolved path is
+logged at startup), holds an operating-system advisory ownership lock while
 running, retains at most 1 GiB of artifacts and abandoned writer temporaries, and
 limits each live writer temporary to 64 MiB. Set
 `OTHERLIGHT_ARTIFACT_CACHE_MAX_BYTES` to a positive base-10 byte count before
@@ -132,7 +134,10 @@ budget runs out it cancels the job through `DELETE /v1/jobs/{id}` and says so in
 the run status.
 
 Forward jobs are bounded to three bodies, 100,000 samples, 500,000 accepted
-integration steps, 8,000,000 right-hand-side evaluations, and 60 seconds. Sample
+integration steps, 8,000,000 right-hand-side evaluations, and 60 seconds. At
+submit time a request may need at most 120,000 integration steps with two bodies
+and 50,000 with three (span divided by `maxStepSec`), so it fits the 60 s budget
+instead of failing after integrating. Sample
 times must be finite, unique, and representable as a strictly increasing IEEE-754
 grid, and body centres must be non-overlapping initially. Each accepted DOP853
 dense numerical trajectory is certified outside finite-radius contact with
@@ -194,10 +199,10 @@ temporary basenames. Stop the service first; the ownership lock rejects cleanup
 against a live cache.
 
 ```bash
-PYTHONPATH=services/science python -m science_backend.artifact_cache .science-cache
-PYTHONPATH=services/science python -m science_backend.artifact_cache .science-cache --artifact SHA256
-PYTHONPATH=services/science python -m science_backend.artifact_cache .science-cache --temporary .arrow-NAME.tmp
-PYTHONPATH=services/science python -m science_backend.artifact_cache .science-cache --artifact SHA256 --apply
+PYTHONPATH=services/science python -m science_backend.artifact_cache services/science/.science-cache
+PYTHONPATH=services/science python -m science_backend.artifact_cache services/science/.science-cache --artifact SHA256
+PYTHONPATH=services/science python -m science_backend.artifact_cache services/science/.science-cache --temporary .arrow-NAME.tmp
+PYTHONPATH=services/science python -m science_backend.artifact_cache services/science/.science-cache --artifact SHA256 --apply
 ```
 
 ## Troubleshooting
@@ -224,4 +229,6 @@ Bind the service to `127.0.0.1` unless a separate deployment review establishes
 an authenticated network boundary; it has no authentication or authorization
 layer. Treat request payloads and Arrow artifacts as local data, restrict
 filesystem access to `.science-cache`, and do not treat the local CORS policy as
-an access-control mechanism.
+an access-control mechanism: any page on an approved port (`5173`, `4173`,
+`4174`) is trusted, so do not serve other projects there while the service runs
+(see `SECURITY.md`).

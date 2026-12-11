@@ -32,6 +32,7 @@ export type BootstrapApplyParamsDeps = {
   resetSimTimeAndLC: (opts?: { resetNoise?: boolean }) => void;
   syncDisplayFluxState: () => void;
   setParamsDirty: (dirty: boolean) => void;
+  paramEditCount: () => number;
   setAppStatus: (message: string) => void;
   warnEl: HTMLElement | null;
   appRetryBtn: HTMLButtonElement | null;
@@ -64,6 +65,7 @@ export function createBootstrapApplyParams(deps: BootstrapApplyParamsDeps): Boot
     resetSimTimeAndLC,
     syncDisplayFluxState,
     setParamsDirty,
+    paramEditCount,
     setAppStatus,
     warnEl,
     appRetryBtn,
@@ -129,6 +131,7 @@ export function createBootstrapApplyParams(deps: BootstrapApplyParamsDeps): Boot
     }
     await withScenarioApplyGuard(applyGuard, refs, warnEl, async () => {
       if (!paramForm) throw new Error("Parameter form is unavailable.");
+      const editsAtRead = paramEditCount();
       const result = readValidatedUIIntoParams(state.params, refs, state.scenarioDefaults, paramForm);
       if (!result.ok) {
         renderParamValidationErrors(paramForm, result.errors, paramErrorSummary);
@@ -138,7 +141,8 @@ export function createBootstrapApplyParams(deps: BootstrapApplyParamsDeps): Boot
       }
       await applyScenarioParams(scenarioDeps, result.params, { syncUi: false, resetNoise });
       clearParamValidationUi(paramForm, paramErrorSummary);
-      setParamsDirty(false);
+      // An edit typed while the runtime rebuilt is not applied yet, so the form stays dirty.
+      if (paramEditCount() === editsAtRead) setParamsDirty(false);
       syncBinaryUi();
     });
   }

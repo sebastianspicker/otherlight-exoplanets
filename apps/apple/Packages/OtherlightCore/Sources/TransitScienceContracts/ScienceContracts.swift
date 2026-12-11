@@ -6,10 +6,18 @@ public enum ScienceLimits {
   public static let maximumBodies = 3
   public static let maximumSamples = 100_000
   public static let maximumAcceptedSteps = 500_000
+  /// Submit-time required-step limits by body count, shared with the service and Browser.
+  /// A whole run costs about 0.43 ms per step with 2 bodies and 1.0 ms with 3, so these fit 60 s.
+  public static let maximumRequiredStepsByBodyCount = [2: 120_000, 3: 50_000]
   public static let maximumRHSEvaluations = 8_000_000
   public static let maximumWallTimeSeconds = 60.0
   public static let gravitationalConstant = 6.67430e-11
   public static let minimumRelativeTolerance = 100 * Double.ulpOfOne
+
+  /// Returns the submit-time required-step limit for a forward run with `bodyCount` bodies.
+  public static func maximumRequiredSteps(bodyCount: Int) -> Int {
+    maximumRequiredStepsByBodyCount[bodyCount] ?? maximumRequiredStepsByBodyCount[maximumBodies]!
+  }
 }
 
 /// Encodes a finite three-component scientific vector as a JSON array.

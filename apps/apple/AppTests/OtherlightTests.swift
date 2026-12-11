@@ -194,6 +194,28 @@ final class OtherlightTests: XCTestCase {
     session.toggleRunning()
   }
 
+  /// Ensures a playback tick that arrives while a frame is in flight does not make that frame stale,
+  /// so frames slower than a tick still reach the screen, while invalidations still drop old work.
+  func testPlaybackTicksDoNotDiscardInFlightFrames() {
+    // Frame 5 was in flight when ticks 6 and 7 were requested; the floor is still 5.
+    XCTAssertTrue(EducationSession.accepts(generation: 5, floor: 5, shownGeneration: 4))
+    // A pause, hide, seek or edit raised the floor to 8.
+    XCTAssertFalse(EducationSession.accepts(generation: 7, floor: 8, shownGeneration: 4))
+    // Never replace a newer frame with an older one.
+    XCTAssertFalse(EducationSession.accepts(generation: 6, floor: 5, shownGeneration: 7))
+    XCTAssertTrue(EducationSession.accepts(generation: 1, floor: 1, shownGeneration: nil))
+  }
+
+  /// Ensures an oversized workspace file is rejected before any JSON parsing.
+  func testOversizedWorkspaceFileIsRejected() {
+    let data = Data(count: OtherlightWorkspaceDocument.maximumFileBytes + 1)
+    XCTAssertThrowsError(try OtherlightWorkspaceDocument(data: data)) { error in
+      guard case WorkspaceDocumentError.fileTooLarge = error else {
+        return XCTFail("expected fileTooLarge, got \(error)")
+      }
+    }
+  }
+
   /// Ensures invalid draft text remains editable without changing accepted simulation state.
   func testInvalidDraftTextIsRetainedWithoutReplacingAcceptedScenario() {
     let session = EducationSession()
@@ -208,6 +230,60 @@ final class OtherlightTests: XCTestCase {
     XCTAssertEqual(
       session.displayState, .error("Correct the highlighted parameters before applying them."))
     XCTAssertEqual(session.calculationStatus, "Parameters need attention")
+  }
+
+  /// The cached playback policy follows scenario changes instead of keeping a stale focus (audit V-10).
+  func testPlaybackPolicyCacheFollowsTheScenario() {
+    let session = EducationSession()
+    XCTAssertEqual(
+      session.playbackPolicy.centerSeconds, PlaybackClockPolicy.transitFocus(for: session.scenario))
+    var next = session.scenario
+    next.planet.orbit.meanAnomalyAtEpochRadians += 0.5
+    session.scenario = next
+    XCTAssertEqual(
+      session.playbackPolicy.centerSeconds, PlaybackClockPolicy.transitFocus(for: next))
+    XCTAssertEqual(session.playbackPolicy.bounds, PlaybackClockPolicy(scenario: next).bounds)
+  }
+
+  /// Applying unedited drafts keeps a full-precision scenario, so histories are not reset (audit V-11).
+  func testUneditedApplyKeepsFullPrecisionScenario() {
+    let session = EducationSession()
+    var scenario = session.scenario
+    scenario.moon?.orbit.meanAnomalyAtEpochRadians = 0.1 + 0.2
+    scenario.planet.radiusMetres = 7_000_000.000000001
+    scenario.planetPhase = .init(
+      enabled: true, reflectedAmplitude: 1e-4, thermalAmplitude: 0, lambertian: true,
+      reflectedOffsetRadians: 0, thermalOffsetRadians: 0, constantFlux: 0,
+      reflectedModel: .cosine, thermalModel: .constant, clampsWeights: true,
+      usesPhysicalScaling: false)
+    session.scenario = scenario
+    session.resetDraft()
+
+    session.applyDraft()
+
+    XCTAssertEqual(session.scenario, scenario)
+  }
+
+  /// Confirms the shared workspace file flow saves a document and reports a failed open.
+  func testWorkspaceFilesSaveAndFailedOpen() {
+    let session = EducationSession()
+    let files = WorkspaceFiles()
+    files.save(session: session, section: .simulation)
+    XCTAssertNotNil(files.document)
+    XCTAssertTrue(files.showsExporter)
+    XCTAssertNil(files.restore(.failure(CocoaError(.fileReadNoSuchFile)), into: session))
+    XCTAssertNotNil(files.errorMessage)
+  }
+
+  /// Confirms an invalid field in a disabled phase curve is revealed instead of failing unseen.
+  func testInvalidFieldInDisabledPhaseCurveIsRevealed() {
+    let session = EducationSession()
+    session.interfaceTier = .advanced
+    session.draftPlanetPhaseEnabled = false
+    session.draftPlanetPhaseReflectedAmplitude = "x"
+    session.applyDraft()
+    XCTAssertNotNil(session.draftValidationErrors[.planetPhaseReflectedAmplitude])
+    XCTAssertTrue(session.draftPlanetPhaseEnabled)
   }
 
   /// Ensures reset restores every editable draft field and clears its recoverable validation display.
@@ -269,6 +345,19 @@ final class OtherlightTests: XCTestCase {
     XCTAssertEqual(session.draftMoonPhaseThermalModel, expected.moonPhase.thermalModel)
     XCTAssertTrue(session.draftValidationErrors.isEmpty)
     XCTAssertEqual(session.displayState, .empty)
+  }
+
+  /// Ensures a bad Advanced-only field switches the Essential tier so its error is visible.
+  func testInvalidAdvancedFieldRevealsAdvancedTier() {
+    let session = EducationSession()
+    session.setInterfaceTier(.essential)
+    session.draftGridResolution = "not-a-grid"
+
+    session.applyDraft()
+
+    XCTAssertEqual(session.interfaceTier, .advanced)
+    XCTAssertEqual(session.draftGridResolution, "not-a-grid")
+    XCTAssertNotNil(session.draftValidationErrors[.gridResolution])
   }
 
   /// Ensures supported advanced V4 photometry remains a recoverable draft until Apply succeeds.
@@ -494,6 +583,32 @@ final class OtherlightTests: XCTestCase {
     _ = try OtherlightWorkspaceDocument(data: data(scenario))
     scenario["baselineFlux"] = 1
     XCTAssertThrowsError(try OtherlightWorkspaceDocument(data: data(scenario)))
+  }
+
+  /// Ensures a workspace asking for more than 25 reference substeps restores clamped and says so (D-5).
+  func testRestoringTooManyReferenceSubstepsReturnsANotice() throws {
+    let session = EducationSession()
+    session.setRuntimeMode(.reference)
+    let fitting = try OtherlightWorkspaceDocument(
+      workspace: session.workspace(section: .simulation)
+    )
+    .encodedData()
+    // A hand-edited or Browser-written file can carry more substeps than the app writes.
+    var root = try XCTUnwrap(JSONSerialization.jsonObject(with: fitting) as? [String: Any])
+    var education = try XCTUnwrap(root["education"] as? [String: Any])
+    var scenario = try XCTUnwrap(education["scenario"] as? [String: Any])
+    var runtime = try XCTUnwrap(scenario["runtime"] as? [String: Any])
+    runtime["referenceSubsteps"] = 30
+    scenario["runtime"] = runtime
+    education["scenario"] = scenario
+    root["education"] = education
+    let data = try JSONSerialization.data(withJSONObject: root)
+    let restored = EducationSession()
+    let notice = try restored.restore(workspace: OtherlightWorkspaceDocument(data: data).workspace)
+    XCTAssertEqual(restored.referenceSubsteps, 25)
+    XCTAssertEqual(notice, "Reference mode uses at most 25 substeps; this workspace asks for 30.")
+    XCTAssertNil(
+      try restored.restore(workspace: OtherlightWorkspaceDocument(data: fitting).workspace))
   }
 
   /// Ensures a valid reference workspace restores its execution semantics without history state.

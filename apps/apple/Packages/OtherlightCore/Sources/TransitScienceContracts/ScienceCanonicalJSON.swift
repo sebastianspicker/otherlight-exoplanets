@@ -15,7 +15,7 @@ public enum ScienceCanonicalJSON {
   }
 
   /// Serializes a request with stable ordering and number formatting for cross-language fingerprints.
-  public static func canonicalRequest(_ request: ScientificForwardRequestV5) -> String {
+  static func canonicalRequest(_ request: ScientificForwardRequestV5) -> String {
     let bodies = request.scenario.bodies.map { body in
       "{\"id\":\(string(body.id)),\"kind\":\(string(body.kind.rawValue)),\"massKg\":\(number(body.massKg)),\"radiusM\":\(number(body.radiusM)),\"state\":{\"positionM\":\(vector(body.state.positionM)),\"velocityMps\":\(vector(body.state.velocityMps))}}"
     }.joined(separator: ",")

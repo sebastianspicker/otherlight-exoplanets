@@ -9,23 +9,18 @@ type ComparisonScalars = {
   rvPlanetDelta?: number;
 };
 
-function finiteOrZero(value: number | undefined): number {
-  return value ?? 0;
-}
-
-function finiteDisplayDeltaLine(cmp: ComparisonScalars): string[] {
-  return typeof cmp.fluxDisplayDelta === "number" && Number.isFinite(cmp.fluxDisplayDelta)
-    ? [`ΔfluxDisplay=${cmp.fluxDisplayDelta.toExponential(3)}`]
-    : [];
+// Non-finite deltas are left out, as in the exported report (appendComparisonScalars).
+function finiteDeltaLine(label: string, value: number | undefined): string[] {
+  return typeof value === "number" && Number.isFinite(value) ? [`${label}=${value.toExponential(3)}`] : [];
 }
 
 function scalarDeltaLines(cmp: ComparisonScalars): string[] {
   return [
     `ΔfluxTotal=${cmp.fluxTotalDelta.toExponential(3)}`,
-    ...finiteDisplayDeltaLine(cmp),
+    ...finiteDeltaLine("ΔfluxDisplay", cmp.fluxDisplayDelta),
     `ΔfluxTransit=${cmp.fluxTransitDelta.toExponential(3)}`,
-    `ΔrvStar=${finiteOrZero(cmp.rvStarDelta).toExponential(3)}`,
-    `ΔrvPlanet=${finiteOrZero(cmp.rvPlanetDelta).toExponential(3)}`,
+    ...finiteDeltaLine("ΔrvStar", cmp.rvStarDelta),
+    ...finiteDeltaLine("ΔrvPlanet", cmp.rvPlanetDelta),
   ];
 }
 
@@ -67,9 +62,11 @@ export function interpretationLine(cmp: ComparisonScalars, lessonId: string | un
 }
 
 export function dynamicsNote(cmp: ComparisonScalars): string {
-  const absRvStar = Math.abs(cmp.rvStarDelta ?? 0);
-  const absRvPlanet = Math.abs(cmp.rvPlanetDelta ?? 0);
-  return absRvStar > 1e-3 || absRvPlanet > 1e-3
-    ? "Dynamics note: RV deltas indicate changed mass or orbital dynamics."
-    : "Dynamics note: No significant radial-velocity shift.";
+  const deltas = [cmp.rvStarDelta ?? 0, cmp.rvPlanetDelta ?? 0];
+  if (deltas.some((delta) => Math.abs(delta) > 1e-3)) {
+    return "Dynamics note: RV deltas indicate changed mass or orbital dynamics.";
+  }
+  return deltas.every(Number.isFinite)
+    ? "Dynamics note: No significant radial-velocity shift."
+    : "Dynamics note: The radial-velocity change is unavailable for this comparison.";
 }

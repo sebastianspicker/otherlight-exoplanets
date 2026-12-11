@@ -93,7 +93,7 @@ def open_verified_artifact(
         file = os.fdopen(artifact_fd, "rb", closefd=True)
         artifact_fd = None
         return VerifiedArtifact(file=file, size=metadata.st_size)
-    except FileNotFoundError, NotADirectoryError, OSError:
+    except OSError:
         return None
     finally:
         if artifact_fd is not None:

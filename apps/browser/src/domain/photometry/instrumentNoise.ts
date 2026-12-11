@@ -135,5 +135,6 @@ export function applyInstrumentNoiseAndSystematics(args: {
   if (isGapSample(cfg.observer, t)) return Number.NaN;
 
   fluxOut = applyDetrend(fluxOut, t, cfg.postprocess, state);
-  return finiteNoiseOutputOrFallback(clampMeasuredFlux(fluxOut, cfg), fluxPreNoise);
+  // Fall back first: the clamp maps NaN to its lower bound, which would hide a non-finite result.
+  return clampMeasuredFlux(finiteNoiseOutputOrFallback(fluxOut, fluxPreNoise), cfg);
 }

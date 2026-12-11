@@ -2,7 +2,7 @@
  * Reads the UI back into authoring parameters.
  */
 import type { SystemDynamicsParams, BrowserScenarioDraft } from "../../../domain/model/types";
-import { RAD2DEG } from "../../../domain/model/units";
+import { RAD2DEG, clamp } from "../../../domain/model/units";
 import { cloneParams } from "../../../domain/model/clone";
 import {
   HARD_INPUT_LIMITS,
@@ -11,7 +11,6 @@ import {
   readCheckbox,
   readNumberInput,
   sanitizeFinite,
-  sanitizePositive,
 } from "../inputs";
 import { readUiMode } from "../../shell/mode";
 import type { UiRefs } from "../../shell/refs";
@@ -38,7 +37,6 @@ export function readUIIntoParams(
 
   readPhotometryFromUI(next, r);
 
-  removeUnsupportedDynamics(next);
   readExomoonTimingFromUI(next, r);
 
   return next;
@@ -50,17 +48,17 @@ function readObserverAndStar(
   uiMode: ReturnType<typeof readUiMode>,
 ): void {
   setObserverDirFromUI(next, r, uiMode);
-  next.star.r = sanitizePositive(readNumberInput(r.starR, next.star.r), ...RADIUS_LIMITS);
+  next.star.r = clamp(readNumberInput(r.starR, next.star.r), ...RADIUS_LIMITS);
 }
 
 function readPlanetFromUI(next: BrowserScenarioDraft, r: UiRefs): void {
-  next.planet.r = sanitizePositive(readNumberInput(r.planetR, next.planet.r), ...RADIUS_LIMITS);
+  next.planet.r = clamp(readNumberInput(r.planetR, next.planet.r), ...RADIUS_LIMITS);
   const pOrbit = next.planet.orbit;
   if (typeof pOrbit === "function") {
     throw new Error("UI does not support a function-valued planet.orbit (OrbitElementsProvider).");
   }
   readOrbitInputs({ a: r.planetA, e: r.planetE, inc: r.planetInc, period: r.planetPeriod }, pOrbit);
-  next.planet.m = sanitizePositive(readNumberInput(r.planetMass, valueOr(next.planet.m, 0)), ...MASS_LIMITS);
+  next.planet.m = clamp(readNumberInput(r.planetMass, valueOr(next.planet.m, 0)), ...MASS_LIMITS);
   readPlanetShapeFromUI(next, r);
   readPlanetRingsFromUI(next, r);
 }
@@ -118,7 +116,8 @@ function ensureMoon(next: BrowserScenarioDraft, scenarioDefaults: BrowserScenari
   return next.moon;
 }
 
-function defaultMoon(): MoonParams {
+/** The moon a moon-less scenario gains when its moon is switched on; the loader shows the same values. */
+export function defaultMoon(): MoonParams {
   return {
     r: 1e6,
     m: 0,
@@ -132,9 +131,9 @@ function readMoonOrbitAndMassFromUI(moon: MoonParams, r: UiRefs): void {
     throw new Error("UI does not support a function-valued moon.orbitAroundPlanet (OrbitElementsProvider).");
   }
 
-  moon.r = sanitizePositive(readNumberInput(r.moonR, moon.r), ...RADIUS_LIMITS);
+  moon.r = clamp(readNumberInput(r.moonR, moon.r), ...RADIUS_LIMITS);
   readOrbitInputs({ a: r.moonA, e: r.moonE, inc: r.moonInc, period: r.moonPeriod }, mOrbit);
-  moon.m = sanitizePositive(readNumberInput(r.moonMass, valueOr(moon.m, 0)), ...MASS_LIMITS);
+  moon.m = clamp(readNumberInput(r.moonMass, valueOr(moon.m, 0)), ...MASS_LIMITS);
 }
 
 function readMoonShapeFromUI(moon: MoonParams, r: UiRefs): void {
@@ -198,13 +197,6 @@ function ensureDynamics(next: BrowserScenarioDraft): SystemDynamicsParams {
   return dynamics;
 }
 
-function removeUnsupportedDynamics(next: BrowserScenarioDraft): void {
-  if (!next.dynamics) return;
-  delete next.dynamics.nbodyPlanetMoon;
-  delete next.dynamics.relativity;
-  delete next.dynamics.relativityLevel;
-}
-
 function readExomoonTimingFromUI(next: BrowserScenarioDraft, r: UiRefs): void {
   if (readCheckbox(r.exoEnabled)) {
     const dynamics = ensureDynamics(next);
@@ -223,10 +215,7 @@ function readExomoonTimingShapeFromUI(
   return {
     enabled: true,
     ...(Number.isFinite(tRef) ? { tRef } : {}),
-    velDt: sanitizePositive(
-      readNumberInput(r.exoVelDt, valueOr(prev?.velDt, 2)),
-      ...HARD_INPUT_LIMITS.exoVelDt,
-    ),
+    velDt: clamp(readNumberInput(r.exoVelDt, valueOr(prev?.velDt, 2)), ...HARD_INPUT_LIMITS.exoVelDt),
     moonOmegaDot: sanitizeFinite(readNumberInput(r.exoMoonOmegaDot, valueOr(prev?.moonOmegaDot, 0)), 0),
     moonIncDot: sanitizeFinite(readNumberInput(r.exoMoonIncDot, valueOr(prev?.moonIncDot, 0)), 0),
     moonOmegaSmallDot: sanitizeFinite(

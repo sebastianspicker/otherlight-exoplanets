@@ -12,7 +12,12 @@ from typing import Any
 
 from .api_v2_dataset_validation import MAX_DATASET_BYTES, parse_dataset_bytes
 from .canonical_json import canonical_json
-from .errors import ContractError, DatasetCapacityError, DatasetTooLargeError
+from .errors import (
+    ContractError,
+    DatasetCapacityError,
+    DatasetTooLargeError,
+    StoreIntegrityError,
+)
 from .research_contracts import RESOURCE_SCHEMAS
 from .research_validation import validate_research
 
@@ -43,9 +48,9 @@ class ResearchStore:
 
     @contextmanager
     def _connection(self):
+        # timeout=5 is SQLite's busy timeout (5000 ms) for concurrent writers.
         database = sqlite3.connect(self.path, timeout=5)
         try:
-            database.execute("PRAGMA busy_timeout=5000")
             yield database
             database.commit()
         except BaseException:
@@ -76,9 +81,11 @@ class ResearchStore:
 
     @staticmethod
     def _check_size(source: bytes) -> None:
-        if not source or len(source) > MAX_DATASET_BYTES:
+        if not source:
+            raise ContractError("research objects must not be empty")
+        if len(source) > MAX_DATASET_BYTES:
             raise DatasetTooLargeError(
-                "research objects must contain 1 to 8388608 bytes"
+                f"research objects must contain at most {MAX_DATASET_BYTES} bytes"
             )
 
     def _insert(self, database: Any, kind: str, source: bytes):
@@ -89,7 +96,7 @@ class ResearchStore:
         descriptor = self._descriptor(kind, digest, len(source))
         if existing is not None:
             if existing[0] != source:
-                raise ContractError(
+                raise StoreIntegrityError(
                     "stored research object failed integrity verification"
                 )
             return descriptor, False
@@ -116,7 +123,9 @@ class ResearchStore:
             raise KeyError(digest)
         source = bytes(row[0])
         if sha256(source).hexdigest() != digest:
-            raise ContractError("stored research object failed integrity verification")
+            raise StoreIntegrityError(
+                "stored research object failed integrity verification"
+            )
         return source
 
     def list(self, kind: str) -> list[dict[str, Any]]:
@@ -147,9 +156,11 @@ class ResearchStore:
             "SELECT kind, bytes FROM objects WHERE hash=?", (digest,)
         ).fetchall()
         found = [source for actual, source in rows if kind is None or actual == kind]
-        if not found or any(sha256(source).hexdigest() != digest for source in found):
-            raise ContractError(
-                f"missing or corrupt pinned {kind or 'input'} object {digest}"
+        if not found:
+            raise ContractError(f"missing pinned {kind or 'input'} object {digest}")
+        if any(sha256(source).hexdigest() != digest for source in found):
+            raise StoreIntegrityError(
+                f"corrupt pinned {kind or 'input'} object {digest}"
             )
 
     def _validate_references(self, database: Any, payload: dict[str, Any]) -> None:

@@ -9,14 +9,15 @@ extension BrowserV4Import {
   /// holds more than a plain default, or nil when the file has none of them.
   static func passthrough(
     _ photometry: BrowserV4ScenarioDTO.PhotometryDTO?,
-    limb: (u1: Double, u2: Double, present: Bool)
+    limb: (u1: Double, u2: Double, present: Bool), starPassband: String? = nil
   ) -> BrowserPhotometryPassthrough? {
     guard let photometry else { return nil }
     var imported: ImportedLimbDarkening?
     if limb.present, let model = photometry.limbDarkeningModel,
       model.bands != nil || model.bandpass != nil || model.stellar != nil
     {
-      imported = .init(model: model, u1: limb.u1, u2: limb.u2)
+      imported = .init(
+        model: model, u1: limb.u1, u2: limb.u2, starPassband: starPassband)
     }
     guard
       photometry.cadenceSec != nil || photometry.nSubsamples != nil
@@ -115,8 +116,19 @@ extension BrowserV4Import {
 }
 
 /// Writes the Browser V4 `photometry.stellarVariability`, `photometry.stellarSurface`, and primary
-/// star `spin` blocks.
+/// star `spin` blocks, and finds the imported limb-darkening model that export may reuse.
 extension BrowserV4Export {
+  /// The authored limb-darkening model while the primary star still has the law resolved at import.
+  static func unchangedImportedLimbDarkening(_ scenario: EducationScenarioV4)
+    -> ImportedLimbDarkening?
+  {
+    let star = scenario.detachedBinary?.primary.star ?? scenario.star
+    guard let imported = scenario.browserPhotometryPassthrough?.limbDarkening,
+      imported.u1 == star.limbDarkeningU1, imported.u2 == star.limbDarkeningU2
+    else { return nil }
+    return imported
+  }
+
   /// Encodes a stellar variability model as a `photometry.stellarVariability` block.
   ///
   /// Non-finite values are written as 0 (or omitted when optional) to keep the JSON valid.

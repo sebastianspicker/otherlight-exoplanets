@@ -1,7 +1,7 @@
 /** Renders the comparison-model inset for the light-curve plot. */
 
 import { FIGURE_FONTS, figureInk, inkFor } from "../canvas/figureInk";
-import type { TimeScaleInfo } from "./lightCurvePlotAxes";
+import { isFiniteTimedFlux, type TimeScaleInfo } from "./lightCurvePlotAxes";
 import type { LightCurveComparisonInset } from "./lightCurvePlotTypes";
 
 type InsetRect = { x0: number; y0: number; w: number; h: number };
@@ -67,15 +67,6 @@ function collectComparisonInsetRange(
     }
   }
   return Number.isFinite(lo) && Number.isFinite(hi) ? paddedFluxRange(lo, hi) : null;
-}
-
-function isFiniteTimedFlux(sample: { t: number; flux: number }, timeInfo: TimeScaleInfo): boolean {
-  return (
-    Number.isFinite(sample.t) &&
-    Number.isFinite(sample.flux) &&
-    sample.t >= timeInfo.tMin &&
-    sample.t <= timeInfo.tMax
-  );
 }
 
 function paddedFluxRange(lo: number, hi: number): InsetFluxRange {

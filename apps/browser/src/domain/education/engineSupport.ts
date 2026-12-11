@@ -5,13 +5,11 @@ import type {
   AssessmentRubricV2,
   DidacticCheckResult,
   DidacticSignals,
-  LessonPhaseSpec,
   LessonSpec,
   RubricCriterionV2,
 } from "../model/types";
 import type { NumericSignals } from "./engineNumericSignals";
 import { depthMatchesGeometry } from "./engineInterpretation";
-import { getLessonStepPhases } from "./lessons";
 
 export { collectNumericSignals } from "./engineNumericSignals";
 export { buildInterpretation } from "./engineInterpretation";
@@ -197,10 +195,6 @@ function buildCheckStatusText(
   return passed ? passedCheckStatus(rule.signal) : failedCheckStatus(rule, observed, expected);
 }
 
-export function currentStepPhases(lesson: LessonSpec, stepIndex: number): LessonPhaseSpec[] {
-  return getLessonStepPhases(lesson, stepIndex);
-}
-
 export function clampIndex(value: number | undefined, max: number): number {
   if (!Number.isFinite(value)) return 0;
   return Math.max(0, Math.min(Math.trunc(value as number), max));
@@ -262,7 +256,7 @@ function evaluateSignalBoundRule(
   const lowerText = Number.isFinite(lower) ? lower.toFixed(3) : "-inf";
   const upperText = Number.isFinite(upper) ? upper.toFixed(3) : "+inf";
   return {
-    passed: Number.isFinite(observed) && !Number.isNaN(lower + upper) && observed > lower && observed < upper,
+    passed: Number.isFinite(observed) && observed > lower && observed < upper, // a NaN bound fails both comparisons
     expected: `(${lowerText}, ${upperText})`,
   };
 }

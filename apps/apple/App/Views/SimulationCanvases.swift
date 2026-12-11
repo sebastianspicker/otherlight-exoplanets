@@ -6,8 +6,7 @@ import TransitVisualization
 struct SkyCanvas: View {
   let scene: SceneSnapshot
   let starRadiusMetres: Double
-  let planetRadiusMetres: Double
-  let moonRadiusMetres: Double?
+  let bodyRadiiMetres: [String: Double]
   let zoomMultiplier: Double
 
   /// Builds the non-interactive Canvas using radii scaled to the stellar disc.
@@ -15,28 +14,36 @@ struct SkyCanvas: View {
     Canvas { context, size in
       let starDiameter = min(size.width, size.height) * 0.68 * min(max(zoomMultiplier, 0.5), 4)
       let starScreenRadius = starDiameter / 2
-      let star = CGRect(
-        x: size.width / 2 - starDiameter / 2,
-        y: size.height / 2 - starDiameter / 2,
-        width: starDiameter,
-        height: starDiameter)
-      // A mild centre-to-limb falloff reads as a luminous disc on the dark plate.
-      context.fill(
-        Path(ellipseIn: star),
-        with: .radialGradient(
+      let starGradient = { (rect: CGRect) in
+        GraphicsContext.Shading.radialGradient(
           Gradient(colors: [SkyInk.starCore, SkyInk.starLimb]),
-          center: CGPoint(x: star.midX, y: star.midY), startRadius: 0,
-          endRadius: starScreenRadius))
+          center: CGPoint(x: rect.midX, y: rect.midY), startRadius: 0, endRadius: rect.width / 2)
+      }
+      // A detached binary draws each star at its own position; otherwise one star sits at the centre.
+      let isStar = { (body: String) in body != "planet" && body != "moon" }
+      if !scene.skyPoints.contains(where: { isStar($0.body) }) {
+        let star = CGRect(
+          x: size.width / 2 - starDiameter / 2,
+          y: size.height / 2 - starDiameter / 2,
+          width: starDiameter,
+          height: starDiameter)
+        // A mild centre-to-limb falloff reads as a luminous disc on the dark plate.
+        context.fill(Path(ellipseIn: star), with: starGradient(star))
+      }
       for point in scene.skyPoints {
         let x = size.width * 0.5 + point.position.x / starRadiusMetres * starScreenRadius
         let y = size.height * 0.5 - point.position.y / starRadiusMetres * starScreenRadius
-        let physicalRadius =
-          point.body == "planet" ? planetRadiusMetres : moonRadiusMetres ?? 0
+        let physicalRadius = bodyRadiiMetres[point.body] ?? 0
         let radius = max(4, physicalRadius / starRadiusMetres * starScreenRadius)
-        let body = Path(
-          ellipseIn: CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2))
-        // Bodies are silhouettes cut from the starlight, outlined so they stay visible off the disc.
-        context.fill(body, with: .color(point.body == "planet" ? DeepField.plate : SkyInk.moon))
+        let rect = CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2)
+        let body = Path(ellipseIn: rect)
+        // Bodies are silhouettes cut from the starlight, outlined so they stay visible off the disc;
+        // binary stars are luminous discs, outlined so an eclipse shows where they overlap.
+        if isStar(point.body) {
+          context.fill(body, with: starGradient(rect))
+        } else {
+          context.fill(body, with: .color(point.body == "planet" ? DeepField.plate : SkyInk.moon))
+        }
         context.stroke(body, with: .color(DeepField.plateInk.opacity(0.7)), lineWidth: 1)
       }
     }
@@ -147,18 +154,18 @@ private struct AcceptedLightCurveHistoryCanvas: View {
   let history: LightCurveHistory
   let domain: LightCurveDomain
 
-  /// Builds point marks only for samples inside the current plotting domain.
+  /// Builds point marks only for samples inside the current plotting domain, filled in one call.
   var body: some View {
     Canvas { context, size in
       let mapper = LightCurveCoordinateMapper(domain: domain, size: size)
+      var dots = Path()
       for sample in history.samples {
         guard let point = mapper.point(timeSeconds: sample.timeSeconds, flux: sample.flux) else {
           continue
         }
-        context.fill(
-          Path(ellipseIn: CGRect(x: point.x - 2, y: point.y - 2, width: 4, height: 4)),
-          with: .color(DeepField.traceB.opacity(0.8)))
+        dots.addEllipse(in: CGRect(x: point.x - 2, y: point.y - 2, width: 4, height: 4))
       }
+      context.fill(dots, with: .color(DeepField.traceB.opacity(0.8)))
     }
   }
 }

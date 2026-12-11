@@ -2,7 +2,7 @@
 import {
   MAX_FORWARD_BODIES,
   MAX_FORWARD_SAMPLES,
-  MAX_INTEGRATOR_STEPS,
+  MAX_REQUIRED_STEPS_BY_BODY_COUNT,
   type ForwardRunRequest,
   type PriorV5,
   type ScienceJobRequest,
@@ -76,15 +76,22 @@ function assertForwardSampleGrid(request: UnknownRecord): readonly [number, numb
   return [start, end];
 }
 
-function assertForwardIntegratorBudget(forwardScenario: UnknownRecord, start: number, end: number): void {
+function assertForwardIntegratorBudget(
+  forwardScenario: UnknownRecord,
+  bodyCount: number,
+  start: number,
+  end: number,
+): void {
   const integrator = assertRecord(forwardScenario.integrator, "request.scenario.integrator");
   const maxStepSec = assertPositive(integrator.maxStepSec, "request.scenario.integrator.maxStepSec");
   const minimumStepCount =
     Math.ceil(Math.max(0, end) / maxStepSec) + Math.ceil(Math.max(0, -start) / maxStepSec);
-  if (!Number.isSafeInteger(minimumStepCount) || minimumStepCount > MAX_INTEGRATOR_STEPS) {
+  const stepLimit =
+    MAX_REQUIRED_STEPS_BY_BODY_COUNT[bodyCount] ?? MAX_REQUIRED_STEPS_BY_BODY_COUNT[MAX_FORWARD_BODIES];
+  if (!Number.isSafeInteger(minimumStepCount) || minimumStepCount > stepLimit) {
     fail(
       "request.scenario.integrator.maxStepSec",
-      `a requested span requiring at most ${MAX_INTEGRATOR_STEPS} integration steps`,
+      `a requested span requiring at most ${stepLimit} integration steps for ${bodyCount} bodies`,
     );
   }
 }
@@ -106,7 +113,7 @@ function assertForwardRequest(request: UnknownRecord): void {
   }
   assertScientificScenarioV5(request.scenario);
   const [start, end] = assertForwardSampleGrid(request);
-  assertForwardIntegratorBudget(forwardScenario, start, end);
+  assertForwardIntegratorBudget(forwardScenario, forwardBodies.length, start, end);
   const outputs = assertArray(request.outputs, "request.outputs");
   if (outputs.length !== 1 || outputs[0] !== "radial-velocity") {
     fail("request.outputs", "exactly ['radial-velocity'] for the alpha HTTP backend");

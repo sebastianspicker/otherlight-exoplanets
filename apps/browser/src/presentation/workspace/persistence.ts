@@ -21,7 +21,7 @@ import {
 import type { BootstrapProfileController } from "../shell/profileSwitch";
 import { runWithErrorHandling } from "../shell/runWithErrorHandling";
 import { restoreWorkspace, workspaceProductControls, type WorkspaceSettingsState } from "./workspaceRestore";
-import { wireUnloadGuard } from "./unloadGuard";
+import { responseText, wireUnloadGuard } from "./unloadGuard";
 import {
   isBinaryModeActive,
   type ScenarioApplyGuard,
@@ -59,6 +59,12 @@ type BootstrapPersistenceArgs = {
   warnEl: HTMLElement | null;
   signal: AbortSignal;
 };
+
+/** Opening a workspace replaces Guided Lab answers, so unsaved ones need consent like unapplied edits. */
+function confirmReplacingResponses(): boolean {
+  if (typeof window.confirm !== "function") return true;
+  return window.confirm("Guided Lab answers have not been saved. Opening a workspace may replace them.");
+}
 
 function isScientificProfile(args: BootstrapPersistenceArgs): boolean {
   return args.refs.productProfileSelect.value === "scientific";
@@ -131,24 +137,28 @@ function saveWorkspace(args: BootstrapPersistenceArgs): void {
   };
   const blob = new Blob([encodeWorkspaceDocument(workspaceDocument)], { type: "application/json" });
   downloadBlob(blob, WORKSPACE_DOWNLOAD_FILENAME);
+  const unapplied = args.hasUnappliedEdits()
+    ? " Unapplied parameter edits are not included; apply them and save again."
+    : "";
   args.setAppStatus(
-    omitted === undefined
+    (omitted === undefined
       ? "Workspace saved as a portable .otherlight document."
-      : `Workspace saved as an Education workspace because the Scientific request could not be built (${omitted}). The scenario and Guided Lab state are included.`,
+      : `Workspace saved as an Education workspace because the Scientific request could not be built (${omitted}). The scenario and Guided Lab state are included.`) +
+      unapplied,
   );
 }
 
 function restoreBrowserHistory(args: BootstrapPersistenceArgs): void {
   const parsed = parseProductViewState(new URLSearchParams(window.location.search));
   args.setRestoringHistory(true);
-  applyProductViewControlState(workspaceProductControls(args.refs), parsed);
-  args.profileController.syncFromControl();
-  syncProductModeVisibility(readProductMode(args.refs.productModeSelect.value));
-  syncUiModeVisibility(readUiMode(args.refs.uiModeSelect.value));
-  args.syncModeNavigation();
   runWithErrorHandling(
     async () => {
       try {
+        applyProductViewControlState(workspaceProductControls(args.refs), parsed);
+        args.profileController.syncFromControl();
+        syncProductModeVisibility(readProductMode(args.refs.productModeSelect.value));
+        syncUiModeVisibility(readUiMode(args.refs.uiModeSelect.value));
+        args.syncModeNavigation();
         await args.applyActive();
         // The apply reloaded the form, so edits made before Back/Forward no longer exist.
         args.setParamsDirty(false);
@@ -225,6 +235,10 @@ export function wireBootstrapPersistence(args: BootstrapPersistenceArgs): void {
       const file = workspaceFileInput.files?.[0];
       workspaceFileInput.value = "";
       if (!file) return;
+      const unsavedText = unloadGuard.hasUnsavedResponses()
+        ? responseText(args.state.didacticsRuntime.responses)
+        : undefined;
+      if (unsavedText !== undefined && !confirmReplacingResponses()) return;
       // Restoring reloads the form, so unapplied edits need the same confirmation as a preset change.
       args.requestContextChange(() =>
         runWithErrorHandling(
@@ -232,7 +246,9 @@ export function wireBootstrapPersistence(args: BootstrapPersistenceArgs): void {
             if (file.size > MAX_WORKSPACE_FILE_BYTES) {
               throw new Error("Workspace files larger than 8 MiB are not supported.");
             }
-            if (await restoreWorkspace(reportingArgs, await file.text())) unloadGuard.markSaved();
+            if (!(await restoreWorkspace(reportingArgs, await file.text()))) return;
+            // A file without Guided Lab progress keeps the unsaved answers, so they stay unsaved.
+            if (unsavedText !== responseText(args.state.didacticsRuntime.responses)) unloadGuard.markSaved();
           },
           {
             statusEl: errorTarget(),

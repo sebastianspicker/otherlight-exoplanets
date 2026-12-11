@@ -5,7 +5,6 @@ import type { VisibleWindow } from "./lightCurvePlotMath";
 import type { LightCurveHistoryState, ResolvedLightCurvePlotOptions } from "./lightCurvePlotTypes";
 import { getActiveLength, resolveLatestFiniteTime } from "./lightCurvePlotBuffer";
 import {
-  canUseLiveTimeWindow,
   fallbackScannedWindow,
   fallbackVisibleWindow,
   fallbackWindowStart,
@@ -23,7 +22,8 @@ export function getVisibleWindowInfo(
   }
 
   const fallbackStart = fallbackWindowStart(n, opts);
-  if (!canUseLiveTimeWindow(state, opts, n)) return fallbackVisibleWindow(fallbackStart, n, null);
+  // `t` and `flux` are always pushed, truncated and sliced together, so only the x mode matters here.
+  if (opts.xMode !== "time") return fallbackVisibleWindow(fallbackStart, n, null);
 
   const lastFiniteT = resolveLatestFiniteTime(state, n);
   if (!Number.isFinite(lastFiniteT)) {

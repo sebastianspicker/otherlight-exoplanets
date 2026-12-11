@@ -62,6 +62,10 @@ export type AtmosphereRTParams = {
     amp?: number;
     phaseLag?: number;
   };
+  /**
+   * Height-independent opacities: the deck, haze and molecular features apply their full tau across
+   * the sampled annulus and end at its top, r0 + 6H of the outermost layer (an edge, not a profile).
+   */
   cloudHaze?: {
     enabled?: boolean;
     cloudDeckTau?: number;

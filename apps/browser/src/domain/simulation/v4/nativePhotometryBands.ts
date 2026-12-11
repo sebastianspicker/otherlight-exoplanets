@@ -62,11 +62,13 @@ const resolveSpectralBandpassBands = (
 ): WeightedPhotometryBand[] | undefined => {
   const phot = config.photometry;
   const bandpass = phot?.spectralBandpass;
-  const lambdaNm = enabledBandpassWavelengths(bandpass);
-  if (!lambdaNm) return undefined;
+  const wavelengths = enabledBandpassWavelengths(bandpass);
+  if (!wavelengths) return undefined;
+  const { lambdaNm } = wavelengths;
+  // Weights pair with the raw wavelength list, so a dropped wavelength drops its own weight.
   const rawWeights =
-    Array.isArray(bandpass?.weights) && bandpass.weights.length === lambdaNm.length
-      ? bandpass.weights
+    Array.isArray(bandpass?.weights) && bandpass.weights.length === wavelengths.rawLength
+      ? wavelengths.keepIdx.map((index) => bandpass.weights![index])
       : lambdaNm.map(() => 1);
   if (legacy && !sameWavelengthGrid(legacy.lambdaNm, lambdaNm)) {
     throw new Error(
@@ -87,11 +89,10 @@ const sameWavelengthGrid = (first: number[], second: number[]): boolean =>
 
 const enabledBandpassWavelengths = (
   bandpass: NonNullable<EducationScenarioV4["photometry"]>["spectralBandpass"] | undefined,
-): number[] | undefined => {
+): PositiveWavelengthGrid | undefined => {
   if (!bandpass?.enabled || !Array.isArray(bandpass.lambdaNm) || bandpass.lambdaNm.length === 0)
     return undefined;
-  const lambdaNm = bandpass.lambdaNm.filter((value) => isFinitePositive(value));
-  return lambdaNm.length > 0 ? lambdaNm : undefined;
+  return positiveWavelengthGrid(bandpass.lambdaNm) ?? undefined;
 };
 
 const normalizedSpectralWeights = (

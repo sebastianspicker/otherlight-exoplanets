@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 from .api_v2_dataset_registry import (
@@ -30,16 +31,6 @@ def _dataset_identifier(value: str) -> bool:
         len(value) == _DATASET_ID_LENGTH
         and value.startswith("ds-")
         and all(character in "0123456789abcdef" for character in value[3:])
-    )
-
-
-async def _read_dataset_body(request: Any) -> bytes:
-    return await read_checked_body(
-        request,
-        DATASET_MEDIA_TYPE.encode("ascii"),
-        "dataset",
-        exact_media=True,
-        media_error=UnsupportedDatasetMediaType,
     )
 
 
@@ -73,14 +64,13 @@ async def read_checked_body(
         raise ContractError(
             f"{subject} request cannot combine Content-Length and Transfer-Encoding"
         )
-    return await read_bounded_body(
-        request, declared_content_length(raw_headers, subject), subject
+    return await _read_bounded_body(
+        request, _declared_length(raw_headers, subject), subject
     )
 
 
-async def read_bounded_body(
-    request: Any, declared: int | None, subject: str = "dataset"
-) -> bytes:
+async def _read_bounded_body(request: Any, declared: int | None, subject: str) -> bytes:
+    """Streams the body, failing as soon as it passes the dataset byte limit."""
     body = bytearray()
     async for chunk in request.stream():
         body.extend(chunk)
@@ -97,30 +87,26 @@ def _header_values(raw_headers: Any, expected: bytes) -> list[bytes]:
     return [value for name, value in raw_headers if name.lower() == expected]
 
 
-def declared_content_length(raw_headers: Any, subject: str = "dataset") -> int | None:
+def _declared_length(raw_headers: Any, subject: str) -> int | None:
     content_lengths = _header_values(raw_headers, b"content-length")
     if len(content_lengths) > 1:
         raise ContractError("request must contain at most one Content-Length")
-    return _declared_length(content_lengths, subject)
-
-
-def _declared_length(
-    content_lengths: list[bytes], subject: str = "dataset"
-) -> int | None:
-    if not content_lengths:
-        return None
-    try:
-        declared = int(content_lengths[0].decode("ascii"))
-    except (UnicodeDecodeError, ValueError) as error:
-        raise ContractError(
-            f"{subject} Content-Length must be a non-negative integer"
-        ) from error
-    if declared < 0:
-        raise ContractError(f"{subject} Content-Length must be a non-negative integer")
-    if declared > MAX_DATASET_BYTES:
-        raise DatasetTooLargeError(
-            f"{subject} upload exceeds the {MAX_DATASET_BYTES}-byte limit"
-        )
+    declared = None
+    if content_lengths:
+        try:
+            declared = int(content_lengths[0].decode("ascii"))
+        except (UnicodeDecodeError, ValueError) as error:
+            raise ContractError(
+                f"{subject} Content-Length must be a non-negative integer"
+            ) from error
+        if declared < 0:
+            raise ContractError(
+                f"{subject} Content-Length must be a non-negative integer"
+            )
+        if declared > MAX_DATASET_BYTES:
+            raise DatasetTooLargeError(
+                f"{subject} upload exceeds the {MAX_DATASET_BYTES}-byte limit"
+            )
     return declared
 
 
@@ -170,10 +156,21 @@ def register_v2_routes(
     def list_datasets():
         return _json_response({"datasets": registry.list()})
 
+    # Queued imports wait here, not in a pool thread, so they cannot starve sync routes.
+    import_slot = asyncio.Semaphore(1)
+
     async def import_dataset(request: Any):
-        descriptor, created = await run_in_threadpool(
-            registry.import_bytes_with_status, await _read_dataset_body(request)
+        body = await read_checked_body(
+            request,
+            DATASET_MEDIA_TYPE.encode("ascii"),
+            "dataset",
+            exact_media=True,
+            media_error=UnsupportedDatasetMediaType,
         )
+        async with import_slot:
+            descriptor, created = await run_in_threadpool(
+                registry.import_bytes_with_status, body
+            )
         return _json_response(descriptor, status_code=201 if created else 200)
 
     import_dataset.__annotations__["request"] = request_type

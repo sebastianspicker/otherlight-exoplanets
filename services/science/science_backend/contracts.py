@@ -27,6 +27,10 @@ MIN_RELATIVE_TOLERANCE = 100 * float_info.epsilon
 MAX_FORWARD_SAMPLES = 100_000
 MAX_FORWARD_BODIES = 3
 MAX_INTEGRATOR_STEPS = 500_000
+# Required-step limits checked at submit time. A whole run (integration plus collision
+# audit) measured about 0.43 ms per required step with 2 bodies and 1.0 ms with 3, so these
+# leave about 10% of the 60 s budget instead of failing after integrating.
+MAX_REQUIRED_STEPS_BY_BODY_COUNT = {2: 120_000, 3: 50_000}
 MAX_RHS_EVALUATIONS = 8_000_000
 MAX_FORWARD_WALL_TIME_SECONDS = 60
 BARYCENTRE_RELATIVE_TOLERANCE = 1e-12
@@ -264,3 +268,10 @@ def request_fingerprint(request: ForwardRunRequest) -> str:
 
     encoded = canonical_json(asdict(request))
     return sha256(encoded.encode("utf-8")).hexdigest()
+
+
+def max_required_steps(body_count: int) -> int:
+    """Submit-time step limit for a forward run with ``body_count`` bodies."""
+    return MAX_REQUIRED_STEPS_BY_BODY_COUNT.get(
+        body_count, MAX_REQUIRED_STEPS_BY_BODY_COUNT[MAX_FORWARD_BODIES]
+    )

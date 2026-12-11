@@ -63,7 +63,7 @@ export function drawOcPlotFrame(context: DrawOcPlotContext): void {
   drawOcAxes(context.ctx, layout);
 
   if (context.pointsY.length === 0) {
-    drawNoOcEvents(context.ctx, layout, context.body);
+    drawNoOcEvents(context.ctx, layout, noOcEventsText(context));
     return;
   }
 
@@ -96,10 +96,16 @@ function drawOcAxes(ctx: CanvasRenderingContext2D, layout: OcPlotLayout): void {
   ctx.strokeRect(layout.x0 + 0.5, layout.m.t + 0.5, layout.pw - 1, layout.ph - 1);
 }
 
-function drawNoOcEvents(ctx: CanvasRenderingContext2D, layout: OcPlotLayout, body: OcBody): void {
+function noOcEventsText(context: DrawOcPlotContext): string {
+  return context.trendMode === "detrended" && !context.fit
+    ? `Detrended ${context.body} O-C needs transits at two or more epochs`
+    : `No ${context.body} O-C events`;
+}
+
+function drawNoOcEvents(ctx: CanvasRenderingContext2D, layout: OcPlotLayout, text: string): void {
   ctx.fillStyle = figureInk().ink3;
   ctx.font = `italic 13px ${FIGURE_FONTS.serif}`;
-  ctx.fillText(`No ${body} O-C events`, layout.x0 + 8, layout.m.t + 16);
+  ctx.fillText(text, layout.x0 + 8, layout.m.t + 16);
 }
 
 function ocPlotBounds(pointsY: OcPlotPoint[]): OcPlotBounds {
@@ -188,15 +194,11 @@ function drawOcLabels(
 ): void {
   ctx.fillStyle = figureInk().ink2;
   ctx.font = `11px ${FIGURE_FONTS.mono}`;
-  const label = trendMode === "detrended" ? `detrended O-C [${unitLabel(unit)}]` : `O-C [${unitLabel(unit)}]`;
+  const label = trendMode === "detrended" ? `detrended O-C [${unit}]` : `O-C [${unit}]`;
   ctx.fillText(label, 8, layout.m.t + 10);
   ctx.fillText(String(bounds.xMin.toFixed(0)), layout.x0, layout.h - 8);
   const xText = String(bounds.xMax.toFixed(0));
   ctx.fillText(xText, layout.x0 + layout.pw - ctx.measureText(xText).width, layout.h - 8);
-}
-
-function unitLabel(unit: OcUnit): string {
-  return unit === "ms" ? "ms" : "s";
 }
 
 /** Draws the O-C zero line. */

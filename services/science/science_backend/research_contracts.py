@@ -16,6 +16,10 @@ from .research_schema import (
     text,
 )
 
+# Advertised by /v3/capabilities; the schemas below and the observation check use the same values.
+MAX_BODIES = 8
+MAX_BASELINE_JULIAN_YEARS = 30
+
 SCENARIO = document(
     "scenario",
     {
@@ -24,7 +28,7 @@ SCENARIO = document(
         "epoch": ref("time"),
         "timeScale": {"const": "TDB"},
         "frame": {"const": "icrs-barycentric"},
-        "durationSeconds": number(0, 30 * 365.25 * 86_400),
+        "durationSeconds": number(0, MAX_BASELINE_JULIAN_YEARS * 365.25 * 86_400),
         "stateLayout": {"const": "body-major-cartesian-si-v1"},
         "gravity": {"const": "newtonian-point-mass-v1"},
         "collisionPolicy": {"const": "stop-at-first-contact"},
@@ -43,7 +47,7 @@ SCENARIO = document(
                 }
             ),
             2,
-            8,
+            MAX_BODIES,
         ),
     },
 )

@@ -37,7 +37,8 @@ jobs:
           APP_PATH: ${{ runner.temp }}/OtherlightMac.xcarchive/Products/Applications/OtherlightMac.app
           OUTPUT_DIR: ${{ runner.temp }}/dmg
         run: |
-          mkdir -p "$OUTPUT_DIR"
-          hdiutil create -volname "OtherlightMac" -srcfolder "$APP_PATH" \
+          mkdir -p "$OUTPUT_DIR" "$RUNNER_TEMP/dmg-root"
+          ditto "$APP_PATH" "$RUNNER_TEMP/dmg-root/OtherlightMac.app"
+          hdiutil create -volname "OtherlightMac" -srcfolder "$RUNNER_TEMP/dmg-root" \
             -ov -format UDZO "$OUTPUT_DIR/OtherlightMac.dmg"
           shasum -a 256 "$OUTPUT_DIR/OtherlightMac.dmg"

@@ -3,6 +3,8 @@
 
 set -euo pipefail
 
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
 if [[ $# -ne 1 ]]; then
   echo "Usage: $0 /path/to/notarized.dmg" >&2
   exit 64
@@ -58,15 +60,19 @@ codesign --verify --strict --verbose=2 "$APP_PATH"
 spctl --assess --type execute --verbose=4 "$APP_PATH"
 # Captured once: grep -q in a pipe can SIGPIPE codesign, which pipefail reports as a failure.
 SIGNATURE_DETAILS="$(codesign -dvv "$APP_PATH" 2>&1)"
-if ! grep -q 'runtime' <<<"$SIGNATURE_DETAILS"; then
+# Match the flag on the CodeDirectory line, e.g. flags=0x10000(runtime), not any word "runtime".
+if ! grep -Eq '^CodeDirectory .*flags=0x[0-9a-fA-F]+\(([^)]*,)?runtime(,[^)]*)?\)' <<<"$SIGNATURE_DETAILS"; then
   echo "Hardened Runtime flag is missing from the app signature." >&2
   exit 65
 fi
 
 INFO_PLIST="$APP_PATH/Contents/Info.plist"
 EXPECTED_BUNDLE_ID="${EXPECTED_BUNDLE_ID:-com.sebastianspicker.OtherlightMac}"
-EXPECTED_MARKETING_VERSION="${EXPECTED_MARKETING_VERSION:-0.2.0}"
-EXPECTED_BUILD_NUMBER="${EXPECTED_BUILD_NUMBER:-1}"
+# shellcheck source=scripts/xcode-setting.sh
+source "$ROOT/scripts/xcode-setting.sh"
+MAC_PROJECT="$ROOT/apps/apple/OtherlightMac.xcodeproj/project.pbxproj"
+EXPECTED_MARKETING_VERSION="${EXPECTED_MARKETING_VERSION:-$(xcode_setting "$MAC_PROJECT" MARKETING_VERSION)}"
+EXPECTED_BUILD_NUMBER="${EXPECTED_BUILD_NUMBER:-$(xcode_setting "$MAC_PROJECT" CURRENT_PROJECT_VERSION)}"
 EXPECTED_EXECUTABLE="${EXPECTED_EXECUTABLE:-OtherlightMac}"
 : "${EXPECTED_TEAM_ID:?Set EXPECTED_TEAM_ID to the Apple Developer Team ID.}"
 if [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$INFO_PLIST")" != "$EXPECTED_BUNDLE_ID" ]]; then

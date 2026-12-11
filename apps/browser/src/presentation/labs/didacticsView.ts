@@ -43,6 +43,7 @@ export function exportDidacticReportView(
     responses: runtime.responses,
     latestComparison: runtime.latestComparison,
     latestComparisonText: runtime.latestComparisonText,
+    hintLevel: system.didactics?.hintLevel,
   });
   const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
   downloadBlob(blob, `lesson-report-${system.didactics?.activeLessonId ?? "default"}.md`);

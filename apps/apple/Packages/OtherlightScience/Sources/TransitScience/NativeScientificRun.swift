@@ -148,10 +148,15 @@ public struct NativeScientificForwardRunner: Sendable {
 
   /// Formats run timestamps consistently with the manifest's strict ISO-8601 validation.
   private static func timestamp(_ date: Date) -> String {
+    timestampFormatter.string(from: date)
+  }
+
+  /// Built once; ISO8601DateFormatter is documented thread-safe but not marked Sendable.
+  private nonisolated(unsafe) static let timestampFormatter: ISO8601DateFormatter = {
     let formatter = ISO8601DateFormatter()
     formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-    return formatter.string(from: date)
-  }
+    return formatter
+  }()
 
   /// Constructs the engine identity rather than allowing callers to mislabel the native path.
   private static func implementation(_ metadata: NativeScienceRunMetadata) -> ScienceImplementation

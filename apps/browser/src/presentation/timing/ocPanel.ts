@@ -166,16 +166,17 @@ export function createBootstrapOcPanelController(deps: BootstrapOcPanelDeps): {
     ocClearBtn?.addEventListener(
       "click",
       () => {
-        clearedHistory = cloneHistory(state.transitHistory);
+        discardStaleUndo();
+        // Clearing an already empty history keeps a still-valid undo instead of replacing it with nothing.
+        if (state.transitHistory.planet.events.length > 0 || state.transitHistory.moon.events.length > 0) {
+          clearedHistory = cloneHistory(state.transitHistory);
+        }
         state.transitHistory = resetTransitHistoryState(state.transitHistory);
         postClearHistory = state.transitHistory;
         if (timingHistoryVal) {
           timingHistoryVal.textContent = formatTransitHistorySummary(state.transitHistory);
         }
-        if (undoClearBtn) {
-          undoClearBtn.hidden =
-            clearedHistory.planet.events.length === 0 && clearedHistory.moon.events.length === 0;
-        }
+        if (undoClearBtn) undoClearBtn.hidden = clearedHistory === null;
         renderOcPanel();
       },
       listenerOptions,

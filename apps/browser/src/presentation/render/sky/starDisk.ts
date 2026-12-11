@@ -18,7 +18,7 @@
 
 import type { LimbDarkeningLaw, BrowserScenarioDraft } from "../../../domain/model/types";
 import { toFinitePositiveOr } from "../../../domain/model/units";
-import { resolveAndValidateLimbDarkening } from "../../../domain/photometry/limbDarkening";
+import { resolveDraftPrimaryLimbDarkening } from "../../../domain/simulation/v4/migrateModels";
 import { evolveBrightnessPatches } from "../../../domain/photometry/spotEvolution";
 import { drawBrightnessPatches } from "./starDiskBrightnessPatches";
 import {
@@ -151,13 +151,8 @@ export class StarDiskCache {
 }
 
 function resolveLawFromParams(params: BrowserScenarioDraft): LimbDarkeningLaw | undefined {
-  const model = params.star.photometry?.limbDarkeningModel;
-  if (!model) return undefined;
-
-  // Uses photometry-layer resolver which can apply model.constraints validation.
-  // Note: The returned law is structurally compatible with core/types LimbDarkeningLaw.
-  const resolved = resolveAndValidateLimbDarkening({ model, bandpass: model.bandpass });
-  return resolved;
+  // The same law the flux path integrates, so the drawn disk matches the light curve.
+  return resolveDraftPrimaryLimbDarkening(params);
 }
 
 function starDiskOptionDefault<T>(value: T | undefined, fallback: T): T {

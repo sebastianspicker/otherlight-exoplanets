@@ -9,7 +9,12 @@ export type {
 } from "./types";
 
 export { toBrowserScenarioDraftFromEducationScenarioV4 } from "./adapter";
-export { createSimulationV4, type SimulationRuntimeDependenciesV4 } from "./runtime";
+export {
+  createSimulationV4,
+  MAX_REFERENCE_SUBSTEPS,
+  type SimulationRuntimeDependenciesV4,
+  type SimulationRuntimeV4,
+} from "./runtime";
 export {
   isEducationScenarioV4,
   mapBrowserScenarioDraftToEducationScenarioV4,

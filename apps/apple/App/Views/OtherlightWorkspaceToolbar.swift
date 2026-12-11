@@ -71,8 +71,7 @@ struct OtherlightWorkspaceToolbar: ToolbarContent {
     let session: EducationSession
     let openWorkspace: () -> Void
     let saveWorkspace: () -> Void
-    @State private var document = ExportDocument(
-      frame: nil, planetRadius: 1, moonRadius: 0, moonOffset: 0)
+    @State private var document = ExportDocument()
     @State private var format: ExportFormat = .csv
     @State private var showsExporter = false
     @State private var errorMessage: String?
@@ -111,7 +110,7 @@ struct OtherlightWorkspaceToolbar: ToolbarContent {
           Button("Export \(nextFormat.title)", systemImage: "square.and.arrow.up") {
             beginExport(format: nextFormat)
           }
-          .disabled(nextFormat == .oc && session.transitEventCount == 0)
+          .disabled(!session.canExport || (nextFormat == .oc && session.transitEventCount == 0))
         }
       }
       .accessibilityIdentifier("workspace-more-actions")
@@ -133,11 +132,7 @@ struct OtherlightWorkspaceToolbar: ToolbarContent {
 /// Starts export flows and reports file-writing failures from the toolbar menu.
 private struct ExportToolbarControl: View {
   let session: EducationSession
-  @State private var document = ExportDocument(
-    frame: nil,
-    planetRadius: 1,
-    moonRadius: 0,
-    moonOffset: 0)
+  @State private var document = ExportDocument()
   @State private var format: ExportFormat = .csv
   @State private var showsExporter = false
   @State private var errorMessage: String?
@@ -179,7 +174,7 @@ private struct ExportDocumentFlow: ViewModifier {
         isPresented: $isPresented,
         document: document,
         contentType: format == .markdown ? .plainText : .commaSeparatedText,
-        defaultFilename: "transit-light-curve.\(format.filenameExtension)"
+        defaultFilename: format.defaultFilename
       ) { result in
         if case .failure(let error) = result { errorMessage = error.localizedDescription }
       }

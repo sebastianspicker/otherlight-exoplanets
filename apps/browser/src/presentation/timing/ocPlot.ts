@@ -59,10 +59,6 @@ function unitScale(unit: OcUnit): number {
   return unit === "ms" ? 1000 : 1;
 }
 
-function unitLabel(unit: OcUnit): string {
-  return unit === "ms" ? "ms" : "s";
-}
-
 function fmtWithUnit(v: number | undefined, unit: OcUnit): string {
   const s = unitScale(unit);
   return fmt(typeof v === "number" ? v * s : undefined);
@@ -149,7 +145,7 @@ function ocPanelStats(state: TransitHistoryState, body: OcBody, opts: OcStatsOpt
     lastDur: finite(series.events[n - 1]?.durationSec),
     slopePerEpoch: fit ? fit.slope : undefined,
     rmsResidual: fit ? fit.rmsResidual : undefined,
-    unitTxt: unitLabel(unit),
+    unitTxt: unit,
   };
 }
 
@@ -328,6 +324,8 @@ function ocDisplayPoints(
   trendMode: OcTrendMode,
   scale: number,
 ): OcPlotPoint[] {
+  // Detrended values exist only relative to a fit; without one there is nothing to show.
+  if (trendMode === "detrended" && !fit) return [];
   // Use centerSec for the x-axis display, but epoch index (p.x) for the fit evaluation.
   return points.map((point) => ({
     x: point.centerSec,
@@ -337,8 +335,6 @@ function ocDisplayPoints(
 }
 
 function ocDisplayY(point: OcPoint, fit: OcFit | undefined, trendMode: OcTrendMode, scale: number): number {
-  if (trendMode === "detrended" && fit) {
-    return (point.y - (fit.intercept + fit.slope * point.x)) * scale;
-  }
+  if (trendMode === "detrended" && fit) return (point.y - (fit.intercept + fit.slope * point.x)) * scale;
   return point.y * scale;
 }

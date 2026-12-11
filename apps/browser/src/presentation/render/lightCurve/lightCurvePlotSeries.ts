@@ -6,11 +6,15 @@ import { drawDenseFiniteTimeSeries, drawDenseIndexSeries } from "./lightCurvePlo
 import type { DrawSeriesArgs } from "./lightCurvePlotSeriesTypes";
 export type { DrawSeriesArgs } from "./lightCurvePlotSeriesTypes";
 
-export function computeTickLayout(
-  lo: number,
-  hi: number,
-  maxTicks: number,
-): { start: number; step: number } | null {
+/** Tick values from the first nice tick up to `hi`, by index so a float step does not drift. */
+export function computeTickValues(lo: number, hi: number, maxTicks: number): number[] {
+  const layout = computeTickLayout(lo, hi, maxTicks);
+  if (!layout) return [];
+  const count = Math.floor((hi - layout.start) / layout.step + 0.001) + 1;
+  return Array.from({ length: Math.max(0, count) }, (_, i) => layout.start + i * layout.step);
+}
+
+function computeTickLayout(lo: number, hi: number, maxTicks: number): { start: number; step: number } | null {
   const range = hi - lo;
   if (range <= 0 || !Number.isFinite(range)) return null;
 
@@ -34,13 +38,16 @@ export function formatTickValue(v: number, range: number): string {
   if (fixedDigits !== null) return v.toFixed(fixedDigits);
 
   const absV = Math.abs(v);
-  if (usesExponentialTick(absV)) return v.toExponential(1);
+  // Enough mantissa digits that ticks one step apart (at least range/10) still read differently.
+  if (usesExponentialTick(absV))
+    return v.toExponential(Math.min(15, Math.max(1, Math.ceil(Math.log10(absV / range)) + 1)));
   const broadFixedDigits = broadFixedDigitsForRange(range);
   return v.toFixed(broadFixedDigits);
 }
 
 function fixedDigitsForRange(range: number): number | null {
-  if (range < 0.001) return 6;
+  // Ticks are at least range/12 apart (step >= roughStep / 1.5, at most 8 ticks), so print that many decimals.
+  if (range < 0.001) return Math.min(15, Math.max(6, Math.ceil(-Math.log10(range / 12)) || 6));
   if (range < 0.01) return 5;
   if (range < 0.1) return 4;
   if (range < 1) return 3;

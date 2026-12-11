@@ -69,20 +69,28 @@ export function wireBootstrapLightCurveActions(deps: BootstrapLightCurveActionDe
   clearButton.addEventListener(
     "click",
     () => {
-      clearedLightCurve = plot.createHistorySnapshot();
-      clearedMetadata = {
-        key: state.fixedPreviewKey,
-        presentation: state.fixedPreviewPresentation,
-        mode: state.lastPlotMode,
-        tracking: state.lastPlotTrackingMode,
-        range: state.fixedPlotYRange,
-        rangeMode: state.fixedPlotYRangeMode,
-        overlay: state.chromaticOverlay?.snapshot(),
-        histories: takeOverlayHistories(state),
-      };
+      const snapshot = plot.createHistorySnapshot();
+      // Clearing an already empty plot keeps a still-valid undo instead of replacing it with nothing.
+      const keepPending =
+        snapshot.flux.length === 0 &&
+        clearedLightCurve !== null &&
+        clearedMetadata?.generation === state.previewGeneration;
+      if (!keepPending) {
+        clearedLightCurve = snapshot;
+        clearedMetadata = {
+          key: state.fixedPreviewKey,
+          presentation: state.fixedPreviewPresentation,
+          mode: state.lastPlotMode,
+          tracking: state.lastPlotTrackingMode,
+          range: state.fixedPlotYRange,
+          rangeMode: state.fixedPlotYRangeMode,
+          overlay: state.chromaticOverlay?.snapshot(),
+          histories: takeOverlayHistories(state),
+        };
+      }
       invalidateFixedPreview(state);
       state.fixedPreviewPresentation = undefined;
-      clearedMetadata.generation = state.previewGeneration;
+      if (clearedMetadata) clearedMetadata.generation = state.previewGeneration;
       state.chromaticOverlay?.clear();
       plot.clear();
       plot.setOptions({ manualYRange: undefined });
@@ -90,7 +98,7 @@ export function wireBootstrapLightCurveActions(deps: BootstrapLightCurveActionDe
       state.lastPlotMode = null;
       state.fixedPlotYRange = undefined;
       state.fixedPlotYRangeMode = null;
-      if (undoButton) undoButton.hidden = clearedLightCurve.flux.length === 0;
+      if (undoButton) undoButton.hidden = !clearedLightCurve || clearedLightCurve.flux.length === 0;
       const summary = document.getElementById("lcSummary");
       if (summary) summary.textContent = "Light-curve history cleared. Use Undo clear to restore it.";
       setStatus("Light-curve history cleared. Undo is available until another clear.");

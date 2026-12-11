@@ -8,6 +8,7 @@ import {
   MAX_PHYSICAL_LINES,
   SOURCE_EXTENSIONS,
   SOURCE_ROOTS,
+  TOP_LEVEL_EXCLUDED_DIRECTORY_NAMES,
 } from "./source-line-limits.config.mjs";
 
 const rootDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -24,9 +25,12 @@ export function exceedsLineLimit(source) {
 export function isProductionSource(relativePath) {
   const normalizedPath = relativePath.split(path.sep).join("/");
   const segments = normalizedPath.split("/");
+  const sourceRoot = SOURCE_ROOTS.find((root) => normalizedPath.startsWith(`${root}/`));
+  const topLevel = sourceRoot ? normalizedPath.slice(sourceRoot.length + 1).split("/") : [];
   return (
     SOURCE_EXTENSIONS.has(path.extname(normalizedPath)) &&
-    !segments.some((segment) => EXCLUDED_DIRECTORY_NAMES.has(segment))
+    !segments.some((segment) => EXCLUDED_DIRECTORY_NAMES.has(segment)) &&
+    !(topLevel.length > 1 && TOP_LEVEL_EXCLUDED_DIRECTORY_NAMES.has(topLevel[0]))
   );
 }
 

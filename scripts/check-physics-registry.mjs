@@ -37,7 +37,6 @@ const requiredOwners = [
   "apps/browser/src/domain/photometry/smearing.ts",
   "apps/browser/src/domain/photometry/instrumentNoise.ts",
   "apps/browser/src/domain/photometry/random.ts",
-  "apps/browser/src/domain/simulation/v4/nativeSnapshot.ts",
   "apps/browser/src/domain/simulation/v4/nativePhotometry.ts",
   "apps/browser/src/domain/simulation/v4/nativeModel.ts",
   "apps/browser/src/domain/simulation/v4/nativeEngine.ts",

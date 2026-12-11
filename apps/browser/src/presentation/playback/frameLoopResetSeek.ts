@@ -12,14 +12,16 @@ import {
   clearNoiseErrorLogged,
   drawStepAndReadouts,
   readCurrentPlotModes,
+  rebuildFixedPlotSafely,
   recordDynamicPlotSample,
   resetDynamicPlotIfTrackingChanged,
   setRuntimeStatusWarning,
   setWarningText,
   trySimulationStep,
 } from "./frameLoopControllerShared";
-import { clearFixedComparisonRange, rebuildFixedPlot } from "./frameLoopFixedPlot";
+import { clearFixedComparisonRange } from "./frameLoopFixedPlot";
 import {
+  clearHistorySamples,
   displayFluxFromStep,
   pushFinitePlotSample,
   pushHistorySamples,
@@ -48,11 +50,7 @@ const resetTimelineState = (ctx: FrameLoopContext): void => {
   state.lastPlottedT = Number.NaN;
   state.lastPlotMode = null;
   state.lastPlotTrackingMode = null;
-  state.physicalHistory = [];
-  state.measuredHistory = [];
-  state.componentBaselineHistory = [];
-  state.componentTransitHistory = [];
-  state.componentScatterHistory = [];
+  clearHistorySamples(state);
   plot.clear();
   // The fixed y-range is always auto-derived from the previous preview; a new scenario must rescale.
   clearFixedComparisonRange(state, plot);
@@ -105,25 +103,7 @@ const resetFixedPlot = (
   },
 ): void => {
   const { simulation, params, plotMode, step0 } = args;
-  try {
-    rebuildFixedPlot({
-      simulation,
-      params,
-      plotMode,
-      state: ctx.state,
-      plot: ctx.plot,
-      renderer: ctx.renderer,
-      sampleFluxForPlot: ctx.sampleFluxForPlot,
-      clampSmearedFlux: ctx.refs.clampSmearedFlux?.checked ?? false,
-      step0,
-    });
-    ctx.state.lastPlottedT = Number.NaN;
-    ctx.state.lastPlotMode = plotMode;
-    ctx.state.lastPlotTrackingMode = "fixed";
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    setWarningText(ctx, `Fixed preview unavailable: ${message}`);
-  }
+  rebuildFixedPlotSafely(ctx, simulation, params, plotMode, step0);
 };
 
 const resetDynamicPlot = (
@@ -221,25 +201,7 @@ const seekFixedPlot = (
   },
 ): void => {
   const { simulation, params, plotMode, step } = args;
-  try {
-    rebuildFixedPlot({
-      simulation,
-      params,
-      plotMode,
-      state: ctx.state,
-      plot: ctx.plot,
-      renderer: ctx.renderer,
-      sampleFluxForPlot: ctx.sampleFluxForPlot,
-      clampSmearedFlux: ctx.refs.clampSmearedFlux?.checked ?? false,
-      step0: step,
-    });
-    ctx.state.lastPlottedT = Number.NaN;
-    ctx.state.lastPlotMode = plotMode;
-    ctx.state.lastPlotTrackingMode = "fixed";
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    setWarningText(ctx, `Fixed preview unavailable: ${message}`);
-  }
+  rebuildFixedPlotSafely(ctx, simulation, params, plotMode, step);
   ctx.state.lastFluxForPlot = displayFluxFromStep(step, ctx.state.displayFluxScale);
 };
 

@@ -135,12 +135,16 @@ function finitePeriodicGap(
   };
 }
 
+const MAX_PERIODIC_GAP_OVERLAYS = 400;
+
 function periodicGapWindowOverlays(
   periodic: PeriodicGapConfig | undefined,
   range?: { startSec: number; endSec: number },
 ): LightCurveWindowOverlay[] {
   const config = finitePeriodicGap(periodic);
   if (!range || !config) return [];
+  // shortcut: past this many windows each is about a pixel wide, so none are drawn; draw one hatched band if that matters.
+  if ((range.endSec - range.startSec) / config.periodSec > MAX_PERIODIC_GAP_OVERLAYS) return [];
 
   const overlays: LightCurveWindowOverlay[] = [];
   let n = Math.floor((range.startSec - config.phaseSec) / config.periodSec) - 1;

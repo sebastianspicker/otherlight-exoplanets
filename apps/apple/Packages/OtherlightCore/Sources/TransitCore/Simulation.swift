@@ -37,7 +37,7 @@ public enum QuadraticLimbDarkening {
 public struct SimulationEngine: Sendable {
   public let scenario: EducationScenarioV4
   var transitReferenceCache: TransitReferenceEphemeris?
-  var solvedTransitCache: (number: Int, event: SolvedTransitEvent)?
+  var solvedTransitCache: (number: Int, event: SolvedTransitEvent?)?
   var solvedMoonTransitCache: SolvedTransitEvent?
 
   /// Validates the scenario before accepting it; invalid physical inputs throw `ValidationError`.
@@ -122,7 +122,7 @@ public struct SimulationEngine: Sendable {
         active: visibility.secondaryEclipseFraction > 1e-4),
     ]
     let period = scenario.planet.orbit.periodSeconds
-    let phase = (elapsed / period).truncatingRemainder(dividingBy: 1)
+    let phase = Self.orbitalPhase(elapsed: elapsed, period: period)
     return EducationStep(
       timeSeconds: timeSeconds, skyPoints: points, flux: total,
       fluxComponents: .init(
@@ -130,9 +130,16 @@ public struct SimulationEngine: Sendable {
         planetPhase: planetPhase, moonPhase: moonPhase),
       timing: solvedTiming.signal, transitTiming: diagnostics,
       renderSignals: .init(
-        phase: phase < 0 ? phase + 1 : phase, dayNightFraction: 0.5 * (1 + cos(2 * .pi * phase)),
+        phase: phase, dayNightFraction: 0.5 * (1 + cos(2 * .pi * phase)),
         occultedFraction: 1 - transitFactor, events: events), warnings: [],
       observables: observables(state, patches: patches))
+  }
+
+  /// Wraps elapsed time into an orbital phase in [0, 1); a tiny negative remainder rounds to 1.
+  static func orbitalPhase(elapsed: Double, period: Double) -> Double {
+    let remainder = (elapsed / period).truncatingRemainder(dividingBy: 1)
+    let wrapped = remainder < 0 ? remainder + 1 : remainder
+    return wrapped < 1 ? wrapped : 0
   }
 
   /// Evaluates independent snapshots for each absolute SI time in seconds.
@@ -167,7 +174,7 @@ public struct SimulationEngine: Sendable {
     let baseline = binary.primary.luminosityScale + binary.secondary.luminosityScale
     let visible = primaryVisible + secondaryVisible
     let normalized = baseline > 0 ? visible / baseline : 1
-    let phase = (elapsed / binary.relativeOrbit.periodSeconds).truncatingRemainder(dividingBy: 1)
+    let phase = Self.orbitalPhase(elapsed: elapsed, period: binary.relativeOrbit.periodSeconds)
     return EducationStep(
       timeSeconds: timeSeconds,
       skyPoints: [
@@ -179,7 +186,7 @@ public struct SimulationEngine: Sendable {
         moonPhase: 0),
       timing: .unavailable,
       renderSignals: .init(
-        phase: phase < 0 ? phase + 1 : phase, dayNightFraction: 0, occultedFraction: 1 - normalized,
+        phase: phase, dayNightFraction: 0, occultedFraction: 1 - normalized,
         events: [
           .init(
             id: "binary-eclipse", kind: "binary-eclipse", label: "Binary eclipse active",
@@ -204,29 +211,22 @@ public struct SimulationEngine: Sendable {
           starRadius: source.star.radiusMetres, occulters: [occulter], patches: [],
           gridResolution: scenario.gridResolution)
     }
-    let resolution = DiskIntegration.resolution(scenario.gridResolution)
     let radius = source.star.radiusMetres
-    let dy = 2 * radius / Double(resolution)
+    let foregroundRadius2 = foreground.star.radiusMetres * foreground.star.radiusMetres
     var total = 0.0
     var visible = 0.0
-    for iy in 0..<resolution {
-      let y = -radius + (Double(iy) + 0.5) * dy
-      let xMax = sqrt(max(0, radius * radius - y * y))
-      let dx = 2 * xMax / Double(resolution)
-      for ix in 0..<resolution {
-        let x = -xMax + (Double(ix) + 0.5) * dx
-        let mu = sqrt(max(0, 1 - (x * x + y * y) / (radius * radius)))
-        let weight =
-          QuadraticLimbDarkening.intensity(
-            mu: mu, u1: source.star.limbDarkeningU1, u2: source.star.limbDarkeningU2) * dx * dy
-        total += weight
-        let dxForeground = position.x + x - foregroundPosition.x
-        let dyForeground = position.y + y - foregroundPosition.y
-        if dxForeground * dxForeground + dyForeground * dyForeground >= foreground.star.radiusMetres
-          * foreground.star.radiusMetres
-        {
-          visible += weight
-        }
+    // The shared chord grid weights cells as intensity · (dx · dy), the Browser's order.
+    DiskIntegration.forEachChordCell(
+      starRadius: radius, resolution: DiskIntegration.resolution(scenario.gridResolution)
+    ) { x, y, mu, area in
+      let weight =
+        QuadraticLimbDarkening.intensity(
+          mu: mu, u1: source.star.limbDarkeningU1, u2: source.star.limbDarkeningU2) * area
+      total += weight
+      let dxForeground = position.x + x - foregroundPosition.x
+      let dyForeground = position.y + y - foregroundPosition.y
+      if dxForeground * dxForeground + dyForeground * dyForeground >= foregroundRadius2 {
+        visible += weight
       }
     }
     return source.luminosityScale * (total > 0 ? visible / total : 1)
@@ -266,6 +266,15 @@ public struct SimulationEngine: Sendable {
     let front = input.filter { $0.center.z > 0 }
     guard !front.isEmpty, scenario.star.radiusMetres > 0 else { return 1 }
     guard !scenario.star.limbDarkeningLawPresent else {
+      // As the Browser `singleCircleVisibility`: one reaching circle without patches is integrated
+      // radially; unions, ellipses and patches take the grid.
+      let radius = scenario.star.radiusMetres
+      let reaching = front.filter { hypot($0.center.x, $0.center.y) < radius + $0.reach }
+      if patches.isEmpty, reaching.count == 1, case .circle(let center, let r) = reaching[0] {
+        return DiskIntegration.limbDarkenedCircleVisibility(
+          p: r / radius, d: hypot(center.x, center.y) / radius,
+          u1: scenario.star.limbDarkeningU1, u2: scenario.star.limbDarkeningU2)
+      }
       return limbDarkenedUnionFlux(front, patches: patches)
     }
     var circles: [(x: Double, y: Double, radius: Double)] = []

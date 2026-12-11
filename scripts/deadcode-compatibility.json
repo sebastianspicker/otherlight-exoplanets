@@ -94,5 +94,11 @@
     "symbol": "collectFiniteOcPoints",
     "kind": "export",
     "reason": "Used inside its own module at runtime; exported only for the unpublished validation suite."
+  },
+  {
+    "file": "apps/browser/src/presentation/playback/frameLoop.ts",
+    "symbol": "createDynamicVisualizationGuard",
+    "kind": "export",
+    "reason": "Used inside its own module at runtime; exported only for the unpublished validation suite."
   }
 ]

@@ -30,8 +30,9 @@ struct SimulationDashboard: View {
           }
           TimingHistoryControls(session: session)
           SimulationFrameSummary(
-            frame: frame, transitEventCount: session.selectedTransitEventCount,
-            latestResidualMilliseconds: session.selectedTransitLatestResidualMilliseconds
+            frame: frame, isRunning: session.isRunning,
+            transitEventCount: session.selectedTransitEventCount,
+            latestResidualMilliseconds: session.selectedTransitResidualSummary.latest
           )
           .equatable()
         } else if case .loading = session.displayState {
@@ -75,7 +76,8 @@ struct DetachedBinaryLabView: View {
         hypothesisCard
         if let frame = session.frame {
           adaptivePlots(frame: frame)
-          SimulationFrameSummary(frame: frame, includesScene: session.isBinaryLabSkyVisible)
+          SimulationFrameSummary(
+            frame: frame, isRunning: session.isRunning, includesScene: session.isBinaryLabSkyVisible)
             .equatable()
             .accessibilityIdentifier("detached-binary-figure-summary")
         } else if case .loading = session.displayState {
@@ -87,6 +89,9 @@ struct DetachedBinaryLabView: View {
             description: Text(message)
           )
           .frame(maxWidth: .infinity, minHeight: 360)
+        } else {
+          ContentUnavailableView("No simulation frame", systemImage: "waveform.path")
+            .frame(maxWidth: .infinity, minHeight: 360)
         }
         FieldGuide()
       }
@@ -173,7 +178,7 @@ struct DetachedBinaryLabView: View {
       if session.isBinaryLabSkyVisible {
         SkyCanvas(
           scene: frame.scene, starRadiusMetres: frame.starRadiusMetres,
-          planetRadiusMetres: frame.planetRadiusMetres, moonRadiusMetres: frame.moonRadiusMetres,
+          bodyRadiiMetres: frame.bodyRadiiMetres,
           zoomMultiplier: session.sceneZoom)
       } else {
         ContentUnavailableView(
@@ -220,8 +225,7 @@ private struct SimulationPlotRow: View {
       SkyCanvas(
         scene: frame.scene,
         starRadiusMetres: frame.starRadiusMetres,
-        planetRadiusMetres: frame.planetRadiusMetres,
-        moonRadiusMetres: frame.moonRadiusMetres,
+        bodyRadiiMetres: frame.bodyRadiiMetres,
         zoomMultiplier: session.sceneZoom)
     }
     .frame(height: 280)
@@ -236,20 +240,30 @@ private struct SimulationPlotRow: View {
   }
 }
 
+/// Decides when two frame generations leave the accessibility summary unchanged.
+enum FrameSummaryThrottle {
+  /// Buckets generations by 15 while playing; when paused every generation, such as a Jump, counts.
+  static func isSameGeneration(_ lhs: Int, _ rhs: Int, isRunning: Bool) -> Bool {
+    isRunning ? lhs / 15 == rhs / 15 : lhs == rhs
+  }
+}
+
 /// Summarizes visual simulation data in text for assistive technologies.
 @MainActor
 private struct SimulationFrameSummary: View, Equatable {
   let frame: PresentationFrame
+  let isRunning: Bool
   let includesScene: Bool
   let transitEventCount: Int?
   let latestResidualMilliseconds: Double?
 
   /// Creates a visual-evidence summary, with timing evidence when the dashboard provides it.
   init(
-    frame: PresentationFrame, includesScene: Bool = true, transitEventCount: Int? = nil,
-    latestResidualMilliseconds: Double? = nil
+    frame: PresentationFrame, isRunning: Bool, includesScene: Bool = true,
+    transitEventCount: Int? = nil, latestResidualMilliseconds: Double? = nil
   ) {
     self.frame = frame
+    self.isRunning = isRunning
     self.includesScene = includesScene
     self.transitEventCount = transitEventCount
     self.latestResidualMilliseconds = latestResidualMilliseconds
@@ -258,7 +272,8 @@ private struct SimulationFrameSummary: View, Equatable {
   /// Compares data that changes the accessibility summary while throttling frame churn.
   nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
     lhs.frame.series.key == rhs.frame.series.key
-      && lhs.frame.generation / 15 == rhs.frame.generation / 15
+      && FrameSummaryThrottle.isSameGeneration(
+        lhs.frame.generation, rhs.frame.generation, isRunning: rhs.isRunning)
       && lhs.includesScene == rhs.includesScene
       && lhs.transitEventCount == rhs.transitEventCount
       && lhs.latestResidualMilliseconds == rhs.latestResidualMilliseconds
@@ -321,7 +336,8 @@ private struct TimingHistoryControls: View {
 
   /// Preserves the desktop grid while allowing aligned metrics on ample horizontal space.
   private var regularHistoryControls: some View {
-    Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 8) {
+    let residuals = session.selectedTransitResidualSummary
+    return Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 8) {
       GridRow {
         Picker(
           "Timing body",
@@ -341,11 +357,11 @@ private struct TimingHistoryControls: View {
       }
       GridRow {
         Text("Latest O-C")
-        Text(formatted(session.selectedTransitLatestResidualMilliseconds))
+        Text(formatted(residuals.latest))
       }
       GridRow {
         Text("RMS O-C")
-        Text(formatted(session.selectedTransitRMSMilliseconds))
+        Text(formatted(residuals.rms))
       }
       GridRow {
         HStack {
@@ -367,7 +383,8 @@ private struct TimingHistoryControls: View {
   #if os(iOS)
     /// Stacks history metrics and actions so controls remain legible in compact widths.
     private var compactHistoryControls: some View {
-      VStack(alignment: .leading, spacing: 10) {
+      let residuals = session.selectedTransitResidualSummary
+      return VStack(alignment: .leading, spacing: 10) {
         Picker(
           "Timing body",
           selection: Binding(
@@ -384,8 +401,8 @@ private struct TimingHistoryControls: View {
         )
         .foregroundStyle(DeepField.ink2)
         LabeledContent(
-          "Latest O-C", value: formatted(session.selectedTransitLatestResidualMilliseconds))
-        LabeledContent("RMS O-C", value: formatted(session.selectedTransitRMSMilliseconds))
+          "Latest O-C", value: formatted(residuals.latest))
+        LabeledContent("RMS O-C", value: formatted(residuals.rms))
         VStack(alignment: .leading, spacing: 6) {
           Button("Clear light history") { session.clearLightCurveHistory() }
           Button("Undo light history clear") { session.undoClearLightCurveHistory() }

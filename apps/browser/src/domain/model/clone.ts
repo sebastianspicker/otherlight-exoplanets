@@ -7,8 +7,9 @@ import type { BrowserScenarioDraft } from "./types";
 /**
  * Deep clone a value via JSON round-trip.
  * Use only for plain-data (no functions, symbols, or non-JSON types).
- * Throws if the value contains function-valued orbit providers (which would
- * be silently dropped by JSON serialization).
+ * Throws if `planet.orbit` or `moon.orbitAroundPlanet` is a function-valued orbit provider (which
+ * JSON would drop silently). Other functions, such as an n-body perturber provider, are not checked;
+ * the scenario compiler rejects enabled perturbers.
  */
 export function deepClone<T>(value: T): T {
   const rec = value as Record<string, Record<string, unknown> | undefined>;

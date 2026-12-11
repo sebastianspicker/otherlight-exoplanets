@@ -20,7 +20,6 @@ import {
   ORBIT_PERIOD_LIMITS,
   RING_INC_DEG_LIMITS,
   RING_RADIUS_LIMITS,
-  sanitizePositive,
   writeNumberInput,
 } from "../inputs";
 import { applyObserverModeContract, type UiMode } from "../../shell/mode";
@@ -212,13 +211,13 @@ export function readOrbitInputs(r: OrbitInputRefs, orbit: Record<string, number>
   const incFallbackDeg = Number.isFinite(orbit.inc) ? orbit.inc * RAD2DEG : 0;
   const periodFallback = Number.isFinite(orbit.period) ? orbit.period : ORBIT_PERIOD_LIMITS[0];
 
-  orbit.a = sanitizePositive(readNumberInput(r.a, aFallback), ...ORBIT_A_LIMITS);
+  orbit.a = clamp(readNumberInput(r.a, aFallback), ...ORBIT_A_LIMITS);
   orbit.e = sanitizeEcc(readNumberInput(r.e, eFallback));
 
   const incDeg = sanitizeIncDeg(readNumberInput(r.inc, incFallbackDeg));
   orbit.inc = incDeg * DEG2RAD;
 
-  orbit.period = sanitizePositive(readNumberInput(r.period, periodFallback), ...ORBIT_PERIOD_LIMITS);
+  orbit.period = clamp(readNumberInput(r.period, periodFallback), ...ORBIT_PERIOD_LIMITS);
 
   orbit.Omega = Number.isFinite(orbit.Omega) ? orbit.Omega : 0;
   orbit.omega = Number.isFinite(orbit.omega) ? orbit.omega : 0;
@@ -245,8 +244,8 @@ export function readRingInputs(
   | undefined {
   if (!readCheckbox(refs.enabled)) return undefined;
 
-  const inner = sanitizePositive(readNumberInput(refs.inner, defaults.inner), ...RING_RADIUS_LIMITS);
-  const outerRaw = sanitizePositive(readNumberInput(refs.outer, defaults.outer), ...RING_RADIUS_LIMITS);
+  const inner = clamp(readNumberInput(refs.inner, defaults.inner), ...RING_RADIUS_LIMITS);
+  const outerRaw = clamp(readNumberInput(refs.outer, defaults.outer), ...RING_RADIUS_LIMITS);
   const outer = Math.max(inner + 1e-6, outerRaw);
 
   const incDeg = clamp(

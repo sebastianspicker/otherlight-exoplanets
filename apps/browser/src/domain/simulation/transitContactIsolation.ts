@@ -4,7 +4,11 @@ export type TransitEventSampler = ((time: number) =>
       sky: { x: number; y: number; z: number };
       vSky: { x: number; y: number; z: number };
     }
-  | undefined) & { speedBound?: number };
+  | undefined) & {
+  speedBound?: number;
+  /** Optional tighter bound valid on one interval [start, end]; never above `speedBound`. */
+  speedBoundOver?: (start: number, end: number) => number;
+};
 
 /** Negative only inside a front-side transit; continuous at the observer's horizon. */
 export function transitContactValue(sampleAt: TransitEventSampler, time: number, radius: number): number {
@@ -42,7 +46,8 @@ export function isolateNearestContact(
   const search = (a: number, fa: number, b: number, fb: number): [number, number] | undefined => {
     if (exhausted || !Number.isFinite(fa) || !Number.isFinite(fb)) return undefined;
     const width = Math.abs(b - a);
-    if (Math.max(fa, fb) + (speed * width) / 2 < 0) return undefined;
+    const bound = Math.min(speed, sampleAt.speedBoundOver?.(Math.min(a, b), Math.max(a, b)) ?? speed);
+    if (Math.max(fa, fb) + (bound * width) / 2 < 0) return undefined;
     if (width <= tolerance) return fa < 0 && fb >= 0 ? [Math.min(a, b), Math.max(a, b)] : undefined;
     const mid = a + (b - a) / 2;
     if (mid === a || mid === b) return undefined;

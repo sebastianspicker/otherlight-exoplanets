@@ -1,5 +1,5 @@
 /** Binds the observatory to live Education state, comparisons, and existing lesson navigation. */
-import { resolveLimbDarkeningForBand } from "../../domain/photometry/limbDarkening";
+import { resolveDraftPrimaryLimbDarkening } from "../../domain/simulation/v4/migrateModels";
 import type { BrowserScenarioDraft } from "../../domain/model/types";
 import type { UiRefs } from "../shell/refs";
 import type { BootstrapAppState } from "../../composition/appState";
@@ -57,14 +57,13 @@ export function wireObservatory(deps: ObservatoryDeps) {
   function syncComparisonSource(params: BrowserScenarioDraft): void {
     if (source === params) return;
     source = params;
-    // Same notation as the numeric B field so the pair reads as one column.
-    inputA.value = (params.planet.r / 1000).toLocaleString("en-US", {
-      maximumFractionDigits: 3,
-      useGrouping: false,
-    });
+    // A and B share one notation (km, at most 3 decimals, no grouping) so the pair reads as one column.
+    const km = (value: number) =>
+      value.toLocaleString("en-US", { maximumFractionDigits: 3, useGrouping: false });
+    inputA.value = km(params.planet.r / 1000);
     inputB.min = String(Number(deps.refs.planetR.min) / 1000);
     inputB.max = String(Number(deps.refs.planetR.max) / 1000);
-    inputB.value = String(Math.min((params.planet.r * 1.5) / 1000, Number(inputB.max)));
+    inputB.value = km(Math.min((params.planet.r * 1.5) / 1000, Number(inputB.max)));
     inputB.removeAttribute("aria-invalid");
     text("radiusComparisonStatus", "");
     text(
@@ -73,8 +72,7 @@ export function wireObservatory(deps: ObservatoryDeps) {
     );
     renderEstimates(params, Number(inputB.value));
     text("observatoryStarRadius", `${format(params.star.r / 1000)} km`);
-    const model = params.star.photometry?.limbDarkeningModel;
-    const law = model ? resolveLimbDarkeningForBand(model, model.bandpass) : undefined;
+    const law = resolveDraftPrimaryLimbDarkening(params);
     const darkened = law && Object.entries(law).some(([key, value]) => key !== "kind" && value !== 0);
     text("observatoryStellarDisk", darkened ? "Limb darkened" : "Uniform limb law");
   }

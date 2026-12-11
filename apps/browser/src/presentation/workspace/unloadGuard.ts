@@ -14,10 +14,12 @@ type UnloadGuardArgs = {
 export type UnloadGuard = {
   /** Records the current responses as saved, after a workspace save or open. */
   markSaved: () => void;
+  /** True when Guided Lab responses were written since the last save or open. */
+  hasUnsavedResponses: () => boolean;
 };
 
 /** Response text only: timestamps change on every edit and do not count as work. */
-function responseText(responses: DidacticResponseStore): string {
+export function responseText(responses: DidacticResponseStore): string {
   const written = Object.entries(responses)
     .map(([key, entry]) => [key, entry.primary?.trim() ?? "", entry.secondary?.trim() ?? ""])
     .filter(([, primary, secondary]) => primary !== "" || secondary !== "")
@@ -39,5 +41,6 @@ export function wireUnloadGuard(args: UnloadGuardArgs): UnloadGuard {
     markSaved: () => {
       savedText = responseText(args.responses());
     },
+    hasUnsavedResponses: () => responseText(args.responses()) !== savedText,
   };
 }

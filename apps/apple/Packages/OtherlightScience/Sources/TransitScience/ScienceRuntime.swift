@@ -323,12 +323,24 @@ public struct RunManifestV2: Codable, Equatable, Sendable {
 
   /// Parses both supported ISO-8601 timestamp precisions for manifest ordering checks.
   private static func timestampDate(_ value: String) -> Date? {
+    fractionalTimestampFormatter.date(from: value)
+      ?? wholeSecondTimestampFormatter.date(from: value)
+  }
+
+  /// Parses fractional-second manifest timestamps; built once because validation runs per result.
+  /// ISO8601DateFormatter is documented thread-safe but not marked Sendable.
+  private nonisolated(unsafe) static let fractionalTimestampFormatter: ISO8601DateFormatter = {
     let formatter = ISO8601DateFormatter()
     formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-    if let date = formatter.date(from: value) { return date }
+    return formatter
+  }()
+
+  /// Parses whole-second manifest timestamps.
+  private nonisolated(unsafe) static let wholeSecondTimestampFormatter: ISO8601DateFormatter = {
+    let formatter = ISO8601DateFormatter()
     formatter.formatOptions = [.withInternetDateTime]
-    return formatter.date(from: value)
-  }
+    return formatter
+  }()
 }
 
 /// Names the current forward result and binds it to its validated V2 run manifest.

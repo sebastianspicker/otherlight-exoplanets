@@ -33,10 +33,7 @@ struct OtherlightWorkspace: View {
   @AppStorage("TransitLightCurveLab.workspaceSection") private var legacyRestoredSection = ""
   @State private var selection: WorkspaceSection? = nil
   @State private var showsInspector = true
-  @State private var workspaceDocument: OtherlightWorkspaceDocument?
-  @State private var showsWorkspaceImporter = false
-  @State private var showsWorkspaceExporter = false
-  @State private var workspaceErrorMessage: String?
+  @State private var files = WorkspaceFiles()
   private let screenshotConfiguration = ScreenshotConfiguration.current
 
   /// Builds the scene-aware workspace and routes document import/export results to session state.
@@ -52,13 +49,13 @@ struct OtherlightWorkspace: View {
         session: session,
         selection: $selection,
         showsInspector: $showsInspector,
-        openWorkspace: { showsWorkspaceImporter = true },
+        openWorkspace: files.open,
         saveWorkspace: saveWorkspace
       )
       .focusedSceneValue(
         \.workspaceActions,
         WorkspaceActions(
-          openWorkspace: { showsWorkspaceImporter = true },
+          openWorkspace: files.open,
           saveWorkspace: saveWorkspace,
           recalculate: session.recalculate, toggleRunning: session.toggleRunning,
           jumpToTransit: session.jumpToTransit, resetSimulation: session.resetSimulation)
@@ -68,7 +65,7 @@ struct OtherlightWorkspace: View {
         session: session,
         selection: $selection,
         showsInspector: $showsInspector,
-        openWorkspace: { showsWorkspaceImporter = true },
+        openWorkspace: files.open,
         saveWorkspace: saveWorkspace
       )
     #endif
@@ -111,62 +108,11 @@ struct OtherlightWorkspace: View {
   /// Attaches workspace import, export, and error presentation to the lifecycle-aware shell.
   private var documentPresentation: some View {
     lifecycleWorkspace
-      .fileImporter(
-        isPresented: $showsWorkspaceImporter,
-        allowedContentTypes: [
-          .otherlightWorkspace, .otherlightWorkspaceFile, .legacyTransitLabWorkspace,
-          .legacyTransitLabWorkspaceFile,
-        ]
-      ) { result in
-        importWorkspace(result)
-      }
-      .fileExporter(
-        isPresented: $showsWorkspaceExporter,
-        document: workspaceDocument,
-        contentType: .otherlightWorkspace,
-        defaultFilename: "otherlight-workspace.otherlight"
-      ) { result in
-        if case .failure(let error) = result { workspaceErrorMessage = error.localizedDescription }
-      }
-      .alert(
-        "Workspace file could not be used",
-        isPresented: workspaceErrorIsPresented
-      ) {
-        Button("OK") { workspaceErrorMessage = nil }
-      } message: {
-        Text(workspaceErrorMessage ?? "The current workspace was not changed.")
-      }
-  }
-
-  /// Maps the optional workspace failure into SwiftUI's Boolean alert presentation contract.
-  private var workspaceErrorIsPresented: Binding<Bool> {
-    Binding(
-      get: { workspaceErrorMessage != nil },
-      set: { if !$0 { workspaceErrorMessage = nil } })
+      .workspaceFilePresentation(files, session: session) { selection = $0 }
   }
 
   /// Serializes the current session state and presents the standard workspace exporter.
   private func saveWorkspace() {
-    do {
-      workspaceDocument = try OtherlightWorkspaceDocument(
-        workspace: session.workspace(section: selection ?? .simulation))
-      showsWorkspaceExporter = true
-    } catch {
-      workspaceErrorMessage = error.localizedDescription
-    }
-  }
-
-  /// Restores a security-scoped workspace file while preserving the current state on failure.
-  private func importWorkspace(_ result: Result<URL, Error>) {
-    do {
-      let url = try result.get()
-      let hasAccess = url.startAccessingSecurityScopedResource()
-      defer { if hasAccess { url.stopAccessingSecurityScopedResource() } }
-      let document = try OtherlightWorkspaceDocument(data: Data(contentsOf: url))
-      try session.restore(workspace: document.workspace)
-      selection = document.workspace.productContext.mode == .lab ? .guidedLabs : .simulation
-    } catch {
-      workspaceErrorMessage = error.localizedDescription
-    }
+    files.save(session: session, section: selection ?? .simulation)
   }
 }

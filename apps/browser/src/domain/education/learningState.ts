@@ -2,8 +2,8 @@
  * Resolves the active lesson phase from learning state and signals.
  */
 import type { LearningState, BrowserScenarioDraft } from "../model/types";
-import { clampIndex, currentStepPhases } from "./engineSupport";
-import { DEFAULT_LESSON_ID, getLessonById } from "./lessons";
+import { clampIndex } from "./engineSupport";
+import { DEFAULT_LESSON_ID, getLessonById, getLessonStepPhases } from "./lessons";
 
 type ActiveLesson = NonNullable<ReturnType<typeof getLessonById>>;
 
@@ -52,7 +52,7 @@ function sanitizedLearningState(
 // phases, restarts that step instead of jumping to its last phase.
 function safePhaseIndexFor(prev: LearningState, lesson: ActiveLesson, safeStepIndex: number): number {
   if (!Number.isFinite(prev.stepIndex) || safeStepIndex !== Math.trunc(prev.stepIndex)) return 0;
-  const maxPhaseIndex = Math.max(currentStepPhases(lesson, safeStepIndex).length - 1, 0);
+  const maxPhaseIndex = Math.max(getLessonStepPhases(lesson, safeStepIndex).length - 1, 0);
   const phaseIndex = prev.phaseIndex ?? 0;
   return Number.isFinite(phaseIndex) && phaseIndex >= 0 && phaseIndex <= maxPhaseIndex
     ? Math.trunc(phaseIndex)

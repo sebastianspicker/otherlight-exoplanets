@@ -8,7 +8,7 @@ import type {
   BrowserScenarioDraft,
 } from "../model/types";
 import { toFiniteNumber } from "../model/units";
-import { resolveLimbDarkeningForBand } from "../photometry/limbDarkening";
+import { resolveDraftPrimaryLimbDarkening } from "../simulation/v4/migrateModels";
 import { intensityNonNegative } from "../photometry/limbDarkeningEvaluation";
 
 export type NumericSignals = {
@@ -96,8 +96,7 @@ function finiteAbs(value: unknown): number {
 }
 
 function resolvedLimbDarkeningLaw(system: BrowserScenarioDraft): LimbDarkeningLaw | undefined {
-  const model = system.star.photometry?.limbDarkeningModel;
-  return model ? resolveLimbDarkeningForBand(model) : undefined;
+  return resolveDraftPrimaryLimbDarkening(system);
 }
 
 function limbIntensity(law: LimbDarkeningLaw | undefined, r: number): number {

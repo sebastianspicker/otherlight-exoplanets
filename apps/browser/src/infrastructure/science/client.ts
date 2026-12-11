@@ -32,10 +32,10 @@ export type ScienceBackendClientOptions = {
   fetchImpl?: ScienceFetch;
 };
 
-const DEFAULT_BASE_URL = "http://127.0.0.1:8765";
+export const DEFAULT_SCIENCE_BASE_URL = "http://127.0.0.1:8765";
 /** Page origins the loopback service accepts (`BROWSER_CORS_ORIGINS` in `api_http.py`). */
 const APPROVED_PAGE_ORIGINS = "http://localhost:5173, http://localhost:4173 or http://localhost:4174";
-const JSON_MEDIA_TYPE = "application/json";
+export const JSON_MEDIA_TYPE = "application/json";
 const LABEL = "V5 backend";
 /** V5 job status, capability, and result bodies share the V6 one-MiB response cap. */
 const MAX_RESPONSE_BYTES = MAX_SCIENCE_DATASET_RESPONSE_BYTES;
@@ -86,7 +86,7 @@ export class ScienceBackendClient {
   private capabilities?: CapabilityManifest;
 
   constructor(options: ScienceBackendClientOptions = {}) {
-    this.base = normalizeLocalBaseUrl(options.baseUrl ?? DEFAULT_BASE_URL, LABEL);
+    this.base = normalizeLocalBaseUrl(options.baseUrl ?? DEFAULT_SCIENCE_BASE_URL, LABEL);
     this.baseUrl = this.base.href.replace(/\/$/, "");
     this.fetchImpl = options.fetchImpl ?? fetch;
   }
@@ -117,9 +117,21 @@ export class ScienceBackendClient {
   }
 
   async getJob(jobId: string, signal?: AbortSignal): Promise<ScienceJobStatus> {
+    return this.jobRequest(jobId, "GET", signal);
+  }
+
+  async cancelJob(jobId: string, signal?: AbortSignal): Promise<ScienceJobStatus> {
+    return this.jobRequest(jobId, "DELETE", signal);
+  }
+
+  private async jobRequest(
+    jobId: string,
+    method: "GET" | "DELETE",
+    signal?: AbortSignal,
+  ): Promise<ScienceJobStatus> {
     const status = await this.request(
       `v1/jobs/${encodePathSegment(jobId)}`,
-      { method: "GET", signal },
+      { method, signal },
       validateScienceJobStatus,
     );
     if (status.id !== jobId) {
@@ -128,14 +140,6 @@ export class ScienceBackendClient {
       );
     }
     return status;
-  }
-
-  async cancelJob(jobId: string, signal?: AbortSignal): Promise<ScienceJobStatus> {
-    return this.request(
-      `v1/jobs/${encodePathSegment(jobId)}`,
-      { method: "DELETE", signal },
-      validateScienceJobStatus,
-    );
   }
 
   async getResult(jobId: string, signal?: AbortSignal): Promise<ScienceJobResult> {
@@ -245,12 +249,25 @@ export async function readBoundedJson(response: Response, label: string, maxByte
       });
     }
   }
-  const bytes = await readBoundedResponseBody(
-    response,
-    maxBytes,
-    () =>
-      new ScienceBackendError(`${label} response exceeds the JSON size limit.`, { status: response.status }),
-  );
+  let bytes: Uint8Array;
+  try {
+    bytes = await readBoundedResponseBody(
+      response,
+      maxBytes,
+      () =>
+        new ScienceBackendError(`${label} response exceeds the JSON size limit.`, {
+          status: response.status,
+        }),
+    );
+  } catch (error) {
+    if (error instanceof ScienceBackendError || (error as { name?: unknown })?.name === "AbortError")
+      throw error;
+    throw new ScienceBackendError(`${label} connection was interrupted while reading the response.`, {
+      status: response.status,
+      code: "transport",
+      cause: error,
+    });
+  }
   let text: string;
   try {
     text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);

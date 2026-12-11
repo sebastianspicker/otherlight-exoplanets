@@ -90,6 +90,50 @@ enum DiskIntegration {
     return min(1, max(0, sumIT / sumI))
   }
 
+  /// Mirrors the Browser `limbDarkenedCircleVisibility`: the visible fraction of a quadratically
+  /// limb-darkened star of radius 1 behind one opaque circle of radius `p` centred `d` from the
+  /// star's centre (stellar radii). The hidden flux is the radial integral of `I(rho) 2 rho kappa`,
+  /// kappa being the half-angle of the ring inside the circle, over the circle's radial span, split
+  /// at `rho = p - d` and sampled with the same cosine map and count as the Browser.
+  static func limbDarkenedCircleVisibility(p: Double, d: Double, u1: Double, u2: Double) -> Double {
+    guard p > 0, d >= 0, d < 1 + p else { return 1 }
+    let fullyInside: (Double) -> Double = { _ in .pi }
+    let total = radialSegment(0, 1, u1: u1, u2: u2, kappa: fullyInside)
+    guard total > 0 else { return 1 }
+    let lo = max(0, d - p)
+    let hi = min(1, d + p)
+    let inner = min(hi, max(lo, p - d))
+    let blocked =
+      radialSegment(lo, inner, u1: u1, u2: u2, kappa: fullyInside)
+      + radialSegment(inner, hi, u1: u1, u2: u2) { rho in
+        guard rho > p - d else { return .pi }
+        return acos(max(-1, min(1, (rho * rho + d * d - p * p) / (2 * rho * d))))
+      }
+    return min(1, max(0, 1 - blocked / total))
+  }
+
+  /// The Browser `limbDarkenedCircleTransit.ts` sample count per radial segment.
+  private static let radialSamples = 256
+
+  /// Integrates `I(rho) 2 rho kappa(rho)` over `[lo, hi]` with `rho = c - h cos t`.
+  private static func radialSegment(
+    _ lo: Double, _ hi: Double, u1: Double, u2: Double, kappa: (Double) -> Double
+  ) -> Double {
+    guard hi > lo else { return 0 }
+    let c = (lo + hi) / 2
+    let h = (hi - lo) / 2
+    let dt = Double.pi / Double(radialSamples)
+    var sum = 0.0
+    for k in 0..<radialSamples {
+      let t = (Double(k) + 0.5) * dt
+      let rho = c - h * cos(t)
+      let mu = sqrt(max(0, 1 - rho * rho))
+      let intensity = QuadraticLimbDarkening.intensity(mu: mu, u1: u1, u2: u2)
+      sum += intensity * 2 * rho * kappa(rho) * h * sin(t)
+    }
+    return sum * dt
+  }
+
   /// Keeps the valid hard disks that can block a cell of the star.
   ///
   /// A circle farther than `R + r` (with a rounding margin) blocks no cell, and without any

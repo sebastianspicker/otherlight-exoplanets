@@ -62,6 +62,16 @@ function rejectUnknownKeys(
   }
 }
 
+/** Every patch is evaluated per grid cell and step, so an unbounded list can freeze the simulation. */
+const MAX_BRIGHTNESS_PATCHES = 256;
+
+function collectBrightnessPatchIssues(photometry: unknown): string[] {
+  if (!isObject(photometry) || !Array.isArray(photometry.brightnessPatches)) return [];
+  return photometry.brightnessPatches.length > MAX_BRIGHTNESS_PATCHES
+    ? [`photometry.brightnessPatches must contain at most ${MAX_BRIGHTNESS_PATCHES} entries`]
+    : [];
+}
+
 function collectSpectralBandpassIssues(photometry: unknown): string[] {
   if (!isObject(photometry)) return [];
   const bandpass = photometry.spectralBandpass;
@@ -114,6 +124,7 @@ function validateTopLevelFields(input: UnknownRecord, errors: string[]): void {
     errors.push("observer.dir must be a finite {x, y, z} vector");
   }
   errors.push(...collectSpectralBandpassIssues(input.photometry));
+  errors.push(...collectBrightnessPatchIssues(input.photometry));
 }
 
 function validateRuntime(input: UnknownRecord, errors: string[]): void {
@@ -281,6 +292,37 @@ function validateBodiesAndHierarchy(collections: ValidationCollections, errors: 
   }
 }
 
+/** Effective planet parents, resolved like planetParentId in nativeSnapshot. */
+function planetParents(collections: ValidationCollections): Map<string, unknown> {
+  const links = new Map<unknown, unknown>();
+  if (Array.isArray(collections.hierarchy)) {
+    for (const link of collections.hierarchy) if (isPlainObject(link)) links.set(link.childId, link.parentId);
+  }
+  const parents = new Map<string, unknown>();
+  if (!Array.isArray(collections.planets)) return parents;
+  for (const planet of collections.planets) {
+    if (!isPlainObject(planet) || !isNonEmptyString(planet.id) || planet.parentSystem === "circumbinary")
+      continue;
+    parents.set(planet.id, planet.parentStarId ?? links.get(planet.id));
+  }
+  return parents;
+}
+
+/** A planet parent cycle validates link by link but cannot be placed, so every step would throw. */
+function validatePlanetHierarchyAcyclic(collections: ValidationCollections, errors: string[]): void {
+  const parents = planetParents(collections);
+  for (const start of parents.keys()) {
+    const seen = new Set<unknown>();
+    for (let id: unknown = start; parents.has(id as string); id = parents.get(id as string)) {
+      if (seen.has(id)) {
+        errors.push(`planet "${start}" has a cyclic parent hierarchy`);
+        break;
+      }
+      seen.add(id);
+    }
+  }
+}
+
 export function validateEducationScenarioV4(input: unknown): string[] {
   if (!isObject(input)) return ["config must be an object"];
   const errors: string[] = [];
@@ -290,5 +332,6 @@ export function validateEducationScenarioV4(input: unknown): string[] {
   if (!collections) return errors;
   validateCollectionShapes(collections, errors);
   validateBodiesAndHierarchy(collections, errors);
+  validatePlanetHierarchyAcyclic(collections, errors);
   return errors;
 }

@@ -36,6 +36,8 @@ export type FrameLoopState = {
   displayFluxScale: number;
   displayFluxTitle: string;
   fixedPreviewKey?: FixedPreviewKey;
+  /** Inputs whose fixed-preview rebuild failed; the frame loop does not retry them every frame. */
+  fixedPreviewFailedKey?: FixedPreviewKey;
   fixedPreviewPresentation?: FixedPreviewPresentation;
   previewGeneration?: number;
   chromaticOverlay?: ChromaticOverlay;

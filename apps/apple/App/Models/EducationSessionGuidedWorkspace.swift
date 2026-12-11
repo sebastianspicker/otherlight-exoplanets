@@ -42,7 +42,7 @@ extension EducationSession {
   }
   var currentGuidedRubric: GuidedRubricResult { GuidedLearning.rubric(session: guidedSession()) }
   var guidedHintText: String {
-    GuidedLearningProjection.hint(level: hintLevel, lessonID: selectedLessonID)
+    GuidedLearningProjection.hint(level: hintLevel)
   }
   var guidedPhaseReady: Bool {
     GuidedLearningProjection.isPhaseReady(currentGuidedPhase, responses: guidedLabResponses)
@@ -55,17 +55,12 @@ extension EducationSession {
   var selectedTransitEventCount: Int {
     EducationHistoryPolicy.eventCount(in: transitEventHistory, body: selectedTransitBody)
   }
-  var selectedTransitLatestResidualMilliseconds: Double? {
-    transitEventHistory.latestResidualMilliseconds(for: selectedTransitBody)
-  }
-  var selectedTransitRMSMilliseconds: Double? {
-    transitEventHistory.rmsResidualMilliseconds(for: selectedTransitBody)
+  /// Latest and RMS O-C residual of the selected body, from one ephemeris fit.
+  var selectedTransitResidualSummary: (latest: Double?, rms: Double?) {
+    transitEventHistory.residualSummaryMilliseconds(for: selectedTransitBody)
   }
   var exportDocument: ExportDocument {
     ExportDocument(
-      frame: frame, planetRadius: scenario.planet.radiusMetres,
-      moonRadius: scenario.moon?.radiusMetres ?? 0,
-      moonOffset: scenario.moon?.orbit.meanAnomalyAtEpochRadians ?? 0,
       lightCurveHistory: lightCurveHistory, transitEventHistory: transitEventHistory,
       lessonMarkdown: guidedReportMarkdown)
   }
@@ -117,7 +112,9 @@ extension EducationSession {
   /// Updates one prompt response while retaining its optional secondary value.
   func setGuidedResponse(_ response: String, for key: String) {
     let prior = guidedLabResponses[key]
-    guidedLabResponses[key] = .init(primary: response, secondary: prior?.secondary)
+    // The workspace document rejects longer responses, so a longer one would block Save.
+    let capped = String(String.UnicodeScalarView(response.unicodeScalars.prefix(20_000)))
+    guidedLabResponses[key] = .init(primary: capped, secondary: prior?.secondary)
     lastLessonScore = currentGuidedRubric.score
   }
 
@@ -166,7 +163,9 @@ extension EducationSession {
   }
 
   /// Restores a validated education workspace and schedules a fresh accepted frame.
-  func restore(workspace: OtherlightWorkspacePayload) throws {
+  /// Returns a notice when a restored setting was limited, such as more than 25 reference substeps.
+  @discardableResult
+  func restore(workspace: OtherlightWorkspacePayload) throws -> String? {
     try workspace.validateForEducationSession()
     let restoredScenario = try workspace.educationScenario()
     let restoredRuntime = workspace.educationRuntimeConfiguration()
@@ -208,6 +207,11 @@ extension EducationSession {
     binaryLab = configuredBinaryLabState(from: binaryLab)
     resetDraft()
     requestCalculation(refreshSeries: true)
+    let requested = workspace.education.scenario.runtime?.referenceSubsteps ?? 0
+    let maximum = EducationRuntimeConfiguration.maximumReferenceSubsteps
+    return requested > maximum
+      ? "Reference mode uses at most \(maximum) substeps; this workspace asks for \(requested)."
+      : nil
   }
 
   /// Merges restored and newly completed IDs without losing durable progress ordering.

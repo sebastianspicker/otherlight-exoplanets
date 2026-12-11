@@ -1,6 +1,8 @@
 /** Implements the strict loopback-only V6 dataset client; this family deliberately has no job API. */
 import { isGitHubPagesRuntime } from "../../application/deployment";
 import {
+  DEFAULT_SCIENCE_BASE_URL,
+  JSON_MEDIA_TYPE,
   ScienceBackendError,
   abortError,
   assertResponseHeaders,
@@ -25,9 +27,7 @@ import {
 } from "./datasetValidation";
 import { ScienceValidationError } from "./validation";
 
-const DEFAULT_BASE_URL = "http://127.0.0.1:8765";
 const LABEL = "V6 dataset backend";
-const JSON_MEDIA_TYPE = "application/json";
 
 export type ScienceDatasetClientOptions = {
   baseUrl?: string;
@@ -44,7 +44,7 @@ export class ScienceDatasetClient {
     if (isGitHubPagesRuntime()) {
       throw new ScienceBackendError("V6 dataset client is unavailable in GitHub Pages mode.");
     }
-    this.base = normalizeLocalBaseUrl(options.baseUrl ?? DEFAULT_BASE_URL, LABEL);
+    this.base = normalizeLocalBaseUrl(options.baseUrl ?? DEFAULT_SCIENCE_BASE_URL, LABEL);
     this.baseUrl = this.base.href.replace(/\/$/, "");
     this.fetchImpl = options.fetchImpl ?? fetch;
   }

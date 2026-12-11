@@ -128,7 +128,8 @@ function wireLessonSelection(context: DidacticsWireContext): void {
   select?.addEventListener(
     "change",
     () => {
-      state.params = ensureDidacticsConfig(state.params);
+      // In place: a new params object reads as a model change to the Observatory compare.
+      state.params.didactics = ensureDidacticsConfig(state.params).didactics;
       state.didacticsRuntime = switchDidacticsLesson(
         state.params,
         state.didacticsRuntime,
@@ -207,11 +208,7 @@ function currentHintLevel(params: BrowserScenarioDraft): HintLevel {
 
 function setHintLevel(context: DidacticsWireContext, nextLevel: HintLevel): void {
   const { refs, state } = context;
-  state.params = ensureDidacticsConfig(state.params);
-  state.params = {
-    ...state.params,
-    didactics: { ...state.params.didactics!, hintLevel: nextLevel },
-  };
+  state.params.didactics = { ...ensureDidacticsConfig(state.params).didactics, hintLevel: nextLevel };
   if (refs.didHintLevelSelect) refs.didHintLevelSelect.value = nextLevel;
   renderDidacticSignals(refs, state.didacticsRuntime);
 }
@@ -221,10 +218,9 @@ function wireAssessmentControls(context: DidacticsWireContext): void {
   refs.didAutoAssess?.addEventListener(
     "input",
     () => {
-      state.params = ensureDidacticsConfig(state.params);
-      state.params = {
-        ...state.params,
-        didactics: { ...state.params.didactics!, autoAssess: refs.didAutoAssess!.checked },
+      state.params.didactics = {
+        ...ensureDidacticsConfig(state.params).didactics,
+        autoAssess: refs.didAutoAssess!.checked,
       };
     },
     listenerOptions,
@@ -363,9 +359,8 @@ function comparisonTimeSec(
   const raw = refs.didCompareTime?.value.trim() ?? "";
   const typed = raw === "" ? Number.NaN : Number(raw);
   if (Number.isFinite(typed)) return typed;
-  const centreSec = nearestPrimaryTransitCentreSec(configA, tNowSec);
-  if (refs.didCompareTime) refs.didCompareTime.value = centreSec.toFixed(0);
-  return centreSec;
+  // Not written back: the field stays blank so the next compare follows the current scenario's transit.
+  return nearestPrimaryTransitCentreSec(configA, tNowSec);
 }
 
 function runDidacticComparison(context: DidacticsWireContext): {

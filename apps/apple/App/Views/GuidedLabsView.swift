@@ -113,6 +113,8 @@ struct GuidedLabsView: View {
 private struct GuidedLabDetail: View {
   let session: EducationSession
   let selectedLessonID: String?
+  /// The push activates its lesson once; a later reappearance must not undo a restored workspace.
+  @State private var activatedLesson = false
 
   /// Initializes a detail view that may activate a lesson when pushed from compact navigation.
   init(session: EducationSession, selectedLessonID: String? = nil) {
@@ -123,7 +125,6 @@ private struct GuidedLabDetail: View {
   /// Builds the scrollable lesson workspace from root-owned session state.
   var body: some View {
     let lessons = LessonCatalog.lessons
-    let report = session.currentLessonReport
     ScrollView {
       VStack(alignment: .leading, spacing: 20) {
         RunningHead(kind: .education)
@@ -147,8 +148,7 @@ private struct GuidedLabDetail: View {
 
         hintControls
         comparisonControls
-        lessonProgress(report: report)
-        phaseControls
+        GuidedLabProgress(session: session)
         completionProgress(totalLessons: lessons.count)
       }
       .padding(24)
@@ -157,6 +157,8 @@ private struct GuidedLabDetail: View {
     }
     .spaceGround()
     .onAppear {
+      guard !activatedLesson else { return }
+      activatedLesson = true
       if let selectedLessonID { session.selectLesson(id: selectedLessonID) }
     }
     .accessibilityIdentifier("guided-lab-detail")
@@ -201,7 +203,7 @@ private struct GuidedLabDetail: View {
     }
   }
 
-  /// Builds the free-form comparison evidence field used by the lesson rubric.
+  /// Builds the free-form A/B comparison evidence field (saved with the lab, not scored by the rubric).
   private var comparisonControls: some View {
     EvidenceSection(title: "A/B comparison") {
       VStack(alignment: .leading, spacing: 6) {
@@ -220,9 +222,35 @@ private struct GuidedLabDetail: View {
     }
   }
 
+  /// Displays completed-lab count against the stable catalog size.
+  private func completionProgress(totalLessons: Int) -> some View {
+    VStack(alignment: .leading, spacing: 4) {
+      ProgressView(value: Double(session.completedLessonIDs.count), total: Double(totalLessons))
+      Text("\(session.completedLessonIDs.count) of \(totalLessons) labs completed")
+        .font(.footnote).foregroundStyle(DeepField.ink2)
+    }
+  }
+}
+
+/// Shows lesson progress and phase actions; it alone reads the frame-dependent lesson report, so
+/// playback frames do not re-evaluate the response editors in the parent.
+private struct GuidedLabProgress: View {
+  let session: EducationSession
+
+  /// Reads the report and rubric once per render; both feed several controls.
+  var body: some View {
+    let report = session.currentLessonReport
+    let rubric = session.currentGuidedRubric
+    VStack(alignment: .leading, spacing: 20) {
+      lessonProgress(report: report, rubric: rubric)
+      phaseControls(
+        canComplete: GuidedLearningProjection.canComplete(report: report, rubric: rubric))
+    }
+  }
+
   /// Shows the current lesson check and response-rubric result.
   @ViewBuilder
-  private func lessonProgress(report: LessonReport?) -> some View {
+  private func lessonProgress(report: LessonReport?, rubric: GuidedRubricResult) -> some View {
     if let report, let check = report.checks.first {
       Label(check.message, systemImage: check.passed ? "checkmark.circle.fill" : "circle")
         .foregroundStyle(check.passed ? DeepField.pass : DeepField.ink2)
@@ -230,7 +258,6 @@ private struct GuidedLabDetail: View {
       ProgressView("Waiting for a simulation frame")
     }
 
-    let rubric = session.currentGuidedRubric
     VStack(alignment: .leading, spacing: 5) {
       ProgressView(value: rubric.score)
       Text(
@@ -242,7 +269,7 @@ private struct GuidedLabDetail: View {
   }
 
   /// Builds phase movement and completion actions with session-provided completion gating.
-  private var phaseControls: some View {
+  private func phaseControls(canComplete: Bool) -> some View {
     HStack {
       Button("Previous phase") { session.moveGuidedPhase(by: -1) }
         .disabled(session.guidedPhaseIndex == 0)
@@ -252,16 +279,7 @@ private struct GuidedLabDetail: View {
           !session.guidedPhaseReady || session.guidedPhaseIndex >= session.guidedPhases.count - 1)
       Spacer()
       Button("Complete lab") { session.completeCurrentLesson() }
-        .disabled(!session.canCompleteGuidedLesson)
-    }
-  }
-
-  /// Displays completed-lab count against the stable catalog size.
-  private func completionProgress(totalLessons: Int) -> some View {
-    VStack(alignment: .leading, spacing: 4) {
-      ProgressView(value: Double(session.completedLessonIDs.count), total: Double(totalLessons))
-      Text("\(session.completedLessonIDs.count) of \(totalLessons) labs completed")
-        .font(.footnote).foregroundStyle(DeepField.ink2)
+        .disabled(!canComplete)
     }
   }
 }

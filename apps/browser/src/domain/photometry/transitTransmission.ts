@@ -149,10 +149,7 @@ function transmissionGrid(params: FluxStarWithTransmissionParams): TransmissionG
   const N = clampGridRes(
     isFiniteNumber(params.gridRes) ? Math.floor(params.gridRes) : params.gridRes,
     DEFAULT_TRANSIT_GRID_RES,
-    {
-      minRes: 32,
-      maxRes: MAX_TRANSIT_GRID_RES,
-    },
+    { maxRes: MAX_TRANSIT_GRID_RES },
   );
   const step = (2 * params.rStar) / N;
   return {

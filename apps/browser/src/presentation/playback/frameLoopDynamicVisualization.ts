@@ -23,6 +23,7 @@ import {
   estimateMeasurementSigma,
 } from "./visualizationDidactics";
 import { finitePositive } from "./frameLoopSamplingConfig";
+import { COMPONENT_SERIES_STYLES } from "./visualizationSignals";
 import { buildVisualizationSetters, type FrameLoopVisualizationState } from "./frameLoopVisualizationHelpers";
 
 type DynamicBandOverlayResult = {
@@ -60,13 +61,30 @@ export function buildEpochGhosts(
   }
 }
 
+/** Rewrites `target` as `source` shifted by `offset`, reusing its point objects across frames. */
+function fillShifted(
+  target: LightCurveOverlayPoint[],
+  source: LightCurveOverlayPoint[],
+  offset: number,
+): LightCurveOverlayPoint[] {
+  target.length = source.length;
+  for (let index = 0; index < source.length; index += 1) {
+    const point = (target[index] ??= { t: 0, flux: 0 });
+    point.t = source[index].t;
+    point.flux = source[index].flux + offset;
+  }
+  return target;
+}
+
 function buildNoiseEnvelopeSeries(
+  state: FrameLoopVisualizationState,
   measuredHistory: LightCurveOverlayPoint[],
   sigma: number | undefined,
 ): LightCurveOverlaySeries[] {
   if (!(Number.isFinite(sigma) && (sigma as number) > 0 && measuredHistory.length > 0)) return [];
-  const upper = measuredHistory.map((sample) => ({ t: sample.t, flux: sample.flux + (sigma as number) }));
-  const lower = measuredHistory.map((sample) => ({ t: sample.t, flux: sample.flux - (sigma as number) }));
+  state.noiseEnvelope ??= { upper: [], lower: [] };
+  const upper = fillShifted(state.noiseEnvelope.upper, measuredHistory, sigma as number);
+  const lower = fillShifted(state.noiseEnvelope.lower, measuredHistory, -(sigma as number));
   return [
     {
       id: "noise-upper",
@@ -89,6 +107,7 @@ function buildNoiseEnvelopeSeries(
   ];
 }
 
+// The plot only reads overlay samples while drawing, so live histories are passed without copying.
 function modeOverlaySeries(
   plotMode: string,
   physicalHistory: LightCurveOverlayPoint[],
@@ -102,7 +121,7 @@ function modeOverlaySeries(
         color: "#4cc9f0",
         style: "dashed",
         alpha: 0.85,
-        samples: [...physicalHistory],
+        samples: physicalHistory,
       },
     ];
   }
@@ -115,7 +134,7 @@ function modeOverlaySeries(
         color: "#ffb703",
         style: "dashed",
         alpha: 0.8,
-        samples: [...measuredHistory],
+        samples: measuredHistory,
       },
     ];
   }
@@ -125,32 +144,16 @@ function modeOverlaySeries(
 
 function dynamicComponentSeries(state: FrameLoopVisualizationState): LightCurveOverlaySeries[] {
   if ((state.componentBaselineHistory?.length ?? 0) <= 1) return [];
-  return [
-    {
-      id: "dynamic-stellar-baseline",
-      label: "stellar baseline",
-      color: "#6c757d",
-      style: "dashed",
-      alpha: 0.65,
-      samples: [...(state.componentBaselineHistory ?? [])],
-    },
-    {
-      id: "dynamic-transit-attenuation",
-      label: "transit attenuation",
-      color: "#8ecae6",
-      style: "dotted",
-      alpha: 0.78,
-      samples: [...(state.componentTransitHistory ?? [])],
-    },
-    {
-      id: "dynamic-scatter-shoulder",
-      label: "scatter/refraction shoulder",
-      color: "#ffb703",
-      style: "solid",
-      alpha: 0.8,
-      samples: [...(state.componentScatterHistory ?? [])],
-    },
+  const histories = [
+    state.componentBaselineHistory,
+    state.componentTransitHistory,
+    state.componentScatterHistory,
   ];
+  return COMPONENT_SERIES_STYLES.map((style, index) => ({
+    ...style,
+    id: `dynamic-${style.id}`,
+    samples: histories[index] ?? [],
+  }));
 }
 
 function dynamicHistoryRange(
@@ -179,7 +182,11 @@ function dynamicOverlaySeries(args: {
   const overlaySeries: LightCurveOverlaySeries[] = [
     ...modeOverlaySeries(args.plotMode, args.physicalHistory, args.measuredHistory),
     ...dynamicComponentSeries(args.state),
-    ...buildNoiseEnvelopeSeries(args.measuredHistory, estimateMeasurementSigma(args.params, args.state.t)),
+    ...buildNoiseEnvelopeSeries(
+      args.state,
+      args.measuredHistory,
+      estimateMeasurementSigma(args.params, args.state.t),
+    ),
     ...(args.state.comparisonCurveSeries ?? []),
   ];
   return { series: overlaySeries, hasChromaticLane: args.state.chromaticOverlay?.hasBands() ?? false };

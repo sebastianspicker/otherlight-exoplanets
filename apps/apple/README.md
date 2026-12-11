@@ -37,7 +37,9 @@ the system serif, sans and monospaced designs so that Dynamic Type keeps working
 visualization, strict scientific-contract types, and the V4-to-V5 authoring
 compiler. The mobile `Otherlight` target links the portable packages only.
 `Packages/OtherlightScience` is a separate macOS-only Swift package with Arrow
-dependencies, linked only by `OtherlightMac`. The Mac Scientific profile compiles
+dependencies, linked only by `OtherlightMac`. The Mac Education profile has the
+shared playback, scenario, transit, export and workspace open/save toolbar and the
+parameter inspector. The Mac Scientific profile compiles
 the accepted V4 Education state into a strict V5 request, runs one cancellable
 native DOP853 job, and publishes validated Arrow bytes and provenance in memory.
 Arrow and manifest exports are separate, explicit, user-selected operations. See

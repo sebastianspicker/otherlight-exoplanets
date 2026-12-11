@@ -9,19 +9,25 @@ import {
   type ForwardRunRequest,
   type ScienceJobResult,
   type ScienceJobStatus,
+  DEFAULT_SCIENCE_BASE_URL,
+  ScienceBackendError,
 } from "../../infrastructure/science";
 import { isGitHubPagesRuntime } from "../../application/deployment";
 import { getScienceContractReplay, type ScienceContractReplay } from "./scienceContractReplay";
 import { wireScienceDatasetWorkspace } from "./scienceDatasetWorkspace";
-import { pollScienceJobWithinBudget, type SciencePollOutcome } from "./sciencePolling";
+import {
+  abortError,
+  pollScienceJobWithinBudget,
+  SCIENCE_REQUEST_TIMEOUT_MS,
+  withRequestTimeout,
+  type SciencePollOutcome,
+} from "./sciencePolling";
 import { createScienceRequestSource, type ScienceRequestSource } from "./scienceRequestSource";
 
 type ScienceWorkspaceClient = Pick<
   ReturnType<typeof createScienceBackendClient>,
   "getCapabilities" | "submitJob" | "getJob" | "getResult" | "cancelJob"
 > & { readonly baseUrl?: string };
-
-const DEFAULT_ARTIFACT_BASE_URL = "http://127.0.0.1:8765";
 
 type ScienceWorkspaceArgs = {
   getSystem: () => BrowserScenarioDraft;
@@ -290,17 +296,48 @@ async function cancelAfterBudget(
   }
 }
 
+/**
+ * Submits without aborting the POST on Cancel: an aborted POST the service already accepted would
+ * leave a job running with no id to cancel. Cancel still releases the run at once, and the accepted
+ * job is cancelled as soon as its id arrives. The workspace lifetime signal still aborts the POST.
+ */
+function submitCancellably(
+  { args, client }: ScienceWorkspaceContext,
+  request: ForwardRunRequest,
+  signal: AbortSignal,
+): Promise<ScienceJobStatus> {
+  const submission = withRequestTimeout(
+    args.signal,
+    SCIENCE_REQUEST_TIMEOUT_MS,
+    "submitting the job",
+    (limited) => client.submitJob(request, limited),
+  );
+  submission.then(
+    (job) => {
+      if (signal.aborted && !args.signal.aborted) void client.cancelJob(job.id).catch(() => {});
+    },
+    () => {},
+  );
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(abortError());
+    if (signal.aborted) return onAbort();
+    signal.addEventListener("abort", onAbort, { once: true });
+    submission.then(resolve, reject).finally(() => signal.removeEventListener("abort", onAbort));
+  });
+}
+
 async function runScienceJob(context: ScienceWorkspaceContext): Promise<void> {
   const { args, client, elements, state, requests } = context;
   if (!state.isCapabilitiesReady() || args.signal.aborted) return;
   const signal = state.startRequest();
-  clearRunResult(elements);
   try {
     const restored = requests.hasRestoredRequest();
+    // Read (and validate) the run form first, so an invalid field keeps the accepted result.
     const request = requests.current();
+    clearRunResult(elements);
     elements.scenarioSummary.textContent = describeSubmission(restored, args.isBinaryMode());
     elements.runStatus.textContent = "Submitting the validated V5 request…";
-    const submitted = await client.submitJob(request, signal);
+    const submitted = await submitCancellably(context, request, signal);
     state.setCurrentJobId(submitted.id);
     elements.runStatus.textContent = `Job ${submitted.id} is ${submitted.state}; waiting for a terminal state…`;
     const outcome = await pollScienceJobWithinBudget(client, submitted.id, signal);
@@ -312,16 +349,30 @@ async function runScienceJob(context: ScienceWorkspaceContext): Promise<void> {
     if (outcome.status.state !== "succeeded") {
       throw new Error(outcome.status.error?.message ?? `V5 job ended in state '${outcome.status.state}'.`);
     }
-    const result = await client.getResult(submitted.id, signal);
+    const result = await withRequestTimeout(
+      signal,
+      SCIENCE_REQUEST_TIMEOUT_MS,
+      `fetching the result of job ${submitted.id}`,
+      (limited) => client.getResult(submitted.id, limited),
+    );
     await assertResultMatchesRequest(result, request);
-    renderCompletedRun(elements, client.baseUrl ?? DEFAULT_ARTIFACT_BASE_URL, submitted.id, result);
+    renderCompletedRun(elements, client.baseUrl ?? DEFAULT_SCIENCE_BASE_URL, submitted.id, result);
   } catch (error) {
-    // A failed poll must not leave Run disabled; a user Cancel has already read the id before aborting.
+    cancelOrphanedJob(context, signal);
+    // A user Cancel owns the job id and the status line until its DELETE answers.
+    if (signal.aborted && state.getCurrentJobId() !== null) return;
+    // A failed poll must not leave Run disabled.
     state.setCurrentJobId(null);
     elements.runStatus.textContent = `Scientific run failed: ${errorMessage(error)}`;
   } finally {
     state.finishRequest(signal);
   }
+}
+
+/** A failed poll leaves the accepted job running; cancel it unless a user Cancel (abort) already did. */
+function cancelOrphanedJob({ args, client, state }: ScienceWorkspaceContext, signal: AbortSignal): void {
+  const jobId = state.getCurrentJobId();
+  if (jobId && !signal.aborted) void client.cancelJob(jobId, args.signal).catch(() => undefined);
 }
 
 async function cancelScienceJob({ args, client, elements, state }: ScienceWorkspaceContext): Promise<void> {
@@ -333,10 +384,19 @@ async function cancelScienceJob({ args, client, elements, state }: ScienceWorksp
   }
   elements.runStatus.textContent = `Cancelling scientific job ${jobId}…`;
   try {
-    const status: ScienceJobStatus = await client.cancelJob(jobId, args.signal);
+    const status: ScienceJobStatus = await withRequestTimeout(
+      args.signal,
+      SCIENCE_REQUEST_TIMEOUT_MS,
+      `cancelling job ${jobId}`,
+      (limited) => client.cancelJob(jobId, limited),
+    );
     state.setCurrentJobId(null);
     elements.runStatus.textContent = `Scientific job ${jobId} is ${status.state}.`;
   } catch (error) {
+    // The job may still run, so its id stays for another Cancel unless it is gone (404) or finished (409).
+    if (error instanceof ScienceBackendError && (error.status === 404 || error.status === 409)) {
+      state.setCurrentJobId(null);
+    }
     elements.runStatus.textContent = `Cancellation failed: ${errorMessage(error)}`;
   } finally {
     state.setBusy(state.hasActiveRequest());

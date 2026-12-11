@@ -58,7 +58,7 @@ public enum BrowserV4Import {
       spotEvolution: spotEvolution(photometry?.spotEvolution),
       stellarVariability: stellarVariability(photometry?.stellarVariability),
       stellarSurface: stellarSurface(photometry?.stellarSurface),
-      browserPhotometryPassthrough: passthrough(photometry, limb: limb))
+      browserPhotometryPassthrough: passthrough(photometry, limb: limb, starPassband: star.passband))
     return try validated(scenario)
   }
 
@@ -256,7 +256,7 @@ public enum BrowserV4Import {
       detachedBinary: DetachedBinary(
         primary: primary, secondary: companion, relativeOrbit: orbit(binaryOrbit)),
       binaryLab: binaryLab ?? .default, nonSphericalFlux: nonSphericalFlux(dto),
-      browserPhotometryPassthrough: passthrough(dto.photometry, limb: limb))
+      browserPhotometryPassthrough: passthrough(dto.photometry, limb: limb, starPassband: star.passband))
     return try validated(scenario)
   }
 
@@ -293,7 +293,8 @@ public enum BrowserV4Export {
         stars: [
           .init(
             id: "star-a", r: scenario.star.radiusMetres, m: scenario.star.massKilograms,
-            luminosityScale: 1, spin: scenario.star.spin.flatMap(stellarSpin)),
+            luminosityScale: 1, passband: unchangedImportedLimbDarkening(scenario)?.starPassband,
+            spin: scenario.star.spin.flatMap(stellarSpin)),
           .init(id: "star-b", r: scenario.star.radiusMetres, m: 0, luminosityScale: 0),
         ],
         planets: [
@@ -373,11 +374,7 @@ public enum BrowserV4Export {
   ) -> BrowserV4ScenarioDTO.LimbDarkeningModelDTO? {
     let star = scenario.detachedBinary?.primary.star ?? scenario.star
     guard star.limbDarkeningLawPresent else { return nil }
-    if let imported = scenario.browserPhotometryPassthrough?.limbDarkening,
-      imported.u1 == star.limbDarkeningU1, imported.u2 == star.limbDarkeningU2
-    {
-      return imported.model
-    }
+    if let imported = unchangedImportedLimbDarkening(scenario) { return imported.model }
     return .init(
       default: .init(kind: "quadratic", u1: star.limbDarkeningU1, u2: star.limbDarkeningU2))
   }
@@ -461,7 +458,8 @@ public enum BrowserV4Export {
         stars: [
           .init(
             id: binary.primary.identifier, r: binary.primary.star.radiusMetres,
-            m: binary.primary.star.massKilograms, luminosityScale: binary.primary.luminosityScale),
+            m: binary.primary.star.massKilograms, luminosityScale: binary.primary.luminosityScale,
+            passband: unchangedImportedLimbDarkening(scenario)?.starPassband),
           .init(
             id: binary.secondary.identifier, r: binary.secondary.star.radiusMetres,
             m: binary.secondary.star.massKilograms,

@@ -29,9 +29,12 @@ export type SimulationRuntimeV4 = {
   getConfig: () => EducationScenarioV4;
 };
 
+/** Reference-mode substeps are clamped to this bound, as in the Swift engine. */
+export const MAX_REFERENCE_SUBSTEPS = 25;
+
 function finiteSubsteps(v: unknown): number {
   if (typeof v !== "number" || !Number.isFinite(v)) return 5;
-  return Math.max(1, Math.min(25, Math.floor(v)));
+  return Math.max(1, Math.min(MAX_REFERENCE_SUBSTEPS, Math.floor(v)));
 }
 
 function rethrowScientificBrowserStepFailure(args: {
@@ -90,7 +93,11 @@ function stepAtTime(args: {
   }
 }
 
-function aggregateReferenceStep(config: EducationScenarioV4, samples: SimulationFrame[]): SimulationFrame {
+function aggregateReferenceStep(
+  config: EducationScenarioV4,
+  samples: SimulationFrame[],
+  tObsSec: number,
+): SimulationFrame {
   const center = samples[Math.floor(samples.length / 2)]!;
   const flux = {
     total: samples.reduce((sum, step) => sum + step.flux.total, 0) / samples.length,
@@ -108,8 +115,10 @@ function aggregateReferenceStep(config: EducationScenarioV4, samples: Simulation
   const baselineFluxUsed = detachedBinaryBaselineFlux(config) ?? center.debug?.baselineFluxUsed;
   const displayFluxValue = displayFluxValueForConfig(config, flux.total);
 
+  // With an even substep count no sample sits at the requested time; the frame still reports it.
   return {
     ...center,
+    tObsSec,
     flux: {
       ...center.flux,
       ...flux,
@@ -213,7 +222,7 @@ export function createSimulationV4(
         samples.push(out.step);
       }
       conservationBaseline = nextConservationBaseline;
-      return aggregateReferenceStep(config, samples);
+      return aggregateReferenceStep(config, samples, tObsSec);
     },
     setMode: (next: RuntimeModeV4): void => {
       mode = next;

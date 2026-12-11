@@ -285,8 +285,8 @@ boundary, but no V6 job is accepted or advertised.
   newest 128 terminal records by default.
 - Imported V6 datasets live only in process memory and clear at shutdown. They are
   bounded by count, samples, source bytes, and retained normalized memory.
-- Science artifacts are content-addressed files in `.science-cache` relative to
-  the service process, and they are not embedded in workspaces. A default 1 GiB
+- Science artifacts are content-addressed files in `services/science/.science-cache`
+  (or `OTHERLIGHT_SCIENCE_CACHE`), and they are not embedded in workspaces. A default 1 GiB
   retained-cache quota stops publication without deleting existing artifacts,
   while active temporary output has a separate 64 MiB per-writer bound. An OS
   advisory ownership lock excludes competing writers and offline cleanup. The local

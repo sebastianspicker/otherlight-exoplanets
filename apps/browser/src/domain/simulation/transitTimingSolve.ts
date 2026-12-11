@@ -35,7 +35,7 @@ export function computeTransitReferenceEpochSec(args: {
     const trialSec = (t0Sec as number) + alpha * (periodSec as number);
     const sample = sampleAt(trialSec);
     if (!sample) continue;
-    const event = estimateTransitEvent({
+    const { event } = estimateTransitEventWithDiagnostics({
       tObsSec: trialSec,
       rStar,
       rBody,
@@ -135,7 +135,6 @@ export function estimateTransitEventWithDiagnostics(args: {
   sky: SkyPoint;
   vSky: SkyPoint;
   periodSec?: number;
-  t0Sec?: number;
   transitReferenceEpochSec?: number;
   sampleAt?: TransitEventSampler;
 }): TransitEventSolveResult {
@@ -168,40 +167,13 @@ export function estimateTransitEventWithDiagnostics(args: {
       },
     };
   }
-  return (
-    solveTransitEventExact({
-      linear,
-      tObsSec: args.tObsSec,
-      rStar: args.rStar,
-      rBody: args.rBody,
-      sampleAt: args.sampleAt,
-      periodSec: args.periodSec,
-      transitReferenceEpochSec: args.transitReferenceEpochSec,
-    }) ?? {
-      event: linear,
-      diagnostics: {
-        status: "fallback-linear",
-        converged: false,
-        usedExact: true,
-        centerIterations: 0,
-        ingressIterations: 0,
-        egressIterations: 0,
-        validityFlags: ["exact-solve-failed"],
-      },
-    }
-  );
-}
-
-function estimateTransitEvent(args: {
-  tObsSec: number;
-  rStar: number;
-  rBody: number;
-  sky: SkyPoint;
-  vSky: SkyPoint;
-  periodSec?: number;
-  t0Sec?: number;
-  transitReferenceEpochSec?: number;
-  sampleAt?: TransitEventSampler;
-}): TransitEventEstimate | undefined {
-  return estimateTransitEventWithDiagnostics(args).event;
+  return solveTransitEventExact({
+    linear,
+    tObsSec: args.tObsSec,
+    rStar: args.rStar,
+    rBody: args.rBody,
+    sampleAt: args.sampleAt,
+    periodSec: args.periodSec,
+    transitReferenceEpochSec: args.transitReferenceEpochSec,
+  });
 }

@@ -79,8 +79,12 @@ enum EducationDraftPolicy {
       thermalModel: curve?.thermalModel ?? .constant)
   }
 
-  /// Formats a numeric draft without locale-dependent grouping or precision loss.
-  static func text(_ value: Double) -> String { String(format: "%.15g", value) }
+  /// Formats a numeric draft without locale-dependent grouping or precision loss: the shortest
+  /// text that parses back to the same Double, so an unedited Apply keeps the accepted scenario.
+  static func text(_ value: Double) -> String {
+    let shortest = value.description
+    return shortest.hasSuffix(".0") ? String(shortest.dropLast(2)) : shortest
+  }
 
   /// Parses a finite draft number without attaching UI-specific validation state.
   static func finiteNumber(from text: String) -> Double? {
@@ -108,8 +112,8 @@ enum GuidedLearningProjection {
   }
 
   /// Returns the hint aligned with a selected lesson and app-owned hint level.
-  static func hint(level: HintLevel, lessonID: String) -> String {
-    GuidedLearning.hint(for: hintLevel(for: level), lessonID: lessonID)
+  static func hint(level: HintLevel) -> String {
+    GuidedLearning.hint(for: hintLevel(for: level))
   }
 
   /// Requires a nonblank response for every prompt in a phase before advancement.

@@ -11,6 +11,7 @@ import type {
   FrameLoopContext,
   FrameLoopControllerApi,
   FrameLoopDeps,
+  FrameLoopState,
   SampleFluxForPlot,
 } from "./frameLoopControllerTypes";
 import { applyDynamicVisualizationState } from "./frameLoopDynamicVisualization";
@@ -18,17 +19,35 @@ import { initializeVisualizationState } from "./frameLoopVisualizationHelpers";
 
 export type { FrameLoopDeps, FrameLoopState } from "./frameLoopControllerTypes";
 
-let visualizationErrorLogged = false;
-
-function reportDynamicVisualizationError(refs: UiRefs, error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error);
-  if (!visualizationErrorLogged) {
-    visualizationErrorLogged = true;
-    console.warn("[frameLoop] dynamic visualization error, continuing primary frame:", error);
-  }
-  const warning = `Visualization overlay failed: ${message}`;
-  if (refs.warnVal) refs.warnVal.textContent = warning;
-  return warning;
+/**
+ * Runs the dynamic overlay step without letting its failure stop the primary frame. A recurring
+ * failure writes the live-region warning and logs once per distinct message instead of every frame.
+ */
+export function createDynamicVisualizationGuard(
+  refs: UiRefs,
+  state: FrameLoopState,
+): (args: Parameters<typeof applyDynamicVisualizationState>[0]) => string | undefined {
+  let failure: string | undefined;
+  return (args) => {
+    try {
+      applyDynamicVisualizationState(args);
+      if (failure !== undefined) {
+        failure = undefined;
+        // The next status check restores the UI warning the failure text replaced.
+        state.lastUiWarning = undefined;
+      }
+      return undefined;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (message !== failure) {
+        failure = message;
+        console.warn("[frameLoop] dynamic visualization error, continuing primary frame:", error);
+      }
+      const warning = `Visualization overlay failed: ${message}`;
+      if (refs.warnVal && refs.warnVal.textContent !== warning) refs.warnVal.textContent = warning;
+      return warning;
+    }
+  };
 }
 
 export function createFrameLoopController(deps: FrameLoopDeps): FrameLoopControllerApi {
@@ -49,20 +68,10 @@ export function createFrameLoopController(deps: FrameLoopDeps): FrameLoopControl
     });
   if (typeof document !== "undefined" && document.hidden) state.chromaticOverlay?.suspend(true);
   function configureOverlay(): void {
-    state.chromaticOverlay?.configure(deps.getSimulation(), deps.getParams());
+    state.chromaticOverlay?.configure(deps.getSimulation(), deps.getParams(), deps.isBinaryModeActive());
   }
 
-  function applyDynamicVisualizationStateSafely(
-    args: Parameters<typeof applyDynamicVisualizationState>[0],
-  ): string | undefined {
-    try {
-      applyDynamicVisualizationState(args);
-      return undefined;
-    } catch (error) {
-      state.lastUiWarning = undefined;
-      return reportDynamicVisualizationError(refs, error);
-    }
-  }
+  const applyDynamicVisualizationStateSafely = createDynamicVisualizationGuard(refs, state);
 
   function requestFrame(): void {
     if (disposed || rafId !== null || (typeof document !== "undefined" && document.hidden)) return;

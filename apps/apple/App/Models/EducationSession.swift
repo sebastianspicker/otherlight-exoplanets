@@ -54,6 +54,8 @@ final class EducationSession {
   var displayState: DisplayState = .loading
   var calculationStatus = "Loading"
   var generation = 0
+  /// Oldest generation whose outcome may still be shown; playback ticks do not raise it.
+  var acceptedGenerationFloor = 0
   var isOccluded = false
   var isSceneActive = true
   var isRunning = false
@@ -87,6 +89,8 @@ final class EducationSession {
   @ObservationIgnored let clock = ContinuousClock()
   @ObservationIgnored let runtime = SimulationRuntime()
   @ObservationIgnored var playbackTask: Task<Void, Never>?
+  @ObservationIgnored var playbackPolicyCache:
+    (scenario: EducationScenarioV4, policy: PlaybackClockPolicy)?
 
   /// Seeds editable text and playback time from the default scenario without starting work.
   init() {

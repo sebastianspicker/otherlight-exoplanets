@@ -2,9 +2,10 @@
  * Wires the normal-mode quick controls.
  */
 import { setText } from "../shell/dom";
-import { toFiniteNumber } from "../../domain/model/units";
+import { clamp, toFiniteNumber } from "../../domain/model/units";
 import { muFromPeriodAndA } from "../../domain/orbits/kepler";
 import type { UiRefs } from "../shell/refs";
+import { scenarioNormalRange, widenRangeForLoadedValue } from "./scenarioControlRanges";
 
 export type QuickControlsOptions = {
   onQuickControlChange?: () => void;
@@ -53,15 +54,27 @@ function safeMuFromOrbit(aInput: HTMLInputElement, periodInput: HTMLInputElement
   }
 }
 
-function deriveConsistentPeriod(
+function normalBounds(input: HTMLInputElement): { min: number; max: number } | undefined {
+  const range = scenarioNormalRange(input.id);
+  return range ? widenRangeForLoadedValue(range, input) : undefined;
+}
+
+/** Move a along Kepler's law, keeping both a and the derived period inside the normal ranges validation enforces. */
+function deriveConsistentOrbit(
   aInput: HTMLInputElement,
   periodInput: HTMLInputElement,
-  nextA: number,
-): number | undefined {
+  requestedA: number,
+): { a: number; period?: number } {
   const mu = safeMuFromOrbit(aInput, periodInput);
-  if (!isPositiveFiniteNumber(mu) || !isPositiveFiniteNumber(nextA)) return undefined;
-  const period = 2 * Math.PI * Math.sqrt((nextA * nextA * nextA) / mu);
-  return isPositiveFiniteNumber(period) ? period : undefined;
+  if (!isPositiveFiniteNumber(mu) || !isPositiveFiniteNumber(requestedA)) return { a: requestedA };
+  const aRange = normalBounds(aInput);
+  const a = aRange ? clamp(requestedA, aRange.min, aRange.max) : requestedA;
+  const period = 2 * Math.PI * Math.sqrt((a * a * a) / mu);
+  if (!isPositiveFiniteNumber(period)) return { a };
+  const periodRange = normalBounds(periodInput);
+  if (!periodRange || (period >= periodRange.min && period <= periodRange.max)) return { a, period };
+  const bounded = clamp(period, periodRange.min, periodRange.max);
+  return { a: Math.cbrt((mu * bounded * bounded) / (4 * Math.PI * Math.PI)), period: bounded };
 }
 
 function formatDistanceMeters(value: number): string {
@@ -133,8 +146,8 @@ function wireQuickOrbitBinding(
   quick.addEventListener(
     "input",
     () => {
-      const nextA = toFiniteNumber(quick.value, toFiniteNumber(aInput.value, 0));
-      const nextPeriod = deriveConsistentPeriod(aInput, periodInput, nextA);
+      const requestedA = toFiniteNumber(quick.value, toFiniteNumber(aInput.value, 0));
+      const { a: nextA, period: nextPeriod } = deriveConsistentOrbit(aInput, periodInput, requestedA);
       aInput.value = String(nextA);
       dispatchInputAndChange(aInput);
       if (nextPeriod !== undefined) {

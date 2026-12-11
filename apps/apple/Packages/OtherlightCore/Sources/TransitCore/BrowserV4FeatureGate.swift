@@ -268,6 +268,10 @@ enum BrowserV4FeatureGate {
       guard case .array(let entries) = patches else {
         return ["photometry.brightnessPatches other than an array"]
       }
+      // The Browser validator (MAX_BRIGHTNESS_PATCHES) refuses longer lists; each patch costs per cell.
+      if entries.count > 256 {
+        features.append("photometry.brightnessPatches with more than 256 entries")
+      }
       if evolving, entries.contains(where: diverges) {
         features.append(
           "photometry.brightnessPatches entry that spot evolution keeps without a valid circle"

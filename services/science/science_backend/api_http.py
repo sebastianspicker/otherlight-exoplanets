@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import logging
 import uuid
 from collections.abc import Callable
@@ -13,6 +12,7 @@ from typing import Any
 from .__about__ import __version__
 from .api_service import V5ApiService
 from .api_v2_dataset_registry import V6DatasetRegistry
+from .api_v2_dataset_validation import parse_dataset_bytes
 from .api_v2_http import (
     UnsupportedDatasetMediaType,
     read_checked_body,
@@ -146,10 +146,24 @@ def register_unexpected_error_boundary(app: Any) -> None:
     The request id ties the Browser's message to the service log.
     """
 
+    from starlette.requests import (  # pyright: ignore[reportMissingImports]
+        ClientDisconnect,
+    )
+
     @app.middleware("http")
     async def unexpected_error_boundary(request: Any, call_next: Any):
         try:
             return await call_next(request)
+        except ClientDisconnect:
+            # The client left mid-request (e.g. a cancelled upload); nobody reads the reply.
+            LOGGER.info(
+                "client disconnected during %s %r", request.method, request.url.path
+            )
+            return error(
+                "invalid-contract",
+                "the client disconnected before the request ended",
+                400,
+            )
         except Exception as failure:
             request_id = uuid.uuid4().hex[:12]
             LOGGER.error(
@@ -201,14 +215,8 @@ def register_base_routes(
 
     async def submit(request: Any):
         body = await read_checked_body(request, b"application/json", "request")
-        try:
-            payload = json.loads(body)
-        except (ValueError, RecursionError) as failure:
-            raise ContractError("request body must be one valid JSON document") from (
-                failure
-            )
-        if not isinstance(payload, dict):
-            raise ContractError("request body must be a JSON object")
+        # Same strict UTF-8, duplicate-key and shape rules as the V2/V3 bodies.
+        payload = await run_in_threadpool(parse_dataset_bytes, body)
         return await run_in_threadpool(jobs.submit, payload)
 
     submit.__annotations__["request"] = request_type
@@ -216,11 +224,6 @@ def register_base_routes(
 
     @app.get("/v1/artifacts/{artifact_id}")
     def artifact(artifact_id: str):
-        valid = len(artifact_id) == 64 and all(
-            character in "0123456789abcdef" for character in artifact_id
-        )
-        if not valid:
-            return error("unknown-artifact", "unknown artifact", 404)
         artifact = open_verified_artifact(
             jobs.artifact_root, f"{artifact_id}.arrow", artifact_id
         )
@@ -279,6 +282,7 @@ def create_app(
         dataset_registry if dataset_registry is not None else dataset_registry_factory()
     )
     configure_service_logging()
+    LOGGER.info("science cache: %s", Path(jobs.artifact_root).resolve())
     app = fastapi(
         title="Otherlight local science backend",
         version=__version__,
@@ -302,7 +306,7 @@ def create_app(
         app,
         research_store
         if research_store is not None
-        else ResearchStore(Path(".science-cache/research")),
+        else ResearchStore(jobs.artifact_root / "research"),
         request_type,
     )
 

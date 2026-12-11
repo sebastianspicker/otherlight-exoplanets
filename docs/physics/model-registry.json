@@ -90,10 +90,11 @@
       "claim": "Opaque circular and mixed-shape transits integrate the union of occulted stellar intensity without double counting overlaps. With physicsFeatures.nonSphericalFlux, oblate planet and moon silhouettes enter that union as ellipses (Seager and Hui 2002, spin axis in the sky plane).",
       "equation": "F = integral I(x,y) V(x,y) dA / integral I(x,y) dA",
       "units": "relative flux [1]",
-      "validity": "Distant-observer projected geometry; grid tolerances must resolve the smallest structure. Current midpoint integrations do not return an a-posteriori error estimate and therefore are not research-validated. A single circular opaque occulter on an unpatched uniform source uses analytic circle overlap in Browser and Swift, without a pixel-size detection threshold. When a second occulter reaches the source, the switch to finite-grid integration can introduce a flux discontinuity, especially for small bodies.",
+      "validity": "Distant-observer projected geometry; grid tolerances must resolve the smallest structure. Current midpoint integrations do not return an a-posteriori error estimate and therefore are not research-validated. A single circular opaque occulter on an unpatched source uses analytic circle overlap (uniform) or a radial integral of the limb-darkened intensity over the occulter span (limb-darkened) in Browser and Swift, without a pixel-size detection threshold. When a second occulter reaches the source, the switch to finite-grid integration can introduce a flux discontinuity, especially for small bodies.",
       "owners": [
         "apps/browser/src/domain/photometry/transitLimbDarkened.ts",
         "apps/browser/src/domain/photometry/diskMidpoint.ts",
+        "apps/browser/src/domain/photometry/limbDarkenedCircleTransit.ts",
         "apps/browser/src/domain/photometry/occulterCircle.ts",
         "apps/browser/src/domain/photometry/occulterEllipse.ts",
         "apps/browser/src/domain/photometry/occulterTypes.ts",

@@ -27,6 +27,39 @@ final class OtherlightMacTests: XCTestCase {
     XCTAssertNil(coordinator.publication)
   }
 
+  /// Confirms that cancelling after publication (the window losing focus) keeps the result.
+  func testCancelAfterPublicationKeepsResult() async throws {
+    let publication = try fixturePublication(for: ScenarioCatalog.default)
+    let coordinator = ScientificRunExecuting { _, _, _ in publication }
+    coordinator.start(scenario: ScenarioCatalog.default)
+    try await Task.sleep(nanoseconds: 100_000_000)
+    XCTAssertEqual(coordinator.state, .published)
+    coordinator.cancel()
+    XCTAssertEqual(coordinator.state, .published)
+    XCTAssertNotNil(coordinator.publication)
+  }
+
+  /// Confirms an edit to the Education scenario hides the run published for the old one.
+  func testPublicationIsHiddenAfterScenarioEdit() async throws {
+    let scenario = ScenarioCatalog.default
+    let publication = try fixturePublication(for: scenario)
+    let coordinator = ScientificRunExecuting { _, _, _ in publication }
+    coordinator.start(scenario: scenario)
+    try await Task.sleep(nanoseconds: 100_000_000)
+    XCTAssertNotNil(coordinator.publication(matching: scenario))
+    var edited = scenario
+    edited.planet.radiusMetres *= 1.1
+    XCTAssertNil(coordinator.publication(matching: edited))
+  }
+
+  /// Confirms manifest versions come from the bundle and never come out empty.
+  func testManifestVersionsComeFromTheBundle() {
+    let identifier = ScientificRunExecuting.bundleValue(
+      "CFBundleIdentifier", in: Bundle(for: Self.self))
+    XCTAssertEqual(identifier, Bundle(for: Self.self).bundleIdentifier)
+    XCTAssertEqual(ScientificRunExecuting.bundleValue("NoSuchKey"), "unknown")
+  }
+
   /// Confirms a slower superseded job cannot overwrite the replacement result.
   func testSupersededResultCannotReplaceNewerPublication() async throws {
     var firstScenario = ScenarioCatalog.default

@@ -9,7 +9,10 @@ import {
 import type { UiRefs } from "../shell/refs";
 import { hardInputLimits } from "./inputs";
 import { readUIIntoParams } from "./params/read";
-import { scenarioNormalRange, widenRangeForLoadedValue } from "./scenarioControlRanges";
+import { loadedNumericValue, scenarioNormalRange } from "./scenarioControlRanges";
+
+/** Eccentricity cap for typed values; the readers still accept loaded values up to ECC_MAX. */
+const ECC_UI_MAX = 0.95;
 
 export type ParamUiMeta = {
   id: string;
@@ -145,12 +148,15 @@ type FieldErrorFactory = (message: (label: string) => string) => ParamValidation
 
 function normalRangeBounds(input: HTMLInputElement): { min?: number; max?: number } {
   const scenarioRange = scenarioNormalRange(input.id);
-  const min = scenarioRange?.min ?? finiteAttribute(input, "min");
-  const max = scenarioRange?.max ?? finiteAttribute(input, "max");
-  if (min === undefined || max === undefined) return { min, max };
-  // A loaded scenario value outside the normal range stays valid until edited away.
-  return widenRangeForLoadedValue({ min, max }, input);
+  return {
+    min: scenarioRange?.min ?? finiteAttribute(input, "min"),
+    max: scenarioRange?.max ?? finiteAttribute(input, "max"),
+  };
 }
+
+/** A loaded scenario value outside the normal range stays valid until edited; other values do not. */
+const isUneditedLoadedValue = (input: HTMLInputElement, value: number): boolean =>
+  loadedNumericValue(input) === value;
 
 function overrideRangeError(
   input: HTMLInputElement,
@@ -182,6 +188,7 @@ function rangeError(
 ): ParamValidationError | undefined {
   const { min, max } = normalRangeBounds(input);
   if (overrideRanges) return overrideRangeError(input, value, min, createError);
+  if (isUneditedLoadedValue(input, value)) return undefined;
   if (min !== undefined && value < min) {
     return createError((label) => `${label} must be at least ${min}.`);
   }
@@ -216,8 +223,13 @@ function inputError(input: HTMLInputElement, overrideRanges: boolean): ParamVali
   if (HARD_POSITIVE_IDS.has(input.id) && value <= 0) {
     return createError((label) => `${label} must be greater than 0.`);
   }
-  if ((input.id === "planetE" || input.id === "moonE") && (value < 0 || value > 0.95)) {
-    return createError((label) => `${label} must be between 0 and 0.95 for a stable elliptic orbit.`);
+  if (input.id === "planetE" || input.id === "moonE") {
+    // Like the normal ranges, a loaded eccentricity above the UI cap stays valid until edited.
+    if (value < 0 || (value > ECC_UI_MAX && !isUneditedLoadedValue(input, value))) {
+      return createError(
+        (label) => `${label} must be between 0 and ${ECC_UI_MAX} for a stable elliptic orbit.`,
+      );
+    }
   }
   if (input.id === "nSubsamples" && !Number.isInteger(value)) {
     return createError((label) => `${label} must be a whole number.`);
@@ -230,10 +242,12 @@ function compatibilityErrors(
   candidateParams?: BrowserScenarioDraft,
 ): ParamValidationError[] {
   const errors: ParamValidationError[] = [];
-  const number = (id: string) => (form.elements.namedItem(id) as HTMLInputElement | null)?.valueAsNumber;
-  const checked = (id: string) => Boolean((form.elements.namedItem(id) as HTMLInputElement | null)?.checked);
+  const input = (id: string) => form.elements.namedItem(id) as HTMLInputElement | null;
+  const number = (id: string) => input(id)?.valueAsNumber;
+  const checked = (id: string) => Boolean(input(id)?.checked);
   const addOuterError = (enabledId: string, innerId: string, outerId: string, body: string) => {
-    if (!checked(enabledId)) return;
+    // A disabled field is not applied (e.g. rings of a switched-off moon), so it cannot block Apply.
+    if (!checked(enabledId) || input(outerId)?.disabled) return;
     const inner = number(innerId);
     const outer = number(outerId);
     if (Number.isFinite(inner) && Number.isFinite(outer) && (outer as number) <= (inner as number)) {
@@ -246,6 +260,18 @@ function compatibilityErrors(
   };
   addOuterError("planetRingsEnabled", "planetRingInner", "planetRingOuter", "Planet");
   addOuterError("moonRingsEnabled", "moonRingInner", "moonRingOuter", "Moon");
+
+  errors.push(...limbDarkeningSumErrors(form));
+
+  const cadence = number("cadenceSec");
+  if (checked("smearEnabled") && Number.isFinite(cadence) && (cadence as number) <= 0) {
+    // A zero cadence switches smearing off (smearingDisabled), so the ticked box would do nothing.
+    errors.push({
+      fieldId: "cadenceSec",
+      label: "Measurement cadence",
+      message: "Measurement cadence must be greater than 0 while exposure smearing is on.",
+    });
+  }
 
   const gridRes = number("gridRes");
   const nSubsamples = number("nSubsamples");
@@ -282,6 +308,24 @@ function compatibilityErrors(
     }
   }
   return errors;
+}
+
+/** u1 + u2 > 1 makes the limb darker than black (the engines clamp it at 0); an unedited loaded pair stays valid. */
+function limbDarkeningSumErrors(form: HTMLFormElement): ParamValidationError[] {
+  const input = (id: string) => form.elements.namedItem(id) as HTMLInputElement | null;
+  const u1 = input("ldU1");
+  const u2 = input("ldU2");
+  if (!input("ldEnabled")?.checked || !u1 || !u2 || u2.disabled) return [];
+  const sum = u1.valueAsNumber + u2.valueAsNumber;
+  const unedited = isUneditedLoadedValue(u1, u1.valueAsNumber) && isUneditedLoadedValue(u2, u2.valueAsNumber);
+  if (!(sum > 1) || unedited) return [];
+  return [
+    {
+      fieldId: "ldU2",
+      label: "Limb darkening u2",
+      message: "Limb darkening u1 + u2 must be at most 1, otherwise the limb would be darker than black.",
+    },
+  ];
 }
 
 function overrideRangesEnabled(form: HTMLFormElement | null): boolean {
@@ -363,9 +407,12 @@ export function renderParamValidationErrors(
   summary: HTMLElement | null,
 ): void {
   clearParamValidationUi(form, summary);
+  const shown = new Set<string>();
   for (const error of errors) {
     const input = form.elements.namedItem(error.fieldId);
-    if (!(input instanceof HTMLInputElement)) continue;
+    // One inline message per field keeps its element id unique; the summary lists every error.
+    if (!(input instanceof HTMLInputElement) || shown.has(error.fieldId)) continue;
+    shown.add(error.fieldId);
     showFieldError(input, error);
   }
   if (summary) {

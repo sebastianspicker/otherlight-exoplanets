@@ -11,7 +11,8 @@ server_pid=""
 
 cleanup() {
   if [[ -n "${server_pid}" ]] && kill -0 "${server_pid}" >/dev/null 2>&1; then
-    kill "${server_pid}" >/dev/null 2>&1 || true
+    # The preview runs in its own process group: stop pnpm and the vite server it started.
+    kill -- "-${server_pid}" >/dev/null 2>&1 || true
     wait "${server_pid}" >/dev/null 2>&1 || true
   fi
   rm -rf "${tmp_dir}"
@@ -20,8 +21,10 @@ cleanup() {
 trap cleanup EXIT
 
 pnpm build >/dev/null
+set -m
 pnpm preview --host "${host}" --port "${port}" --strictPort >"${tmp_dir}/preview.log" 2>&1 &
 server_pid=$!
+set +m
 
 for _ in $(seq 1 50); do
   if ! kill -0 "${server_pid}" >/dev/null 2>&1; then
@@ -45,7 +48,7 @@ grep -q 'id="appShellRoot"' "${tmp_dir}/index.html"
 main_path="$(
   grep -Eo 'src="/assets/[^"]+\.js"' "${tmp_dir}/index.html" |
     head -n 1 |
-    sed 's/^src="//; s/"$//'
+    sed 's/^src="//; s/"$//' || true
 )"
 if [[ -z "${main_path}" ]]; then
   echo "smoke-served-app: could not locate built module asset in served preview HTML" >&2

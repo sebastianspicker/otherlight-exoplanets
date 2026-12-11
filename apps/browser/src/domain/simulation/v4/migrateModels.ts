@@ -1,5 +1,9 @@
 /** Builds and sanitizes V4 simulation models from legacy system parameters. */
 import { deepClone } from "../../model/clone";
+import {
+  resolveAndValidateLimbDarkeningForStar,
+  type LimbDarkeningLaw,
+} from "../../photometry/limbDarkening";
 import type { BinaryStarPhotometryParams, OrbitElements, BrowserScenarioDraft } from "../../model/types";
 import { defaultBinaryOrbit, sanitizeStaticOrbit } from "./orbitSanitizer";
 import type { HierarchyLinkV4, MoonBodyV4, PlanetBodyV4, EducationScenarioV4, StarBodyV4 } from "./types";
@@ -94,6 +98,25 @@ function primaryBinaryPhotometry(
     },
     { luminosityScale: 1, passband: fallbackPassband },
   );
+}
+
+/**
+ * The draft primary star's limb-darkening law, resolved exactly as the flux path resolves the mapped
+ * `star-a` (its own passband, Teff, log g and [Fe/H] first), so drawings and lesson signals agree.
+ */
+export function resolveDraftPrimaryLimbDarkening(input: BrowserScenarioDraft): LimbDarkeningLaw | undefined {
+  const model = input.star?.photometry?.limbDarkeningModel;
+  if (!model) return undefined;
+  const primary = primaryBinaryPhotometry(input, fallbackPassbandFromInput(input));
+  return resolveAndValidateLimbDarkeningForStar({
+    model,
+    star: {
+      teffK: primary.teffK,
+      loggCgs: primary.loggCgs,
+      metallicityDex: primary.metallicityDex,
+      bandpass: primary.passband,
+    },
+  });
 }
 
 function starsFromInput(

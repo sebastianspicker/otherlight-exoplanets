@@ -72,8 +72,12 @@ job capability unavailable rather than enabling a fallback.
 
 Job state lives in memory, and the service retains at most 128 terminal job
 records by default, so a restart or eviction removes status lookup. Completed
-Arrow files stay in `.science-cache` relative to the process working directory,
-and the service stops publication at a default retained-cache quota of 1 GiB. Set
+Arrow files and stored V3 research inputs stay in `services/science/.science-cache`
+(anchored to the package, whatever directory the service starts from; set
+`OTHERLIGHT_SCIENCE_CACHE` to an absolute path to use another location, and the
+service logs the resolved path at startup). A cache from an older version that
+sits in `.science-cache` at the repository root is not moved: point
+`OTHERLIGHT_SCIENCE_CACHE` at it or move it by hand. The service stops publication at a default retained-cache quota of 1 GiB. Set
 `OTHERLIGHT_ARTIFACT_CACHE_MAX_BYTES` to a positive integer byte count before
 startup, or pass the keyword-only `max_artifact_cache_bytes` service option;
 invalid values fail startup. An existing oversized cache stays readable, but
@@ -88,9 +92,9 @@ stop the service before using the local operator CLI, which refuses a live cache
 Run usage reporting or inspect selected entries first:
 
 ```bash
-uv run --project services/science --locked --extra dev python -m science_backend.artifact_cache .science-cache
-uv run --project services/science --locked --extra dev python -m science_backend.artifact_cache .science-cache --artifact SHA256
-uv run --project services/science --locked --extra dev python -m science_backend.artifact_cache .science-cache --temporary .arrow-EXACT-NAME.tmp
+uv run --project services/science --locked --extra dev python -m science_backend.artifact_cache services/science/.science-cache
+uv run --project services/science --locked --extra dev python -m science_backend.artifact_cache services/science/.science-cache --artifact SHA256
+uv run --project services/science --locked --extra dev python -m science_backend.artifact_cache services/science/.science-cache --temporary .arrow-EXACT-NAME.tmp
 ```
 
 Replace the placeholders with the exact artifact ID or temporary basename. Removal

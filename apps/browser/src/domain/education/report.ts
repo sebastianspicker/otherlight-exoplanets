@@ -15,6 +15,8 @@ type LessonReportMarkdownParams = {
   responses?: DidacticResponseStore;
   latestComparison?: DidacticComparison;
   latestComparisonText?: string;
+  /** The hint level selected in the panel; the report lists that level's hints. */
+  hintLevel?: "L1" | "L2" | "L3";
 };
 
 const passedStepIds = (state: LearningState): string[] => {
@@ -205,15 +207,19 @@ const appendFormulaCards = (lines: string[], allFormulas: ReportFormulas): void 
   }
 };
 
-const appendHints = (lines: string[], latestSignals: DidacticSignals | undefined): void => {
+const appendHints = (
+  lines: string[],
+  latestSignals: DidacticSignals | undefined,
+  level: "L1" | "L2" | "L3" = "L1",
+): void => {
   lines.push("");
   lines.push("## Hints");
-  if (!latestSignals?.hints || latestSignals.hints.length === 0) {
+  const hints = latestSignals?.hintLevels?.[level] ?? [];
+  if (hints.length === 0) {
     lines.push("- no hints");
     return;
   }
-
-  for (const h of latestSignals.hints) lines.push(`- ${h}`);
+  for (const h of hints) lines.push(`- ${h}`);
 };
 
 const appendMisconceptions = (lines: string[], latestSignals: DidacticSignals | undefined): void => {
@@ -243,7 +249,7 @@ export function buildLessonReportMarkdown(params: LessonReportMarkdownParams): s
   appendComparison(lines, latestComparison, latestComparisonText);
   appendCheckResults(lines, checks);
   appendFormulaCards(lines, formulas);
-  appendHints(lines, latestSignals);
+  appendHints(lines, latestSignals, params.hintLevel);
   appendMisconceptions(lines, latestSignals);
 
   return lines.join("\n");

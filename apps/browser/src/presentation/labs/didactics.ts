@@ -65,7 +65,6 @@ function didacticsConfigWithDefaults(
     autoAssess: defaultWhenMissing(didactics.autoAssess, true),
     hintLevel: defaultWhenMissing(didactics.hintLevel, "L1"),
     misconceptionChecks: misconceptionChecksWithDefaults(didactics.misconceptionChecks),
-    compareLabs: compareLabsWithDefaults(didactics.compareLabs),
   };
 }
 
@@ -73,15 +72,6 @@ function misconceptionChecksWithDefaults(
   prev: NonNullable<BrowserScenarioDraft["didactics"]>["misconceptionChecks"],
 ): NonNullable<NonNullable<BrowserScenarioDraft["didactics"]>["misconceptionChecks"]> {
   return { enabled: defaultWhenMissing(prev?.enabled, true) };
-}
-
-function compareLabsWithDefaults(
-  prev: NonNullable<BrowserScenarioDraft["didactics"]>["compareLabs"],
-): NonNullable<NonNullable<BrowserScenarioDraft["didactics"]>["compareLabs"]> {
-  return {
-    enabled: defaultWhenMissing(prev?.enabled, true),
-    autoInterpret: defaultWhenMissing(prev?.autoInterpret, true),
-  };
 }
 
 export function initDidacticsRuntime(system: BrowserScenarioDraft, tSec: number): DidacticsRuntimeState {

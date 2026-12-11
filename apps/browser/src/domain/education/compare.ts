@@ -144,12 +144,12 @@ function sampleComparisonCurves(
   startSec: number,
   endSec: number,
 ): { aSamples: ComparisonCurvePoint[]; bSamples: ComparisonCurvePoint[] } {
-  const sampleCount: number = 96;
+  const sampleCount = 96;
   const aSamples: ComparisonCurvePoint[] = [];
   const bSamples: ComparisonCurvePoint[] = [];
 
   for (let i = 0; i < sampleCount; i++) {
-    const frac = sampleCount === 1 ? 0 : i / (sampleCount - 1);
+    const frac = i / (sampleCount - 1);
     const tSample = startSec + frac * (endSec - startSec);
     aSamples.push({ t: tSample, flux: displayFluxForStep(runtimeA.step(tSample)) });
     bSamples.push({ t: tSample, flux: displayFluxForStep(runtimeB.step(tSample)) });
@@ -208,20 +208,21 @@ function buildComparisonVisual(args: {
   };
 }
 
-function finiteOrZero(value: number | undefined): number {
+// A missing observable counts as zero; a NaN one stays NaN so the text and report leave it out.
+function missingAsZero(value: number | undefined): number {
   return value ?? 0;
 }
 
 function fluxTransitDelta(sa: SimulationFrame, sb: SimulationFrame): number {
-  return finiteOrZero(sb.flux.transitFactor) - finiteOrZero(sa.flux.transitFactor);
+  return missingAsZero(sb.flux.transitFactor) - missingAsZero(sa.flux.transitFactor);
 }
 
 function rvStarDelta(sa: SimulationFrame, sb: SimulationFrame): number {
-  return finiteOrZero(sb.observables?.rvStar) - finiteOrZero(sa.observables?.rvStar);
+  return missingAsZero(sb.observables?.rvStar) - missingAsZero(sa.observables?.rvStar);
 }
 
 function rvPlanetDelta(sa: SimulationFrame, sb: SimulationFrame): number {
-  return finiteOrZero(sb.observables?.rvPlanet) - finiteOrZero(sa.observables?.rvPlanet);
+  return missingAsZero(sb.observables?.rvPlanet) - missingAsZero(sa.observables?.rvPlanet);
 }
 
 function comparisonFluxDisplayDelta(args: {

@@ -27,7 +27,7 @@ public struct ReferenceSimulationEngine: Sendable {
 
     let count = configuration.referenceSubsteps
     let samples = try (0..<count).map { index in
-      let fraction = count <= 1 ? 0 : Double(index) / Double(count - 1)
+      let fraction = count <= 1 ? 0.5 : Double(index) / Double(count - 1)
       return try interactive.step(at: timeSeconds + (fraction - 0.5) * 0.2)
     }
     let center = samples[count / 2]
@@ -39,6 +39,8 @@ public struct ReferenceSimulationEngine: Sendable {
       planetPhase: samples.reduce(0) { $0 + $1.fluxComponents.planetPhase } / divisor,
       moonPhase: samples.reduce(0) { $0 + $1.fluxComponents.moonPhase } / divisor)
     var reference = center
+    // With an even substep count no sample sits at the requested time; the step still reports it.
+    reference.timeSeconds = timeSeconds
     reference.flux = components.total
     reference.fluxComponents = components
     reference.renderSignals.occultedFraction = 1 - components.transitFactor

@@ -79,14 +79,14 @@ export function markLoadedNumericValue(input: HTMLInputElement, value: number): 
   delete input.dataset.loadedValue;
 }
 
-function loadedNumericValue(input: HTMLInputElement): number | undefined {
+export function loadedNumericValue(input: HTMLInputElement): number | undefined {
   const raw = input.dataset.loadedValue;
   if (raw === undefined || raw === "") return undefined;
   const value = Number(raw);
   return Number.isFinite(value) ? value : undefined;
 }
 
-/** Widen a range so it contains the control's loaded scenario value. */
+/** Widen a range so it contains the control's loaded scenario value (sliders and quick controls). */
 export function widenRangeForLoadedValue<T extends { min: number; max: number }>(
   range: T,
   input: HTMLInputElement,

@@ -72,11 +72,33 @@ export function attachCanvasResizeObserver(canvas: HTMLCanvasElement, onResize?:
     onResize?.();
   });
   ro.observe(canvas);
+  const stopWatchingDpr = onResize ? watchDevicePixelRatio(onResize) : () => {};
 
   return () => {
     ro.disconnect();
+    stopWatchingDpr();
     _sizeCache.delete(canvas);
   };
+}
+
+/**
+ * Calls `onChange` when the device-pixel ratio changes, e.g. when the window moves to another
+ * monitor. The CSS size stays the same then, so ResizeObserver does not fire and a paused view
+ * would keep its old backing resolution. Returns a function that stops watching.
+ */
+function watchDevicePixelRatio(onChange: () => void): () => void {
+  if (typeof window.matchMedia !== "function") return () => {};
+  let query: MediaQueryList | undefined;
+  const handle = (): void => {
+    watch();
+    onChange();
+  };
+  const watch = (): void => {
+    query = window.matchMedia(`(resolution: ${getDevicePixelRatio()}dppx)`);
+    query.addEventListener("change", handle, { once: true });
+  };
+  watch();
+  return () => query?.removeEventListener("change", handle);
 }
 
 /**
@@ -116,6 +138,7 @@ export function ensureHiDPICanvas(
 
   const stablePreviousSize = previousSizeIfLayoutStable(canvas, prev, dpr);
   if (stablePreviousSize) {
+    updateCachedSize(cached, stablePreviousSize);
     applyCanvasTransform(ctx, dpr);
     return stablePreviousSize;
   }

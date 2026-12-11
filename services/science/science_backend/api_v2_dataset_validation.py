@@ -30,13 +30,13 @@ def _duplicate_safe_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     result: dict[str, Any] = {}
     for key, value in pairs:
         if key in result:
-            raise ContractError(f"dataset JSON contains duplicate key {key!r}")
+            raise ContractError(f"JSON body contains duplicate key {key!r}")
         result[key] = value
     return result
 
 
 def _reject_non_finite(token: str) -> None:
-    raise ContractError(f"dataset JSON contains unsupported number token {token!r}")
+    raise ContractError(f"JSON body contains unsupported number token {token!r}")
 
 
 def parse_dataset_bytes(source: bytes) -> dict[str, Any]:
@@ -46,6 +46,13 @@ def parse_dataset_bytes(source: bytes) -> dict[str, Any]:
         raise DatasetTooLargeError(
             f"dataset upload exceeds the {MAX_DATASET_BYTES}-byte limit"
         )
+    # Values >= (commas + opening brackets) / 2, so this rejects only bodies the node limit
+    # would reject after parsing (commas inside strings aside), before building their objects.
+    if (
+        source.count(b",") + source.count(b"[") + source.count(b"{")
+        > 2 * MAX_JSON_NODES
+    ):
+        raise DatasetTooLargeError(f"JSON body exceeds the {MAX_JSON_NODES}-node limit")
     try:
         text = source.decode("utf-8", errors="strict")
     except UnicodeDecodeError as error:
@@ -74,24 +81,22 @@ def _validate_json_shape(value: Any) -> None:
         nodes += 1
         if nodes > MAX_JSON_NODES:
             raise DatasetTooLargeError(
-                f"dataset JSON exceeds the {MAX_JSON_NODES}-node limit"
+                f"JSON body exceeds the {MAX_JSON_NODES}-node limit"
             )
         if depth > MAX_JSON_DEPTH:
             raise ContractError(
-                f"dataset JSON nesting exceeds the {MAX_JSON_DEPTH}-level limit"
+                f"JSON body nesting exceeds the {MAX_JSON_DEPTH}-level limit"
             )
         if isinstance(current, dict):
             if any(contains_surrogate(key) for key in current):
                 raise ContractError(
-                    "dataset JSON strings must contain valid Unicode scalars"
+                    "JSON body strings must contain valid Unicode scalars"
                 )
             stack.extend((nested, depth + 1) for nested in current.values())
         elif isinstance(current, list):
             stack.extend((nested, depth + 1) for nested in current)
         elif isinstance(current, str) and contains_surrogate(current):
-            raise ContractError(
-                "dataset JSON strings must contain valid Unicode scalars"
-            )
+            raise ContractError("JSON body strings must contain valid Unicode scalars")
 
 
 def contains_surrogate(value: str) -> bool:

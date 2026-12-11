@@ -191,8 +191,7 @@ actor SimulationRuntime {
         scene: SceneSnapshot(step: currentStep),
         currentStep: currentStep,
         starRadiusMetres: scenario.star.radiusMetres,
-        planetRadiusMetres: scenario.planet.radiusMetres,
-        moonRadiusMetres: scenario.moon?.radiusMetres
+        bodyRadiiMetres: SkyBodyRadii.metres(for: scenario)
       )
       let warm = CachedEngine(
         scenario: scenario, runtimeMode: request.runtimeMode,

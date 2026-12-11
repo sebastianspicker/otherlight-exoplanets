@@ -44,7 +44,7 @@ export class ChromaticOverlay {
       (error) => warn(`Chromatic overlay unavailable: ${String(error)}`),
     );
   }
-  configure(runtime: AppSimulationRuntime, params: BrowserScenarioDraft): void {
+  configure(runtime: AppSimulationRuntime, params: BrowserScenarioDraft, binaryMode: boolean): void {
     if (this.runtime === runtime) return;
     this.runtime = runtime;
     this.queue.stop();
@@ -55,7 +55,8 @@ export class ChromaticOverlay {
     this.warn("");
     this.render();
     try {
-      this.bands = buildBandConfigurations(params);
+      // Bands are transit-scenario variants; over a Binary lab eclipse curve they would be wrong lanes.
+      this.bands = binaryMode ? [] : buildBandConfigurations(params);
       if (!this.suspended) this.queue.configure(this.bands);
     } catch (error) {
       this.warn(`Chromatic overlay unavailable: ${String(error)}`);

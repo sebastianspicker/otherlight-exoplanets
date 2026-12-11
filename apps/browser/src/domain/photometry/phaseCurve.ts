@@ -38,7 +38,13 @@ import {
   reflectedModelFor,
   thermalModelFor,
 } from "./phaseCurveGeometry";
-import { effectiveThermalInertia, phaseCurvePhysicalScales, thermalAdvancedBoost } from "./phaseCurveScaling";
+import {
+  effectiveThermalInertia,
+  finiteOrDefault,
+  nonNegativeFiniteOrZero,
+  phaseCurvePhysicalScales,
+  thermalAdvancedBoost,
+} from "./phaseCurveScaling";
 import type {
   BodyPhaseFluxParams,
   NormalizedPhaseCurveModel,
@@ -46,14 +52,6 @@ import type {
   PhaseCurveModel,
 } from "./phaseCurveTypes";
 export type { BodyPhaseFluxParams } from "./phaseCurveTypes";
-
-function finiteOrDefault(value: number | undefined, fallback: number): number {
-  return isFiniteNumber(value) ? value : fallback;
-}
-
-function nonNegativeFiniteOrZero(value: number | undefined): number {
-  return isFiniteNumber(value) ? Math.max(0, value) : 0;
-}
 
 function normalizeThermalInertia(
   inertia: PhaseCurveModel["thermalInertia"] | undefined,

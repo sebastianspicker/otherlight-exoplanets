@@ -29,6 +29,7 @@ from .artifact_cache import (
     MAX_ARTIFACT_WRITER_TEMP_BYTES,
     ArtifactCache,
     configured_cache_max_bytes,
+    default_cache_root,
 )
 from .canonical_json import canonical_json
 from .contracts import MAX_FORWARD_WALL_TIME_SECONDS, ForwardRunRequest
@@ -79,7 +80,7 @@ class V5ApiService:
 
     def __init__(
         self,
-        artifact_root: Path = Path(".science-cache"),
+        artifact_root: Path | None = None,
         max_workers: int = 1,
         *,
         max_outstanding_jobs: int = DEFAULT_MAX_OUTSTANDING_JOBS,
@@ -98,9 +99,9 @@ class V5ApiService:
         if max_terminal_jobs < 1:
             raise ValueError("max_terminal_jobs must be positive")
         # The forward engine's WorkBudget enforces this cap itself; a larger value would be ignored.
-        if not 0 <= wall_time_seconds <= MAX_FORWARD_WALL_TIME_SECONDS:
+        if not 0 < wall_time_seconds <= MAX_FORWARD_WALL_TIME_SECONDS:
             raise ValueError(
-                f"wall_time_seconds must be in [0, {MAX_FORWARD_WALL_TIME_SECONDS}]"
+                f"wall_time_seconds must be in (0, {MAX_FORWARD_WALL_TIME_SECONDS}]"
             )
         if (
             type(max_artifact_writer_temp_bytes) is not int
@@ -109,6 +110,7 @@ class V5ApiService:
             raise ValueError(
                 f"max_artifact_writer_temp_bytes must be an integer from 1 through {MAX_ARTIFACT_WRITER_TEMP_BYTES}"
             )
+        artifact_root = default_cache_root() if artifact_root is None else artifact_root
         artifact_cache_bytes = configured_cache_max_bytes(max_artifact_cache_bytes)
         resolved_capabilities = capabilities or capability_snapshot()
         self.artifact_root, self.max_outstanding_jobs, self.max_terminal_jobs = (
@@ -313,9 +315,12 @@ class V5ApiService:
             return
         if isinstance(error, ScientificBackendError):
             code = next(
-                code
-                for error_type, code in _PUBLIC_FAILURE_CODES
-                if isinstance(error, error_type)
+                (
+                    code
+                    for error_type, code in _PUBLIC_FAILURE_CODES
+                    if isinstance(error, error_type)
+                ),
+                "internal-scientific-error",
             )
             message = str(error)
         else:

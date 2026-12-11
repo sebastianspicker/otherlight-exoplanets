@@ -10,7 +10,6 @@ export type VisualizationAccessibleSnapshot = {
   plotRange: string;
   series: string;
   events: string;
-  ocSummary?: string;
   warnings: string[];
 };
 

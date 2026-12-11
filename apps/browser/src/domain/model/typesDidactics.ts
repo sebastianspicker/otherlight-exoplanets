@@ -208,7 +208,6 @@ export type DidacticSignals = {
   responseSecondaryPlaceholder?: string;
   workedExample?: LessonWorkedExample;
   prompt?: string;
-  hints?: string[];
   hintLevels?: {
     L1?: string[];
     L2?: string[];
@@ -257,10 +256,6 @@ export type DidacticsParams = {
   hintLevel?: "L1" | "L2" | "L3";
   misconceptionChecks?: {
     enabled?: boolean;
-  };
-  compareLabs?: {
-    enabled?: boolean;
-    autoInterpret?: boolean;
   };
   assessmentRubricV2?: AssessmentRubricV2;
   learningState?: LearningState;

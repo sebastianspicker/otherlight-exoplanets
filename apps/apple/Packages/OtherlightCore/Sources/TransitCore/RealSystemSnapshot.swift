@@ -13,6 +13,8 @@ public struct RealSystemSnapshotDTO: Codable, Sendable, Hashable {
     public let planetRadiusJupiter: Double?
     public let planetRadiusEarth: Double?
     public let starMassSolar: Double?
+    public let planetMassJupiter: Double?
+    public let planetMassEarth: Double?
     public let eccentricity: Double?
     public let inclinationDeg: Double?
   }
@@ -34,6 +36,8 @@ public enum RealSystemSnapshotImport {
     let solarRadius = 6.957e8
     let solarMass = 1.98847e30
     let au = 1.495978707e11
+    // Equal to the Browser G_SI and ScienceLimits.gravitationalConstant, which TransitCore cannot import.
+    let gravitationalConstant = 6.67430e-11
     // NASA archive pl_radj / pl_rade use IAU nominal equatorial radii; keep equal to the Browser units.
     let jupiterRadius = 7.1492e7
     let earthRadius = 6.3781e6
@@ -50,16 +54,32 @@ public enum RealSystemSnapshotImport {
       system.eccentricity.flatMap { $0.isFinite ? min(max($0, 0), 0.999) : nil } ?? 0
     let inclinationDeg =
       system.inclinationDeg.flatMap { $0.isFinite ? min(max($0, 0), 180) : nil } ?? 90
+    // Mirrors planetMassKg in the Browser catalog: Jupiter masses first, then Earth masses.
+    let planetMass =
+      [
+        system.planetMassJupiter.map { $0 * 1.89813e27 },
+        system.planetMassEarth.map { $0 * 5.9722e24 },
+      ]
+      .compactMap { $0 }.first { $0.isFinite && $0 > 0 } ?? 0
+    let periodSeconds = system.periodDays * 86_400
+    // Mirrors keplerSemiMajorAxis in the Browser catalog: archive a and P disagree by up to ~11% and
+    // Scientific authoring allows 1e-4, so keep the measured period and derive a from the masses.
+    let semiMajorAxis =
+      system.starMassSolar.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }.map {
+        cbrt(
+          gravitationalConstant * ($0 * solarMass + planetMass) * periodSeconds
+            * periodSeconds / (4 * Double.pi * Double.pi))
+      } ?? system.semiMajorAxisAu * au
     return EducationScenarioV4(
       identifier: system.id,
       star: .init(
         radiusMetres: system.starRadiusSolar * solarRadius,
         massKilograms: (system.starMassSolar ?? 1) * solarMass),
       planet: .init(
-        radiusMetres: planetRadius,
+        radiusMetres: planetRadius, massKilograms: planetMass,
         orbit: .init(
-          semiMajorAxisMetres: system.semiMajorAxisAu * au,
-          periodSeconds: system.periodDays * 86_400, eccentricity: eccentricity,
+          semiMajorAxisMetres: semiMajorAxis,
+          periodSeconds: periodSeconds, eccentricity: eccentricity,
           inclinationRadians: inclinationDeg * .pi / 180)))
   }
 }

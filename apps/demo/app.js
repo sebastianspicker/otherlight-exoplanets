@@ -35,4 +35,6 @@ for (const [index, tab] of tabs.entries()) {
 }
 
 const initialView = location.hash.slice(1);
-activateView(initialView, { updateHash: false });
+// An unknown #hash shows the first view; rewrite it so the address matches what is shown.
+const knownView = initialView === "" || tabs.some((tab) => tab.dataset.view === initialView);
+activateView(initialView, { updateHash: !knownView });

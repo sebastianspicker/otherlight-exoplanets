@@ -7,7 +7,7 @@ An unknown representation is not sampled or approximated: it is unavailable.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from math import comb, isfinite
+from math import comb, inf, isfinite, nextafter
 from typing import Any, Literal
 
 import numpy as np
@@ -387,14 +387,14 @@ def _divide_positive(value: Interval, divisor: int) -> Interval:
 
 def _down(value: float) -> float:
     _require_finite(value)
-    rounded = float(np.nextafter(np.float64(value), np.float64(-np.inf)))
+    rounded = nextafter(value, -inf)
     _require_finite(rounded)
     return rounded
 
 
 def _up(value: float) -> float:
     _require_finite(value)
-    rounded = float(np.nextafter(np.float64(value), np.float64(np.inf)))
+    rounded = nextafter(value, inf)
     _require_finite(rounded)
     return rounded
 

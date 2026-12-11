@@ -66,6 +66,8 @@ function recomputeOcStats(series: TransitHistorySeries): void {
   series.rmsOcSec = oc.length > 0 ? Math.sqrt(oc.reduce((sum, v) => sum + v * v, 0) / oc.length) : undefined;
 }
 
+const SHOWN_EVENT_FIELDS = ["centerSec", "ocSec", "durationSec", "ingressSec", "egressSec"] as const;
+
 function appendOrUpdateEvent(args: {
   series: TransitHistorySeries;
   maxEvents: number;
@@ -76,10 +78,19 @@ function appendOrUpdateEvent(args: {
   durationSec?: number;
   ingressSec?: number;
   egressSec?: number;
+  exact: boolean;
 }): boolean {
   const centerSec = finiteOrUndefined(args.centerSec);
   if (centerSec === undefined) return false;
   if (centerSec > args.tNowSec + 1e-9) return false;
+  // A straight-line extrapolation is only a transit while the body is inside its own chord.
+  // shortcut: a frame step longer than half the chord (max speed, dropped frames) can skip a
+  // linear-mode transit; keep the nearest post-egress estimate if fast playback needs it.
+  if (
+    !args.exact &&
+    !(args.tNowSec >= (args.ingressSec ?? Infinity) && args.tNowSec <= (args.egressSec ?? -Infinity))
+  )
+    return false;
 
   const window = dedupeWindowSec(args.periodSec);
   const idx = args.series.events.findIndex((e) => Math.abs(e.centerSec - centerSec) <= window);
@@ -93,9 +104,11 @@ function appendOrUpdateEvent(args: {
   };
 
   if (idx >= 0) {
+    const previous = args.series.events[idx]!;
     args.series.events[idx] = row;
     recomputeOcStats(args.series);
-    return false;
+    // Re-render only when a shown value moved (linear-mode estimates do inside the chord).
+    return SHOWN_EVENT_FIELDS.some((key) => previous[key] !== row[key]);
   }
 
   args.series.events.push(row);
@@ -141,6 +154,7 @@ export function updateTransitHistoryFromStep(args: {
       durationSec: timing.planetTransitDurationSec,
       ingressSec: timing.planetIngressSec,
       egressSec: timing.planetEgressSec,
+      exact: step.debug?.eventTimingSolvePlanet?.status === "exact",
     }) || changed;
 
   changed =
@@ -154,6 +168,7 @@ export function updateTransitHistoryFromStep(args: {
       durationSec: timing.moonTransitDurationSec,
       ingressSec: timing.moonIngressSec,
       egressSec: timing.moonEgressSec,
+      exact: step.debug?.eventTimingSolveMoon?.status === "exact",
     }) || changed;
 
   return changed;

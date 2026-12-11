@@ -5,6 +5,8 @@ import TransitCore
 /// Presents scenario controls and validation feedback without exposing raw model internals.
 struct ParameterInspector: View {
   let session: EducationSession
+  /// Phase-offset groups (by prefix) the user expanded.
+  @State private var expandedPhaseOffsets: Set<String> = []
 
   /// Builds the grouped inspector form bound directly to the session draft state.
   var body: some View {
@@ -238,16 +240,31 @@ struct ParameterInspector: View {
             Text(model.rawValue.capitalized).tag(model)
           }
         }
-        DisclosureGroup("Phase offsets") {
+        let reflectedOffsetError =
+          errors[prefix == "planet-phase" ? .planetPhaseReflectedOffset : .moonPhaseReflectedOffset]
+        let thermalOffsetError =
+          errors[prefix == "planet-phase" ? .planetPhaseThermalOffset : .moonPhaseThermalOffset]
+        // An offset error keeps the group open so the failing field stays visible.
+        DisclosureGroup(
+          "Phase offsets",
+          isExpanded: Binding(
+            get: {
+              expandedPhaseOffsets.contains(prefix) || reflectedOffsetError != nil
+                || thermalOffsetError != nil
+            },
+            set: { open in
+              if open {
+                expandedPhaseOffsets.insert(prefix)
+              } else {
+                expandedPhaseOffsets.remove(prefix)
+              }
+            })
+        ) {
           draftField(
-            "Reflected offset (rad)", text: reflectedOffset,
-            error: errors[
-              prefix == "planet-phase" ? .planetPhaseReflectedOffset : .moonPhaseReflectedOffset],
+            "Reflected offset (rad)", text: reflectedOffset, error: reflectedOffsetError,
             identifier: "\(prefix)-reflected-offset")
           draftField(
-            "Thermal offset (rad)", text: thermalOffset,
-            error: errors[
-              prefix == "planet-phase" ? .planetPhaseThermalOffset : .moonPhaseThermalOffset],
+            "Thermal offset (rad)", text: thermalOffset, error: thermalOffsetError,
             identifier: "\(prefix)-thermal-offset")
         }
       }

@@ -6,7 +6,8 @@ import type { BrowserScenarioDraft } from "../../domain/model/types";
 import type { SimulationFrame } from "../../domain/simulation/frames";
 import { readPlotMode, readPlotTrackingMode } from "../scenario/inputs";
 import type { FrameLoopContext, PlotModes, StepAttempt } from "./frameLoopControllerTypes";
-import { clearFixedComparisonRange } from "./frameLoopFixedPlot";
+import { fixedPreviewKey } from "./fixedPreviewCache";
+import { clearFixedComparisonRange, rebuildFixedPlot } from "./frameLoopFixedPlot";
 import {
   displayFluxFromStep,
   pushFinitePlotSample,
@@ -129,4 +130,40 @@ export const resetDynamicPlotIfTrackingChanged = (ctx: FrameLoopContext, trackin
   ctx.plot.clear();
   ctx.state.lastPlottedT = Number.NaN;
   ctx.state.lastPlotMode = null;
+};
+
+/** Rebuilds the fixed preview window; a failure keeps the frame loop running and says why. */
+export const rebuildFixedPlotSafely = (
+  ctx: FrameLoopContext,
+  simulation: AppSimulationRuntime,
+  params: BrowserScenarioDraft,
+  plotMode: string,
+  step0?: SimulationFrame,
+): void => {
+  try {
+    rebuildFixedPlot({
+      simulation,
+      params,
+      plotMode,
+      state: ctx.state,
+      plot: ctx.plot,
+      renderer: ctx.renderer,
+      sampleFluxForPlot: ctx.sampleFluxForPlot,
+      clampSmearedFlux: ctx.refs.clampSmearedFlux?.checked ?? false,
+      step0,
+    });
+    ctx.state.lastPlottedT = Number.NaN;
+    ctx.state.lastPlotMode = plotMode;
+    ctx.state.lastPlotTrackingMode = "fixed";
+    // The next status check replaces a failure message left by an earlier attempt.
+    if (ctx.state.fixedPreviewFailedKey) ctx.state.lastUiWarning = undefined;
+    ctx.state.fixedPreviewFailedKey = undefined;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    setWarningText(ctx, `Fixed preview unavailable: ${message}`);
+    // Later frames skip the rebuild, so the per-frame status check must leave this message alone.
+    ctx.state.lastUiWarning = ctx.uiWarningText(params) ?? "";
+    const clamp = ctx.refs.clampSmearedFlux?.checked ?? false;
+    ctx.state.fixedPreviewFailedKey = fixedPreviewKey(simulation, params, plotMode, ctx.state, clamp);
+  }
 };

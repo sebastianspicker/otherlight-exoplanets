@@ -11,14 +11,16 @@ from math import ceil, floor, isfinite
 from typing import Any
 
 from .__about__ import __version__
+from .api_v2_dataset_validation import _exact_keys as exact_keys
+from .api_v2_dataset_validation import _record as record
 from .api_v2_dataset_validation import contains_surrogate
 from .contracts import (
     MAX_FORWARD_BODIES,
     MAX_FORWARD_SAMPLES,
-    MAX_INTEGRATOR_STEPS,
     Body,
     ForwardRunRequest,
     Observer,
+    max_required_steps,
 )
 from .errors import ContractError
 
@@ -126,28 +128,6 @@ def samples(start: float, end: float, cadence: float) -> tuple[float, ...]:
             "forward sample grid must be strictly increasing and representable as IEEE-754 double-precision values"
         )
     return result
-
-
-def record(value: Any, path: str) -> dict[str, Any]:
-    if not isinstance(value, dict):
-        raise ContractError(f"{path} must be an object")
-    return value
-
-
-def exact_keys(
-    value: dict[str, Any],
-    path: str,
-    required: set[str],
-    optional: set[str] | None = None,
-) -> None:
-    missing, unknown = (
-        sorted(required - value.keys()),
-        sorted(value.keys() - (required | (optional or set()))),
-    )
-    if missing:
-        raise ContractError(f"{path} is missing required fields: {', '.join(missing)}")
-    if unknown:
-        raise ContractError(f"{path} contains unsupported fields: {', '.join(unknown)}")
 
 
 def string(value: Any, path: str) -> str:
@@ -323,14 +303,16 @@ def forward_request(payload: dict[str, Any]) -> tuple[ForwardRunRequest, int]:
         max(0.0, end) / max_step,
         max(0.0, -start) / max_step,
     )
+    body_count = len(scenario["bodies"]) if isinstance(scenario["bodies"], list) else 0
+    step_limit = max_required_steps(body_count)
     if (
         not isfinite(positive_steps)
         or not isfinite(negative_steps)
-        or ceil(positive_steps) + ceil(negative_steps) > MAX_INTEGRATOR_STEPS
+        or ceil(positive_steps) + ceil(negative_steps) > step_limit
     ):
         raise ContractError(
             "request.scenario.integrator.maxStepSec and requested span require more than "
-            f"{MAX_INTEGRATOR_STEPS} integration steps"
+            f"{step_limit} integration steps for {body_count} bodies"
         )
     request = ForwardRunRequest(
         bodies=parse_bodies(scenario["bodies"]),

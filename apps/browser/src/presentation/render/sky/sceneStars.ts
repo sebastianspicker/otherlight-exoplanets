@@ -36,7 +36,7 @@ function drawStarHalo(args: {
     alphaScale,
   } = args;
   const p = toPxInto(x, y, scratchPoint);
-  const baseRadiusPx = toFinitePositiveOr(r, 1e-6) * pixelsPerUnit;
+  const baseRadiusPx = toFinitePositiveOr(r, 1) * pixelsPerUnit;
   const haloRadiusPx = Math.max(6, baseRadiusPx * radiusScale);
   const depthFade = clamp(0.25 + 0.75 * (1 / (1 + Math.abs(z) * 0.002)), 0.2, 1);
 
@@ -136,7 +136,7 @@ export function drawStarGeometry(args: {
 
   if (variant !== "secondary") return;
 
-  const rr = toFinitePositiveOr(r, 1e-6) * pixelsPerUnit;
+  const rr = toFinitePositiveOr(r, 1) * pixelsPerUnit;
   ctx.save();
   ctx.globalAlpha = 0.28;
   ctx.strokeStyle = "rgba(255,255,255,0.26)";

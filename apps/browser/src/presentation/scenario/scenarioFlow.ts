@@ -397,11 +397,14 @@ export async function applyScenarioParams(
     state.comparisonInset = previous.comparisonInset;
     state.comparisonGhosts = previous.comparisonGhosts;
     state.comparisonBadges = previous.comparisonBadges;
-    loadParamsIntoUI(state.params, refs);
-    syncAllEnableStates(refs);
-    syncQuickControlsFromInputs(refs);
-    syncSliderMirrorsFromInputs();
-    syncDidacticsControlsFromParams(state.params, refs, activeLessonSimMode(refs));
+    // A form apply (syncUi false) keeps the user's typed values so they can correct and retry.
+    if (options.syncUi !== false) {
+      loadParamsIntoUI(state.params, refs);
+      syncAllEnableStates(refs);
+      syncQuickControlsFromInputs(refs);
+      syncSliderMirrorsFromInputs();
+      syncDidacticsControlsFromParams(state.params, refs, activeLessonSimMode(refs));
+    }
     syncBinaryLabUiState(refs, state.binaryLabState);
     throw error;
   }

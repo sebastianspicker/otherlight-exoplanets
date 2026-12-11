@@ -129,13 +129,20 @@ function planetT0Sec(
   return sourceOrbit(planet)?.t0 ?? (isBinaryStarBody(snap, planet) ? config.orbits.binary.t0 : undefined);
 }
 
+// Body states belong to one snapshot (one frame), so a key built for one is reused within the
+// frame by the event, TDV and impact lookups instead of being re-formatted each time.
+const planetEpochKeys = new WeakMap<NativeBodyState, string>();
+const moonEpochKeys = new WeakMap<NativeBodyState, string>();
+
 function planetReferenceEpochKey(
   config: EducationScenarioV4,
   snap: NativeSnapshot,
   starRef: NativeBodyState,
   planet: NativeBodyState,
 ): string {
-  return [
+  const cached = planetEpochKeys.get(planet);
+  if (cached) return cached;
+  const key = [
     "planet",
     starRef.r,
     planet.r,
@@ -147,6 +154,8 @@ function planetReferenceEpochKey(
     config.mode,
     config.runtime?.executionMode ?? "",
   ].join(":");
+  planetEpochKeys.set(planet, key);
+  return key;
 }
 
 function moonReferenceEpochKey(
@@ -156,7 +165,9 @@ function moonReferenceEpochKey(
   moon: NativeBodyState,
   planet: NativeBodyState,
 ): string {
-  return [
+  const cached = moonEpochKeys.get(moon);
+  if (cached) return cached;
+  const key = [
     "moon",
     starRef.r,
     moon.r,
@@ -171,6 +182,8 @@ function moonReferenceEpochKey(
     config.mode,
     config.runtime?.executionMode ?? "",
   ].join(":");
+  moonEpochKeys.set(moon, key);
+  return key;
 }
 
 function planetTransitReferenceEpochSec(
@@ -230,7 +243,6 @@ function estimatePlanetEvent(
     sky,
     vSky: skyVelocity(planet, starRef, snap.observerDir),
     periodSec: planetPeriodSec(config, snap, planet),
-    t0Sec: planetT0Sec(config, snap, planet),
     transitReferenceEpochSec: planetTransitReferenceEpochSec(config, snap, starRef, planet, sampleAt),
     sampleAt,
   });
@@ -253,7 +265,6 @@ function estimateMoonEvent(
     sky: relativeSky(moon, starRef),
     vSky: skyVelocity(moon, starRef, snap.observerDir),
     periodSec: planetPeriodSec(config, snap, planet),
-    t0Sec: planetT0Sec(config, snap, planet),
     transitReferenceEpochSec: moonTransitReferenceEpochSec(config, snap, starRef, moon, planet, sampleAt),
     sampleAt,
   });

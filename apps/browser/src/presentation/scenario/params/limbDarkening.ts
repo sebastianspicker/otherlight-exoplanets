@@ -29,6 +29,17 @@ function readBands(r: LimbDarkeningRefs): QuadraticBands | undefined {
   return text.trim().length > 0 ? parseQuadraticBands(text) : undefined;
 }
 
+/** The bands text shows quadratic laws only, so other band laws are carried over unchanged. */
+function withHiddenBands(
+  prev: LimbDarkeningModel["bands"],
+  parsed: QuadraticBands | undefined,
+): LimbDarkeningModel["bands"] {
+  const hidden = Object.entries(prev ?? {}).filter(([, law]) => law?.kind !== "quadratic");
+  return hidden.length > 0 ? { ...Object.fromEntries(hidden), ...parsed } : parsed;
+}
+
+const untouched = (input: HTMLInputElement): boolean => input.value === input.dataset.loadedValue;
+
 function activeBand(bands: QuadraticBands | undefined, bandpass: string): string | undefined {
   if (!bandpass || !bands || !Object.hasOwn(bands, bandpass)) return undefined;
   return bandpass;
@@ -64,6 +75,22 @@ function readStashedDefault(r: LimbDarkeningRefs): LimbDarkeningLawQuadratic | u
   return Number.isFinite(u1) && Number.isFinite(u2) ? quadraticLaw(u1, u2) : undefined;
 }
 
+function defaultOnlyModel(
+  prevModel: LimbDarkeningModel,
+  defaultLaw: LimbDarkeningLaw | undefined,
+  bandpass: string,
+  bands: LimbDarkeningModel["bands"],
+): LimbDarkeningModel {
+  const next: LimbDarkeningModel = {
+    ...prevModel,
+    bandpass: bandpass.length > 0 ? bandpass : undefined,
+    default: defaultLaw,
+    bands,
+  };
+  if (next.default === undefined) delete next.default;
+  return next;
+}
+
 export function readLimbDarkeningModelFromUI(
   prevModel: LimbDarkeningModel,
   r: LimbDarkeningRefs,
@@ -71,10 +98,13 @@ export function readLimbDarkeningModelFromUI(
   const prevQ = getQuadraticLDFromModel(prevModel);
   const fields = readFieldLaw(r, { u1: prevQ?.u1 ?? FALLBACK_U1, u2: prevQ?.u2 ?? FALLBACK_U2 });
   const bandpass = r.ldBandpass.value.trim();
-  const bands = readBands(r);
-  const band = activeBand(bands, bandpass);
-  if (band === undefined || bands === undefined) {
-    return { ...prevModel, bandpass: bandpass.length > 0 ? bandpass : undefined, default: fields, bands };
+  const parsedBands = readBands(r);
+  const bands = withHiddenBands(prevModel.bands, parsedBands);
+  const band = activeBand(parsedBands, bandpass);
+  if (band === undefined || parsedBands === undefined) {
+    // A non-quadratic or Teff-derived law loads as fallback u1/u2; untouched, it stays as it was.
+    const keepsPrevLaw = prevQ === undefined && untouched(r.ldU1) && untouched(r.ldU2);
+    return defaultOnlyModel(prevModel, keepsPrevLaw ? prevModel.default : fields, bandpass, bands);
   }
   const defaultLaw = readStashedDefault(r) ?? prevModel.default;
   return {

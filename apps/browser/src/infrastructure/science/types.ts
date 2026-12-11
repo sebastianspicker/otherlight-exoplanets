@@ -14,8 +14,11 @@ export const MIN_RELATIVE_TOLERANCE = 100 * Number.EPSILON;
 export const MAX_FORWARD_SAMPLES = 100_000;
 /** Hard local-alpha limit for bodies in a materialized forward integration. */
 export const MAX_FORWARD_BODIES = 3;
-/** Shared fail-closed limit for accepted integration steps in one direction. */
-export const MAX_INTEGRATOR_STEPS = 500_000;
+/**
+ * Submit-time limit on required integration steps by body count, shared with the service.
+ * A whole run costs about 0.43 ms per step with 2 bodies and 1.0 ms with 3, so these fit 60 s.
+ */
+export const MAX_REQUIRED_STEPS_BY_BODY_COUNT: Readonly<Record<number, number>> = { 2: 120_000, 3: 50_000 };
 export const RUN_MANIFEST_V2_SCHEMA_VERSION = "science-run-manifest-v2" as const;
 
 export type ScientificBodyKind = "star" | "planet" | "moon" | "companion";

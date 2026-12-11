@@ -46,16 +46,10 @@ export const drawGhostGeometry = (args: {
         0,
         Math.PI * 2,
       );
-      ctx.moveTo(p.x + geometry.innerRadius * pixelsPerUnit, p.y);
-      ctx.ellipse(
-        p.x,
-        p.y,
-        geometry.innerRadius * pixelsPerUnit,
-        geometry.innerRadius * pixelsPerUnit * q,
-        geometry.angle,
-        0,
-        Math.PI * 2,
-      );
+      const innerRx = geometry.innerRadius * pixelsPerUnit;
+      // Start the inner edge where its rotated ellipse begins, so no connector line is stroked.
+      ctx.moveTo(p.x + innerRx * Math.cos(-geometry.angle), p.y + innerRx * Math.sin(-geometry.angle));
+      ctx.ellipse(p.x, p.y, innerRx, innerRx * q, -geometry.angle, 0, Math.PI * 2);
     }
     ctx.strokeStyle = PLATE_INK.sky;
     ctx.lineWidth = 3.5;

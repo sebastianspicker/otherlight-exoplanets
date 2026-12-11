@@ -8,7 +8,7 @@
  */
 
 import { FIGURE_FONTS, figureInk } from "../canvas/figureInk";
-import { computeTickLayout, formatTickValue } from "./lightCurvePlotSeries";
+import { computeTickValues, formatTickValue } from "./lightCurvePlotSeries";
 
 /** Inward tick length in CSS pixels. */
 const TICK = 5;
@@ -27,6 +27,15 @@ export type TimeScaleInfo = {
 
 export function xOfTime(timeInfo: TimeScaleInfo, tSec: number): number {
   return timeInfo.xTimeOffset + tSec * timeInfo.timeScale;
+}
+
+/** A sample with finite time and flux, inside the time domain when one is given. */
+export function isFiniteTimedFlux(
+  sample: { t: number; flux: number },
+  timeDomain: { tMin: number; tMax: number } | null,
+): boolean {
+  if (!(Number.isFinite(sample.t) && Number.isFinite(sample.flux))) return false;
+  return !timeDomain || (sample.t >= timeDomain.tMin && sample.t <= timeDomain.tMax);
 }
 
 export function drawAxes(args: {
@@ -51,16 +60,12 @@ export function drawAxes(args: {
   ctx.setLineDash([]);
   ctx.strokeRect(marginLeft + 0.5, marginTop + 0.5, plotW - 1, plotH - 1);
 
-  const yTickLayout = computeTickLayout(lo, hi, Math.min(6, Math.floor(plotH / 36)));
+  const yTicks = computeTickValues(lo, hi, Math.min(6, Math.floor(plotH / 36)));
   ctx.font = `11px ${FIGURE_FONTS.mono}`;
   ctx.textAlign = "right";
   ctx.textBaseline = "middle";
 
-  for (
-    let tickVal = yTickLayout?.start ?? Number.NaN, tickCount = 0;
-    Number.isFinite(tickVal) && tickVal <= hi + (yTickLayout?.step ?? 0) * 0.001 && tickCount <= 8;
-    tickVal += yTickLayout?.step ?? 0, tickCount++
-  ) {
+  for (const tickVal of yTicks) {
     const yPos = Math.round(yOf(tickVal)) + 0.5;
     if (yPos < marginTop + 2 || yPos > marginTop + plotH - 2) continue;
 
@@ -85,17 +90,11 @@ export function drawAxes(args: {
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
   if (timeInfo.haveTime) {
-    const xTickLayout = computeTickLayout(timeInfo.tMin, timeInfo.tMax, Math.min(8, Math.floor(plotW / 95)));
+    const xTicks = computeTickValues(timeInfo.tMin, timeInfo.tMax, Math.min(8, Math.floor(plotW / 95)));
     const tickSpan = Math.max(1e-12, timeInfo.tMax - timeInfo.tMin);
     const tickScale = plotW / tickSpan;
     const tickOffset = marginLeft - timeInfo.tMin * tickScale;
-    for (
-      let tickVal = xTickLayout?.start ?? Number.NaN, tickCount = 0;
-      Number.isFinite(tickVal) &&
-      tickVal <= timeInfo.tMax + (xTickLayout?.step ?? 0) * 0.001 &&
-      tickCount <= 10;
-      tickVal += xTickLayout?.step ?? 0, tickCount++
-    ) {
+    for (const tickVal of xTicks) {
       const xPos = Math.round(tickOffset + tickVal * tickScale) + 0.5;
       if (xPos < marginLeft + 2 || xPos > marginLeft + plotW - 2) continue;
 

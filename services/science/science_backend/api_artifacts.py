@@ -17,6 +17,7 @@ from .errors import (
     CapabilityUnavailableError,
     JobCancelledError,
 )
+from .forward_types import raise_if_cancelled
 
 ARROW_BATCH_SIZE = 8_192
 ArtifactPromotion = Callable[[str, Path, Path], bool]
@@ -54,11 +55,6 @@ class BoundedArtifactSink(RawIOBase):
     def flush(self) -> None:
         if not self.closed:
             self.target.flush()
-
-
-def raise_if_cancelled(cancel_requested: Callable[[], bool] | None) -> None:
-    if cancel_requested is not None and cancel_requested():
-        raise JobCancelledError("scientific job was cancelled")
 
 
 def arrow_modules() -> tuple[Any, Any]:

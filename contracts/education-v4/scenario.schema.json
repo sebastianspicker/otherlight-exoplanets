@@ -53,7 +53,12 @@
       },
       "additionalProperties": false
     },
-    "photometry": { "type": "object" },
+    "photometry": {
+      "type": "object",
+      "properties": {
+        "brightnessPatches": { "type": "array", "maxItems": 256 }
+      }
+    },
     "dynamics": { "type": "object" },
     "didactics": { "type": "object" },
     "binaryLab": { "type": "object" }

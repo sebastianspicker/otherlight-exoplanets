@@ -8,16 +8,13 @@
 // - Ellipses are defined by semi-axes (rx, ry) and an optional rotation angle.
 // - Rings are annular ellipses produced by projecting a circular ring with tilt.
 
-import { isFiniteNumber, isFinitePositive } from "../model/units";
+import { isFinitePositive } from "../model/units";
 import { type CircleOcculter } from "./occulterCircle";
 import { isCircleOcculter, isEllipseOcculter, isRingOcculter } from "./occulterShapeGuards";
 import type { EllipseOcculter, OcculterShape, RingOcculter } from "./occulterTypes";
+import { hasFiniteCenter, normalizedRingInnerRadius } from "./occulterSanitize";
 export { sanitizeOcculterShapes } from "./occulterSanitize";
 export type { OcculterShape } from "./occulterTypes";
-
-function hasFiniteCenter(o: { dx: number; dy: number }): boolean {
-  return isFiniteNumber(o.dx) && isFiniteNumber(o.dy);
-}
 
 type CirclePre = { kind: "circle"; dx: number; dy: number; r2: number };
 
@@ -73,10 +70,6 @@ function rotationForAngle(angle: number | undefined): Rotation {
 
 function clampedOpacity(opacity: number | undefined): number {
   return typeof opacity === "number" && Number.isFinite(opacity) ? Math.max(0, Math.min(1, opacity)) : 1;
-}
-
-function normalizedRingInnerRadius(o: RingOcculter): number {
-  return Number.isFinite(o.rInner) ? Math.max(0, o.rInner) : 0;
 }
 
 function precomputeCircleOcculter(o: CircleOcculter): OcculterPre | undefined {

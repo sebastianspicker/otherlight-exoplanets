@@ -306,8 +306,10 @@ const didacticBadgePosition = (
   width: number,
   cssW: number,
 ): { x: number; y: number } => {
-  if (x + width <= cssW - 12) return { x, y };
-  return { x: didacticBadgeRowStart(cssW), y: y + 18 };
+  const rowStart = didacticBadgeRowStart(cssW);
+  // A badge already at the row start stays: wrapping it would only leave this row empty.
+  if (x + width <= cssW - 12 || x <= rowStart) return { x, y };
+  return { x: rowStart, y: y + 18 };
 };
 
 const didacticBadgeRowStart = (cssW: number): number => {

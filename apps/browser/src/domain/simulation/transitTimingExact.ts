@@ -52,7 +52,8 @@ export function solveTransitEventExact(args: ExactTransitSolveArgs): TransitEven
 function contactSearchSpan(linear: ExactTransitSolveArgs["linear"], periodSec?: number): number {
   const maxSpanSec =
     Number.isFinite(periodSec) && (periodSec as number) > 0
-      ? (periodSec as number) / 4
+      ? // Half a period: an eccentric transit near apoapsis can last longer than P/4.
+        (periodSec as number) / 2
       : linear.durationSec * 8;
   return Math.max(maxSpanSec, 1e-3);
 }

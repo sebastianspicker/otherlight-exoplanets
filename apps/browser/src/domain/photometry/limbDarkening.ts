@@ -82,59 +82,6 @@ export function deriveQuadraticLimbDarkeningFromStellarParams(
 }
 
 /**
- * Select a limb-darkening law for a given passband, with deterministic fallback.
- *
- * Fallback order:
- * 1) If bandpass is provided and model.bands[bandpass] exists, use it (case-insensitive).
- * 2) Else if model.bandpass exists and model.bands[model.bandpass] exists, use it.
- * 3) Otherwise, use model.default if present.
- * 4) Otherwise, return undefined.
- *
- * Edge-case behavior:
- * - If a band entry exists but is not a valid law object, it is ignored and fallback continues.
- * - Does not throw; caller can decide whether missing LD is an error.
- */
-export function resolveLimbDarkeningForBand(
-  model: LimbDarkeningModel,
-  bandpass?: PassbandId,
-): LimbDarkeningLaw | undefined {
-  if (!model) return undefined;
-
-  const bands = model.bands;
-
-  const byExplicit = findBandLaw(bands, bandpass);
-  if (byExplicit) return byExplicit;
-
-  const byModel = findBandLaw(bands, model.bandpass);
-  if (byModel) return byModel;
-
-  const def = model.default;
-  if (isLawObject(def)) return def;
-
-  const stellar = model.stellar;
-  const derived = deriveFromStellarParams(stellar, bandpass ?? model.bandpass);
-  if (derived) return derived;
-
-  return undefined;
-}
-
-/**
- * Unified helper: resolve a law for a band and apply validation (if configured on model.constraints).
- */
-export function resolveAndValidateLimbDarkening(params: {
-  model: LimbDarkeningModel;
-  bandpass?: PassbandId;
-}): LimbDarkeningLaw | undefined {
-  const law = resolveLimbDarkeningForBand(params.model, params.bandpass);
-  if (!law) return undefined;
-
-  // Apply configured constraints if present on the model.
-  validateLimbDarkeningLaw(law, params.model.constraints);
-
-  return law;
-}
-
-/**
  * Resolve limb darkening for a specific star-like body.
  *
  * Resolution order (an explicitly supplied law always wins over the Teff/logg/[Fe/H] fit):
@@ -156,9 +103,13 @@ export function resolveAndValidateLimbDarkeningForStar(params: {
   const def = model.default;
   if (isLawObject(def)) return validateResolvedLaw(def, model.constraints);
 
+  // An explicit undefined star field (an optional V4 star property) must not hide the model's value.
+  const definedStar = Object.fromEntries(
+    Object.entries(star ?? {}).filter(([, value]) => value !== undefined),
+  );
   const mergedStellar: StellarLdParams = {
     ...model.stellar,
-    ...star,
+    ...definedStar,
     bandpass,
   };
   if (hasStellarDerivationInputs(mergedStellar)) {

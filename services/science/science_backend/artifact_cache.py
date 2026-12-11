@@ -19,6 +19,9 @@ from .errors import ArtifactCacheCapacityError, ArtifactCacheOwnershipError
 DEFAULT_ARTIFACT_CACHE_MAX_BYTES = 1024 * 1024 * 1024
 MAX_ARTIFACT_WRITER_TEMP_BYTES = 64 * 1024 * 1024
 ARTIFACT_CACHE_ENV = "OTHERLIGHT_ARTIFACT_CACHE_MAX_BYTES"
+CACHE_ROOT_ENV = "OTHERLIGHT_SCIENCE_CACHE"
+# Anchored to the package, so the launch directory cannot silently change where state lives.
+PACKAGE_CACHE_ROOT = Path(__file__).resolve().parent.parent / ".science-cache"
 LOCK_FILENAME = ".otherlight-artifact-cache.lock"
 _ARTIFACT_ID = re.compile(r"[0-9a-f]{64}\Z")
 _TEMPORARY_NAME = re.compile(r"\.arrow-[A-Za-z0-9_.-]+\.tmp\Z")
@@ -40,6 +43,13 @@ def configured_cache_max_bytes(
     if re.fullmatch(r"[1-9][0-9]*", raw) is None:
         raise ValueError(f"{ARTIFACT_CACHE_ENV} must be a positive base-10 integer")
     return int(raw)
+
+
+def default_cache_root(environ: Mapping[str, str] | None = None) -> Path:
+    """Return the absolute science cache root: the environment override, else the package one."""
+
+    raw = (os.environ if environ is None else environ).get(CACHE_ROOT_ENV, "")
+    return Path(raw).expanduser().resolve() if raw.strip() else PACKAGE_CACHE_ROOT
 
 
 class ArtifactCache:

@@ -41,6 +41,10 @@ class DatasetTooLargeError(DatasetCapacityError):
     """One dataset or upload exceeds a per-dataset byte, sample, or node limit."""
 
 
+class StoreIntegrityError(ScientificBackendError):
+    """Stored research bytes no longer match their content hash: a server fault, answered as 500."""
+
+
 class DatasetInUseError(ScientificBackendError):
     """A queued or running job currently retains an imported dataset."""
 

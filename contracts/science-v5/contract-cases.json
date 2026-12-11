@@ -3,6 +3,7 @@
     "maxForwardBodies": 3,
     "maxForwardSamples": 100000,
     "maxIntegratorSteps": 500000,
+    "maxRequiredStepsByBodyCount": { "2": 120000, "3": 50000 },
     "maxRhsEvaluations": 8000000,
     "maxWallTimeSeconds": 60
   },

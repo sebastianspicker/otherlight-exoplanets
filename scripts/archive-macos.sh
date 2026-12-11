@@ -8,8 +8,10 @@ PROJECT="$ROOT/apps/apple/OtherlightMac.xcodeproj"
 SCHEME="OtherlightMac"
 ARCHIVE_PATH="${ARCHIVE_PATH:-$ROOT/artifacts/OtherlightMac.xcarchive}"
 DERIVED_DATA_PATH="${DERIVED_DATA_PATH:-/private/tmp/otherlight-release-derived-data}"
-MARKETING_VERSION="${MARKETING_VERSION:-0.2.0}"
-BUILD_NUMBER="${BUILD_NUMBER:-1}"
+# shellcheck source=scripts/xcode-setting.sh
+source "$ROOT/scripts/xcode-setting.sh"
+MARKETING_VERSION="${MARKETING_VERSION:-$(xcode_setting "$PROJECT/project.pbxproj" MARKETING_VERSION)}"
+BUILD_NUMBER="${BUILD_NUMBER:-$(xcode_setting "$PROJECT/project.pbxproj" CURRENT_PROJECT_VERSION)}"
 SIGNING_IDENTITY="${SIGNING_IDENTITY:-Developer ID Application}"
 
 : "${DEVELOPMENT_TEAM:?Set DEVELOPMENT_TEAM to the Apple Developer Team ID used for Developer ID signing.}"

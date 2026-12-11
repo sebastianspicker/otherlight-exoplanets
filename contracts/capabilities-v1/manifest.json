@@ -110,7 +110,7 @@
       "title": "Interactive and deterministic reference runtime modes",
       "website": {
         "status": "available",
-        "evidence": ["apps/browser/src/domain/simulation/v4/referenceRuntime.ts"]
+        "evidence": ["apps/browser/src/domain/simulation/v4/runtime.ts"]
       },
       "macos": {
         "status": "experimental",

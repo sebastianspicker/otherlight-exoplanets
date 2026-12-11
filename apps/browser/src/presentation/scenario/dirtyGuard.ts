@@ -18,12 +18,15 @@ type BootstrapDirtyGuardDeps = {
 export type BootstrapDirtyGuard = {
   setDirty: (next: boolean) => void;
   isDirty: () => boolean;
+  /** Counts accepted user edits, so an apply can tell whether the form changed while it ran. */
+  editCount: () => number;
   requestContextChange: (action: () => void) => void;
   guardContextSelect: (select: HTMLSelectElement | null) => void;
 };
 
 export function createBootstrapDirtyGuard(deps: BootstrapDirtyGuardDeps): BootstrapDirtyGuard {
   let dirty = false;
+  let edits = 0;
   let pendingContextChange: (() => void) | null = null;
   const options = { signal: deps.signal };
 
@@ -60,6 +63,7 @@ export function createBootstrapDirtyGuard(deps: BootstrapDirtyGuardDeps): Bootst
     if (deps.uiModeSelect.value !== "expert") return;
     if (!event.isTrusted) return;
     if (!(event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement)) return;
+    edits += 1;
     setDirty(true);
     deps.clearValidation();
   };
@@ -116,5 +120,5 @@ export function createBootstrapDirtyGuard(deps: BootstrapDirtyGuardDeps): Bootst
     );
   };
 
-  return { setDirty, isDirty: () => dirty, requestContextChange, guardContextSelect };
+  return { setDirty, isDirty: () => dirty, editCount: () => edits, requestContextChange, guardContextSelect };
 }

@@ -41,6 +41,14 @@ These controls do not authenticate mutually hostile processes running as the
 same local user. Non-loopback exposure still requires a separate authenticated
 design.
 
+The approved origins are the local development, preview and Pages smoke-test
+ports `5173`, `4173` and `4174` on `localhost` and `127.0.0.1`. The service
+trusts any page served from them, not only Otherlight: another project's dev
+server on one of these ports can submit jobs, list stored research inputs and
+read their source bytes. While the service runs, do not serve other projects on
+those ports. There is no per-launch token; add one before the service is used by
+more than one person or alongside untrusted local web content.
+
 `.otherlight` workspaces are local documents. They contain accepted scenario
 and learning state, not credentials or computed artifacts. Readers reject
 unknown versions and fields before mutating the active session.

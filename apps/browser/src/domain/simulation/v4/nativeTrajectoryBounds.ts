@@ -5,29 +5,60 @@ import { projectToSky } from "../../orbits/frames";
 import type { TransitEventSampler } from "../transitContactIsolation";
 import { buildNativeSnapshot, type NativeSnapshot, type NativeBodyState } from "./nativeSnapshot";
 import type { EducationScenarioV4 } from "./types";
+import type { OrbitElements } from "../../model/types";
+import { solveKeplerE } from "../../orbits/kepler";
 
-function trajectorySpeedBound(config: EducationScenarioV4): number {
-  const orbits = [
+function configOrbits(config: EducationScenarioV4): OrbitElements[] {
+  return [
     config.orbits.binary,
     ...config.bodies.planets.map((p) => p.orbit),
     ...config.bodies.moons.map((m) => m.orbit),
   ];
-  const speed = orbits.reduce(
-    (sum, orbit) => sum + ((2 * Math.PI * orbit.a) / orbit.period) * Math.sqrt((1 + orbit.e) / (1 - orbit.e)),
-    0,
-  );
+}
+
+function periapsisSpeed(orbit: OrbitElements): number {
+  return ((2 * Math.PI * orbit.a) / orbit.period) * Math.sqrt((1 + orbit.e) / (1 - orbit.e));
+}
+
+function orbitSpeedAt(orbit: OrbitElements, time: number): number {
+  const anomaly = solveKeplerE((2 * Math.PI * (time - orbit.t0)) / orbit.period, orbit.e);
+  const c = orbit.e * Math.cos(anomaly);
+  return ((2 * Math.PI * orbit.a) / orbit.period) * Math.sqrt((1 + c) / (1 - c));
+}
+
+/**
+ * Highest orbital speed over [start, end]. Speed falls from periapsis to apoapsis and rises
+ * back, so it peaks at an endpoint unless a periapsis passage lies inside the interval.
+ */
+function orbitSpeedBoundOver(orbit: OrbitElements, start: number, end: number): number {
+  if (!(end - start < orbit.period && Number.isFinite(orbit.t0))) return periapsisSpeed(orbit);
+  const nextPeriapsis = orbit.t0 + Math.ceil((start - orbit.t0) / orbit.period) * orbit.period;
+  if (nextPeriapsis <= end) return periapsisSpeed(orbit);
+  return Math.max(orbitSpeedAt(orbit, start), orbitSpeedAt(orbit, end));
+}
+
+function orientationDriftSpeed(config: EducationScenarioV4): number {
   const drift = config.dynamics?.exomoonTimingShape;
   const rate = drift?.enabled
     ? Math.abs(drift.moonOmegaDot ?? 0) +
       Math.abs(drift.moonIncDot ?? 0) +
       Math.abs(drift.moonOmegaSmallDot ?? 0)
     : 0;
-  const drifting = config.bodies.moons.reduce(
-    (sum, moon) => sum + moon.orbit.a * (1 + moon.orbit.e) * rate,
-    0,
-  );
+  return config.bodies.moons.reduce((sum, moon) => sum + moon.orbit.a * (1 + moon.orbit.e) * rate, 0);
+}
+
+/** Global bound: every orbit at periapsis speed. */
+function trajectorySpeedBound(config: EducationScenarioV4): number {
+  const speed = configOrbits(config).reduce((sum, orbit) => sum + periapsisSpeed(orbit), 0);
   // Every barycentric coefficient is in [-1,1]; subtracting two bodies adds at most two copies.
-  return 2 * (speed + drifting) * (1 + 32 * Number.EPSILON);
+  return 2 * (speed + orientationDriftSpeed(config)) * (1 + 32 * Number.EPSILON);
+}
+
+/** The same bound restricted to one time interval; much tighter far from periapsis. */
+function trajectorySpeedBoundOver(config: EducationScenarioV4, start: number, end: number): number {
+  const speed = configOrbits(config).reduce((sum, orbit) => sum + orbitSpeedBoundOver(orbit, start, end), 0);
+  // The margin covers the Kepler solve tolerance at the interval endpoints.
+  return 2 * (speed + orientationDriftSpeed(config)) * (1 + 1e-9);
 }
 
 /** Adds periapsis-resolving time knots for front-side minimum searches. */
@@ -55,5 +86,6 @@ export function bodySampleAt(
     };
   };
   sample.speedBound = trajectorySpeedBound(config);
+  sample.speedBoundOver = (start, end) => trajectorySpeedBoundOver(config, start, end);
   return sample;
 }

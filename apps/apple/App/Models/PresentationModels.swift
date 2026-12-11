@@ -53,6 +53,15 @@ enum ExportFormat: String, CaseIterable, Identifiable {
     case .markdown: "md"
     }
   }
+
+  /// Names the saved file after its content; the light-curve CSV keeps the original name.
+  var defaultFilename: String {
+    switch self {
+    case .csv: "transit-light-curve.csv"
+    case .oc: "transit-timing-oc.csv"
+    case .markdown: "transit-lab-notes.md"
+    }
+  }
 }
 
 /// Scales simulation time advancement, including an explicit paused state.
@@ -164,6 +173,24 @@ struct SeriesSnapshot: Sendable, Equatable {
   let lightCurveDomain: LightCurveDomain
 }
 
+/// Maps the sky-point body identifiers of a scenario to their physical radii.
+enum SkyBodyRadii {
+  /// Uses the star identifiers in a detached binary, otherwise `planet` and `moon`.
+  static func metres(for scenario: EducationScenarioV4) -> [String: Double] {
+    if let binary = scenario.detachedBinary {
+      // Not a literal: an imported file may reuse one id, which a dictionary literal traps on.
+      return Dictionary(
+        [
+          (binary.primary.identifier, binary.primary.star.radiusMetres),
+          (binary.secondary.identifier, binary.secondary.star.radiusMetres),
+        ], uniquingKeysWith: { first, _ in first })
+    }
+    var radii = ["planet": scenario.planet.radiusMetres]
+    if let moon = scenario.moon { radii["moon"] = moon.radiusMetres }
+    return radii
+  }
+}
+
 /// Bundles a series with its generation-specific scene and instantaneous step.
 struct PresentationFrame: Sendable, Equatable {
   let generation: Int
@@ -171,8 +198,8 @@ struct PresentationFrame: Sendable, Equatable {
   let scene: SceneSnapshot
   let currentStep: EducationStep
   let starRadiusMetres: Double
-  let planetRadiusMetres: Double
-  let moonRadiusMetres: Double?
+  /// Physical radius of each drawn sky body, keyed by its `SkyPoint.body` identifier.
+  let bodyRadiiMetres: [String: Double]
 
   /// Exposes the reusable light-curve plot for presentation convenience.
   var plot: PlotSnapshot { series.plot }
@@ -211,12 +238,15 @@ struct CalculationRequestBuilder: Sendable {
   let timeSeconds: Double
   let runtimeMode: NativeRuntimeMode
   let referenceSubsteps: Int
+  let centerSeconds: Double?
 
   /// Captures the active runtime inputs while retaining the interactive default for existing callers.
+  /// A caller that already holds the scenario's transit focus passes it as `centerSeconds`.
   init(
     generation: Int, seriesRevision: Int, scenario: EducationScenarioV4, sampleCount: Int,
     timeSeconds: Double, runtimeMode: NativeRuntimeMode = .interactive,
-    referenceSubsteps: Int = EducationRuntimeConfiguration.defaultReferenceSubsteps
+    referenceSubsteps: Int = EducationRuntimeConfiguration.defaultReferenceSubsteps,
+    centerSeconds: Double? = nil
   ) {
     self.generation = generation
     self.seriesRevision = seriesRevision
@@ -225,6 +255,7 @@ struct CalculationRequestBuilder: Sendable {
     self.timeSeconds = timeSeconds
     self.runtimeMode = runtimeMode
     self.referenceSubsteps = referenceSubsteps
+    self.centerSeconds = centerSeconds
   }
 
   /// Builds a request whose cache key centers on the scenario's transit focus.
@@ -233,7 +264,8 @@ struct CalculationRequestBuilder: Sendable {
       generation: generation,
       seriesKey: SeriesKey(
         revision: seriesRevision, scenario: scenario, samples: sampleCount,
-        centerSeconds: PlaybackClockPolicy.transitFocus(for: scenario), runtimeMode: runtimeMode,
+        centerSeconds: centerSeconds ?? PlaybackClockPolicy.transitFocus(for: scenario),
+        runtimeMode: runtimeMode,
         referenceSubsteps: referenceSubsteps),
       timeSeconds: timeSeconds, runtimeMode: runtimeMode, referenceSubsteps: referenceSubsteps)
   }
@@ -246,10 +278,12 @@ struct PlaybackClockPolicy: Sendable {
 
   let bounds: ClosedRange<Double>
   let periodSeconds: Double
+  let centerSeconds: Double
 
   /// Derives a stable transit window from the scenario's orbital period.
   init(scenario: EducationScenarioV4) {
     let center = Self.transitFocus(for: scenario)
+    centerSeconds = center
     let halfSpan = scenario.planet.orbit.periodSeconds * 0.09
     bounds = (center - halfSpan)...(center + halfSpan)
     periodSeconds = scenario.planet.orbit.periodSeconds

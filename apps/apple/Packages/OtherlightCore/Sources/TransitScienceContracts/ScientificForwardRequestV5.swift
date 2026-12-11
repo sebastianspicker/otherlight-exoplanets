@@ -145,12 +145,12 @@ public struct ScientificForwardRequestV5: Codable, Equatable, Sendable {
     let minimumStepCount =
       ceil(max(0, endOffsetSec) / scenario.integrator.maxStepSec)
       + ceil(max(0, -startOffsetSec) / scenario.integrator.maxStepSec)
-    guard minimumStepCount.isFinite,
-      minimumStepCount <= Double(ScienceLimits.maximumAcceptedSteps)
-    else {
+    let bodyCount = scenario.bodies.count
+    let stepLimit = ScienceLimits.maximumRequiredSteps(bodyCount: bodyCount)
+    guard minimumStepCount.isFinite, minimumStepCount <= Double(stepLimit) else {
       throw ScienceContractError.invalid(
         "request.scenario.integrator.maxStepSec",
-        "at most \(ScienceLimits.maximumAcceptedSteps) required integration steps")
+        "at most \(stepLimit) required integration steps for \(bodyCount) bodies")
     }
   }
 

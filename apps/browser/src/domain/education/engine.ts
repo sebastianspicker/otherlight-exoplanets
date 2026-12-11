@@ -1,42 +1,29 @@
 /**
  * Creates the Education lesson engine and advances learning state.
  */
-import type { DidacticSignals, LearningState, StepResult, BrowserScenarioDraft } from "../model/types";
+import type {
+  BrowserScenarioDraft,
+  DidacticSignals,
+  LearningState,
+  LessonPhaseSpec,
+  StepResult,
+} from "../model/types";
 import { toFiniteNumber } from "../model/units";
-import { DEFAULT_LESSON_ID, getLessonById } from "./lessons";
+import { DEFAULT_LESSON_ID, getLessonById, getLessonStepPhases } from "./lessons";
 import {
   buildHintLevels,
   buildInterpretation,
   buildMisconceptions,
   collectNumericSignals,
-  currentStepPhases,
   evaluateChecks,
   evaluateRubricV2,
 } from "./engineSupport";
 import { resolveLearningState } from "./learningState";
 
-type HintLevels = { L1: string[]; L2: string[]; L3: string[] };
 type FormulaCards = NonNullable<DidacticSignals["formulas"]>;
 type ActiveLesson = NonNullable<ReturnType<typeof getLessonById>>;
 
 export { resolveLearningState } from "./learningState";
-
-function selectedHints(hintLevels: HintLevels, preferredLevel: "L1" | "L2" | "L3"): string[] {
-  if (preferredLevel === "L1") return hintLevels.L1;
-  if (preferredLevel === "L3") return hintLevels.L3;
-  return hintLevels.L2;
-}
-
-function baseHints(bPlanetFinite: boolean, checksFailed: boolean): string[] {
-  const hints: string[] = [];
-  if (!bPlanetFinite) {
-    hints.push("Impact parameter is undefined; check observer direction and orbit geometry.");
-  }
-  if (checksFailed) {
-    hints.push("Adjust one control at a time, then compare physical vs measured plot mode.");
-  }
-  return hints;
-}
 
 function misconceptionSignals(
   system: BrowserScenarioDraft,
@@ -52,11 +39,8 @@ function misconceptionSignals(
     : [];
 }
 
-function currentPhase(
-  lesson: ActiveLesson,
-  state: LearningState,
-): ReturnType<typeof currentStepPhases>[number] | undefined {
-  const phases = currentStepPhases(lesson, state.stepIndex);
+function currentPhase(lesson: ActiveLesson, state: LearningState): LessonPhaseSpec | undefined {
+  const phases = getLessonStepPhases(lesson, state.stepIndex);
   const maxPhaseIndex = Math.max(phases.length - 1, 0);
   return phases[Math.max(0, Math.min(state.phaseIndex ?? 0, maxPhaseIndex))];
 }
@@ -156,8 +140,6 @@ export function computeDidacticSignals(
     depthApprox: numeric.depthApprox,
     depthObserved: numeric.depthObserved,
   });
-  const preferredLevel = system.didactics.hintLevel ?? "L2";
-  const hints = [...baseHints(bPlanetFinite, checksFailed), ...selectedHints(hintLevels, preferredLevel)];
   const misconceptions = misconceptionSignals(system, bPlanetFinite, numeric);
   const rubricV2 = evaluateRubricV2({
     rubric: system.didactics.assessmentRubricV2,
@@ -195,7 +177,6 @@ export function computeDidacticSignals(
     responseSecondaryPlaceholder: phase?.secondaryPlaceholder,
     workedExample: phase?.workedExample,
     prompt: evalResult.prompt,
-    hints,
     hintLevels,
     misconceptions,
     interpretation,

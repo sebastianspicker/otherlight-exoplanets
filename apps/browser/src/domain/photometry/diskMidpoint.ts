@@ -298,6 +298,10 @@ const integrateShapeDiskRow = (
  * - For uniform disk, set intensityAt=()=>1 and divide by (pi rStar^2) if needed.
  * - For patchy/limb-darkened disk, let intensityAt return your brightness factor.
  */
+// shortcut: cells are point-sampled, so an occulter under ~12 cells across gets a quantized depth
+// (warned as LOW_GRID_RES). A single opaque circle without patches takes the exact overlap or the
+// radial integral (limbDarkenedCircleTransit.ts) instead; upgrade unions, patches and transmissive
+// occulters to edge supersampling if their small-body depths must be exact at the default grid.
 export function integrateDiskMidpoint(params: IntegrateDiskMidpointParams): IntegrateDiskMidpointResult {
   const { intensityAt } = params;
   const rStar = params.rStar;

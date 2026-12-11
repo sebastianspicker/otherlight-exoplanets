@@ -6,6 +6,7 @@ import { RAD2DEG } from "../../../domain/model/units";
 import { writeNumberInput } from "../inputs";
 import type { UiRefs } from "../../shell/refs";
 import { writeOrbitInputs } from "./common";
+import { defaultMoon } from "./read";
 
 function valueOr<T>(value: T | undefined, fallback: T): T {
   return value === undefined ? fallback : value;
@@ -65,12 +66,7 @@ function loadExistingMoonIntoUI(moon: NonNullable<BrowserScenarioDraft["moon"]>,
 }
 
 function loadDefaultMoonInputs(r: UiRefs): void {
-  writeNumberInput(r.moonR, 1);
-  writeOrbitInputs(
-    { a: r.moonA, e: r.moonE, inc: r.moonInc, period: r.moonPeriod },
-    { a: 10, e: 0, inc: 0, period: 1000 },
-  );
-  writeNumberInput(r.moonMass, 0);
+  loadExistingMoonIntoUI(defaultMoon(), r);
 }
 
 function loadMoonShapeIntoUI(p: BrowserScenarioDraft, r: UiRefs): void {

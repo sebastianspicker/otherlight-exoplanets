@@ -14,11 +14,11 @@ function overlapsStarByRadius(dx: number, dy: number, rOccMax: number, rStar: nu
   return d < rStar + rOccMax;
 }
 
-function hasFiniteCenter(o: { dx: number; dy: number }): boolean {
+export function hasFiniteCenter(o: { dx: number; dy: number }): boolean {
   return isFiniteNumber(o.dx) && isFiniteNumber(o.dy);
 }
 
-function normalizedRingInnerRadius(o: RingOcculter): number {
+export function normalizedRingInnerRadius(o: RingOcculter): number {
   return Number.isFinite(o.rInner) ? Math.max(0, o.rInner) : 0;
 }
 

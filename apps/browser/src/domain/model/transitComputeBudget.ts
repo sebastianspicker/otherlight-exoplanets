@@ -72,9 +72,17 @@ function activeSpectralSampleCount(params: BrowserScenarioDraft, gridRes: number
   return Math.min(configuredSamples, maxSpectralSamplesForGrid(gridRes));
 }
 
+// Spot evolution integrates the patched disk once more per step (the unpatched integral is cached).
+function spotPassCount(params: BrowserScenarioDraft): number {
+  const photometry = params.star.photometry;
+  return photometry?.spotEvolution?.enabled === true && (photometry.brightnessPatches?.length ?? 0) > 0
+    ? 1
+    : 0;
+}
+
 function estimateTransitPointEvaluations(params: BrowserScenarioDraft): number {
   const gridRes = normalizeTransitGridResolution(params.star.photometry?.gridRes, DEFAULT_TRANSIT_GRID_RES);
-  return gridRes * gridRes * activeSpectralSampleCount(params, gridRes);
+  return gridRes * gridRes * (activeSpectralSampleCount(params, gridRes) + spotPassCount(params));
 }
 
 function maxSmearingSubsamplesForWork(workPerStep: number): number {

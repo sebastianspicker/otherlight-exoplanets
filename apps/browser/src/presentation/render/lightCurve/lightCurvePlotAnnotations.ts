@@ -16,7 +16,7 @@ import type {
   LightCurveOverlaySeries,
   LightCurveWindowOverlay,
 } from "./lightCurvePlotTypes";
-import { type TimeScaleInfo, xOfTime } from "./lightCurvePlotAxes";
+import { isFiniteTimedFlux, type TimeScaleInfo, xOfTime } from "./lightCurvePlotAxes";
 export { drawComparisonInset } from "./lightCurvePlotComparisonInset";
 export { drawMarkers } from "./lightCurvePlotMarkers";
 export { drawOverlaySeries } from "./lightCurvePlotOverlaySeries";
@@ -36,14 +36,6 @@ export function collectOverlayRange(
     }
   }
   return Number.isFinite(lo) && Number.isFinite(hi) ? { lo, hi } : null;
-}
-
-function isFiniteTimedFlux(
-  sample: { t: number; flux: number },
-  timeDomain: { tMin: number; tMax: number } | null,
-): boolean {
-  if (!(Number.isFinite(sample.t) && Number.isFinite(sample.flux))) return false;
-  return !timeDomain || (sample.t >= timeDomain.tMin && sample.t <= timeDomain.tMax);
 }
 
 export function drawWindowOverlays(args: {

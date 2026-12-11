@@ -25,6 +25,12 @@ function finiteEccentricityOrDefault(value: unknown, fallback: number): number {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 && value < 1 ? value : fallback;
 }
 
+function finiteInclinationOrDefault(value: unknown, fallback: number): number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= Math.PI
+    ? value
+    : fallback;
+}
+
 type OrbitCandidate = Partial<Record<keyof OrbitElements, unknown>>;
 
 function isOrbitCandidate(orbit: unknown): orbit is OrbitCandidate {
@@ -77,7 +83,7 @@ export function sanitizeStaticOrbit(
   return {
     a: finitePositiveOrDefault(src.a, fallback.a),
     e: finiteEccentricityOrDefault(src.e, fallback.e),
-    inc: finiteOrDefault(src.inc, fallback.inc),
+    inc: finiteInclinationOrDefault(src.inc, fallback.inc),
     Omega: finiteOrDefault(src.Omega, fallback.Omega),
     omega: finiteOrDefault(src.omega, fallback.omega),
     period: finitePositiveOrDefault(src.period, fallback.period),

@@ -75,22 +75,21 @@ extension SimulationEngine {
           referencePeriodSeconds: reference.periodSeconds), diagnostics: diagnostics)
     }
 
-    let event: SolvedTransitEvent
+    let solvedEvent: SolvedTransitEvent?
     if let cache = solvedTransitCache, cache.number == transitNumber {
-      event = cache.event
+      solvedEvent = cache.event
     } else {
-      guard
-        let solved = Self.solveTransitEvent(
-          scenario: scenario, body: .planet, centerNearSeconds: predictedCenter,
-          samplingPeriodSeconds: reference.periodSeconds)
-      else {
-        return .init(
-          signal: .unavailable(
-            referenceEpochSeconds: reference.epochSeconds,
-            referencePeriodSeconds: reference.periodSeconds), diagnostics: diagnostics)
-      }
-      event = solved
-      solvedTransitCache = (transitNumber, solved)
+      solvedEvent = Self.solveTransitEvent(
+        scenario: scenario, body: .planet, centerNearSeconds: predictedCenter,
+        samplingPeriodSeconds: reference.periodSeconds)
+      // A failed solve is cached too, so the knot search does not rerun on every step of the cycle.
+      solvedTransitCache = (transitNumber, solvedEvent)
+    }
+    guard let event = solvedEvent else {
+      return .init(
+        signal: .unavailable(
+          referenceEpochSeconds: reference.epochSeconds,
+          referencePeriodSeconds: reference.periodSeconds), diagnostics: diagnostics)
     }
 
     diagnostics.planetTransitCenterSec = event.centerSeconds

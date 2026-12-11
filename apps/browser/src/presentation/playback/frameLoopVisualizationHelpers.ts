@@ -19,6 +19,7 @@ import { scaleFluxForDisplay } from "../../application/runtime/displayFlux";
 import type { NoiseState } from "../../application/runtime/noise";
 import type { buildSceneDidacticOverlay } from "./visualizationDidactics";
 import { pushCappedOverlayPoint } from "./visualizationDidactics";
+import { componentFluxes } from "./visualizationSignals";
 
 export type FrameLoopVisualizationState = {
   t: number;
@@ -34,6 +35,8 @@ export type FrameLoopVisualizationState = {
   noise: NoiseState;
   physicalHistory?: LightCurveOverlayPoint[];
   measuredHistory?: LightCurveOverlayPoint[];
+  /** Noise-envelope points reused across frames instead of reallocated. */
+  noiseEnvelope?: { upper: LightCurveOverlayPoint[]; lower: LightCurveOverlayPoint[] };
   componentBaselineHistory?: LightCurveOverlayPoint[];
   componentTransitHistory?: LightCurveOverlayPoint[];
   componentScatterHistory?: LightCurveOverlayPoint[];
@@ -140,19 +143,6 @@ function pushHistoryPoint(
   pushCappedOverlayPoint(history ?? [], sample, HISTORY_SAMPLE_CAP);
 }
 
-function refractionFluxComponent(components: SimulationFrame["renderSignals"]["fluxComponents"]): number {
-  return Number.isFinite(components.refraction) ? (components.refraction as number) : 0;
-}
-
-function scatterShoulderFlux(components: SimulationFrame["renderSignals"]["fluxComponents"]): number {
-  return (
-    components.stellarPreTransit * components.transitFactor +
-    components.forwardScattering +
-    components.ringScattering +
-    refractionFluxComponent(components)
-  );
-}
-
 function pushMeasuredHistorySample(
   state: FrameLoopVisualizationState,
   tSec: number,
@@ -168,12 +158,10 @@ function pushComponentHistorySamples(
   components: SimulationFrame["renderSignals"]["fluxComponents"],
   tSec: number,
 ): void {
-  pushHistoryPoint(state.componentBaselineHistory, { t: tSec, flux: components.stellarPreTransit });
-  pushHistoryPoint(state.componentTransitHistory, {
-    t: tSec,
-    flux: components.stellarPreTransit * components.transitFactor,
-  });
-  pushHistoryPoint(state.componentScatterHistory, { t: tSec, flux: scatterShoulderFlux(components) });
+  const [baseline, transit, scatter] = componentFluxes(components);
+  pushHistoryPoint(state.componentBaselineHistory, { t: tSec, flux: baseline });
+  pushHistoryPoint(state.componentTransitHistory, { t: tSec, flux: transit });
+  pushHistoryPoint(state.componentScatterHistory, { t: tSec, flux: scatter });
 }
 
 export function pushHistorySamples(
@@ -187,6 +175,15 @@ export function pushHistorySamples(
   pushHistoryPoint(state.physicalHistory, { t: tSec, flux: physicalFlux });
   pushMeasuredHistorySample(state, tSec, measuredFlux);
   pushComponentHistorySamples(state, components, tSec);
+}
+
+/** Empties every overlay history, e.g. when the plot trace starts over. */
+export function clearHistorySamples(state: FrameLoopVisualizationState): void {
+  state.physicalHistory = [];
+  state.measuredHistory = [];
+  state.componentBaselineHistory = [];
+  state.componentTransitHistory = [];
+  state.componentScatterHistory = [];
 }
 
 /** Drops overlay-history samples later than `tSec`, e.g. before resuming from a backward seek. */

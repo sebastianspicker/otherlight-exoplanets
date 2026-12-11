@@ -8,6 +8,7 @@ import {
   DEG2RAD,
   EARTH_MASS_KG,
   EARTH_RADIUS_M,
+  G_SI,
   JUPITER_MASS_KG,
   JUPITER_RADIUS_M,
   SOLAR_MASS_KG,
@@ -244,7 +245,7 @@ function mapSnapshotSystemToParams(entry: RealSystemSnapshotEntry): BrowserScena
 
   base.planet.orbit = {
     ...staticPlanetOrbit(base),
-    a: scalars.orbitA,
+    a: keplerSemiMajorAxis(base, scalars),
     period: scalars.orbitPeriod,
     e: normalizedEccentricity(entry),
     inc: normalizedInclinationRad(entry),
@@ -256,6 +257,18 @@ function mapSnapshotSystemToParams(entry: RealSystemSnapshotEntry): BrowserScena
   delete base.moon;
   applyNeutralRealSystemEffects(base);
   return base;
+}
+
+/**
+ * Archive rows mix sources, so the catalog's a and P disagree with Kepler's law by up to ~11%, and
+ * the Scientific compiler allows 1e-4. Keep the measured period and derive a from the catalog masses
+ * (mirrored in Swift `RealSystemSnapshotImport`); without a star mass the catalog a stays.
+ */
+function keplerSemiMajorAxis(base: BrowserScenarioDraft, scalars: RealSystemScalars): number {
+  const starMassKg = base.star.m;
+  if (typeof starMassKg !== "number") return scalars.orbitA;
+  const totalMassKg = starMassKg + (base.planet.m ?? 0);
+  return Math.cbrt((G_SI * totalMassKg * scalars.orbitPeriod ** 2) / (4 * Math.PI ** 2));
 }
 
 // The catalog carries geometry only: no albedo, temperature, activity, moon, or instrument data.

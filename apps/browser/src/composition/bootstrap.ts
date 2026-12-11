@@ -185,7 +185,8 @@ export async function initApp(): Promise<void> {
     isBinaryModeActive: () => isBinaryModeActive(refs),
     uiWarningText,
     onSampleStep: (step, tSec) => {
-      if (isLabProductModeActive(refs) || observatoryRef.current?.isLearningVisible()) {
+      const autoAssess = appState.params.didactics?.autoAssess ?? true;
+      if (autoAssess && (isLabProductModeActive(refs) || observatoryRef.current?.isLearningVisible())) {
         acceptCurrentDidacticFrame(step);
       }
       renderDidacticsSurface();
@@ -273,6 +274,7 @@ export async function initApp(): Promise<void> {
     resetSimTimeAndLC: frame.resetSimTimeAndLC,
     syncDisplayFluxState,
     setParamsDirty,
+    paramEditCount: dirtyGuard.editCount,
     setAppStatus,
     warnEl: warnVal,
     appRetryBtn,

@@ -66,6 +66,8 @@ final class ScientificRunExecuting {
 
   private(set) var state: State = .idle
   private(set) var publication: ScientificRunPublication?
+  /// The Education scenario the current run (and so its publication) was started from.
+  private(set) var runScenario: EducationScenarioV4?
   private var generation = 0
   @ObservationIgnored private var task: Task<Void, Never>?
   @ObservationIgnored private let job: Job
@@ -84,6 +86,7 @@ final class ScientificRunExecuting {
     let runGeneration = generation
     state = .running
     publication = nil
+    runScenario = scenario
     let job = self.job
     task = Task.detached(priority: .userInitiated) { [weak self, job] in
       do {
@@ -99,8 +102,14 @@ final class ScientificRunExecuting {
     }
   }
 
-  /// Cancels the active job and clears only its session-only result; no artifact is written implicitly.
+  /// Returns the publication only while it still belongs to the scenario now shown.
+  func publication(matching scenario: EducationScenarioV4) -> ScientificRunPublication? {
+    runScenario == scenario ? publication : nil
+  }
+
+  /// Cancels the running job; a published or failed run is left as is, so losing focus keeps it.
   func cancel() {
+    guard state == .running else { return }
     cancel(replacingWithNewRun: false)
   }
 
@@ -123,11 +132,20 @@ final class ScientificRunExecuting {
   /// Records the host implementation rather than claiming a service, cache, or fallback executor.
   nonisolated private static var nativeMetadata: NativeScienceRunMetadata {
     NativeScienceRunMetadata(
-      application: .init(name: "OtherlightMac", version: "0.2.0-alpha.1", build: "1"),
+      application: .init(
+        name: "OtherlightMac", version: bundleValue("CFBundleShortVersionString"),
+        build: bundleValue("CFBundleVersion")),
+      // The exact toolchain that scripts/select-swift-toolchain.sh and CI pin for native builds.
       runtime: .init(name: "Swift", version: "6.3.3"),
       platform: .init(
         os: ProcessInfo.processInfo.operatingSystemVersionString, architecture: architecture),
       capabilityManifestVersion: "0.2.0-alpha.1")
+  }
+
+  /// Reads the version the Xcode project wrote into Info.plist, so the manifest never drifts from it.
+  nonisolated static func bundleValue(_ key: String, in bundle: Bundle = .main) -> String {
+    (bundle.object(forInfoDictionaryKey: key) as? String).flatMap { $0.isEmpty ? nil : $0 }
+      ?? "unknown"
   }
 
   /// Identifies the compile target architecture in the manifest without consulting the network.

@@ -1,6 +1,20 @@
 name: Native Apple
 
 on:
+  push:
+    branches: ["main", "dev"]
+    paths:
+      - ".github/workflows/native-apple.yml"
+      - ".github/workflows/native-macos-dmg.yml"
+      - "contracts/capabilities-v1/**"
+      - "contracts/education-v4/**"
+      - "contracts/science-v5/**"
+      - "contracts/science-v6/**"
+      - "contracts/workspace-v1/**"
+      - "apps/apple/**"
+      - "scripts/select-swift-toolchain.sh"
+      - "scripts/xcode-setting.sh"
+      - "apps/browser/src/application/catalog/real-systems.snapshot.json"
   pull_request:
     branches: ["main", "dev"]
     paths:
@@ -13,6 +27,7 @@ on:
       - "contracts/workspace-v1/**"
       - "apps/apple/**"
       - "scripts/select-swift-toolchain.sh"
+      - "scripts/xcode-setting.sh"
       - "apps/browser/src/application/catalog/real-systems.snapshot.json"
   workflow_dispatch:
 
@@ -26,7 +41,6 @@ permissions:
 jobs:
   swift-package-core:
     name: Swift package / portable core
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]')
     runs-on: macos-26
     timeout-minutes: 25
     env:
@@ -39,7 +53,7 @@ jobs:
         run: |
           source scripts/select-swift-toolchain.sh
           env -u TOOLCHAINS xcodebuild -version | grep -Fx "Xcode 26.6"
-          swift --version | grep -F "Swift version 6.3.3"
+          swift --version | grep -Fw "Swift version 6.3.3"
       - name: Build portable Swift package
         run: swift build --package-path apps/apple/Packages/OtherlightCore
       - name: Benchmark interactive, reference, and series workloads
@@ -59,7 +73,6 @@ jobs:
 
   swift-package-science:
     name: Swift package / macOS science
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]')
     runs-on: macos-26
     timeout-minutes: 25
     env:
@@ -72,13 +85,12 @@ jobs:
         run: |
           source scripts/select-swift-toolchain.sh
           env -u TOOLCHAINS xcodebuild -version | grep -Fx "Xcode 26.6"
-          swift --version | grep -F "Swift version 6.3.3"
+          swift --version | grep -Fw "Swift version 6.3.3"
       - name: Build macOS-only scientific package
         run: swift build --package-path apps/apple/Packages/OtherlightScience
 
   app-test:
     name: ${{ matrix.destination.name }}
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]')
     runs-on: macos-26
     timeout-minutes: 25
     env:
@@ -99,7 +111,7 @@ jobs:
         run: |
           source scripts/select-swift-toolchain.sh
           env -u TOOLCHAINS xcodebuild -version | grep -Fx "Xcode 26.6"
-          swift --version | grep -F "Swift version 6.3.3"
+          swift --version | grep -Fw "Swift version 6.3.3"
       - name: Test iPhone and iPad Education target
         env:
           OTHERLIGHT_DESTINATION: ${{ matrix.destination.value }}
@@ -115,7 +127,6 @@ jobs:
 
   macos-science-host-test:
     name: macOS / OtherlightMac scientific host
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]')
     runs-on: macos-26
     timeout-minutes: 25
     env:
@@ -128,7 +139,7 @@ jobs:
         run: |
           source scripts/select-swift-toolchain.sh
           env -u TOOLCHAINS xcodebuild -version | grep -Fx "Xcode 26.6"
-          swift --version | grep -F "Swift version 6.3.3"
+          swift --version | grep -Fw "Swift version 6.3.3"
       - name: Test macOS-only science host
         run: |
           env -u TOOLCHAINS xcodebuild test \
@@ -141,7 +152,6 @@ jobs:
 
   ios-generic-archive:
     name: Generic iOS archive / unsigned metadata gate
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]')
     runs-on: macos-26
     timeout-minutes: 25
     env:
@@ -156,7 +166,7 @@ jobs:
         run: |
           source scripts/select-swift-toolchain.sh
           env -u TOOLCHAINS xcodebuild -version | grep -Fx "Xcode 26.6"
-          swift --version | grep -F "Swift version 6.3.3"
+          swift --version | grep -Fw "Swift version 6.3.3"
       - name: Archive generic iOS app without signing
         run: |
           env -u TOOLCHAINS xcodebuild archive \
@@ -178,8 +188,10 @@ jobs:
           plutil -lint "$app/Info.plist"
           plutil -lint "$app/PrivacyInfo.xcprivacy"
           test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = "com.sebastianspicker.Otherlight"
-          test "$(plutil -extract CFBundleShortVersionString raw "$app/Info.plist")" = "0.2.0"
-          test "$(plutil -extract CFBundleVersion raw "$app/Info.plist")" = "1"
+          source scripts/xcode-setting.sh
+          project=apps/apple/Otherlight.xcodeproj/project.pbxproj
+          test "$(plutil -extract CFBundleShortVersionString raw "$app/Info.plist")" = "$(xcode_setting "$project" MARKETING_VERSION)"
+          test "$(plutil -extract CFBundleVersion raw "$app/Info.plist")" = "$(xcode_setting "$project" CURRENT_PROJECT_VERSION)"
           if find "$app" -iname '*arrow*' -o -iname '*transitscience*' | grep -q .; then
             echo "Arrow and TransitScience must not be embedded in the mobile app" >&2
             exit 1

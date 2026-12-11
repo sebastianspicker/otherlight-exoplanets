@@ -66,6 +66,8 @@ export type LimbDarkeningLawQuadratic = {
 /**
  * Three-parameter nonlinear law (reduced Claret-like form):
  * I(mu) = 1 - a1(1-mu^(1/2)) - a2(1-mu) - a3(1-mu^(3/2))
+ * Not the Sing (2010) three-parameter law (c2..c4 on mu, mu^(3/2), mu^2): coefficients from such
+ * tables do not carry over; express them as a four-parameter law with a1 = 0 instead.
  */
 type LimbDarkeningLawThreeParameter = {
   kind: "three-parameter";

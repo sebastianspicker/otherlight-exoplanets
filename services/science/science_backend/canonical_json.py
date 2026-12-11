@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-from decimal import Decimal
 from math import isfinite
 from typing import Any
 
@@ -15,20 +14,21 @@ def _number(value: int | float) -> str:
     if number == 0:
         return "0"
 
+    # repr gives the shortest round-trip digits, as ECMAScript does; parsing it
+    # directly is several times faster than going through Decimal.
+    mantissa, _, exponent = repr(abs(number)).partition("e")
+    whole, _, fraction = mantissa.partition(".")
+    digits = (whole + fraction).lstrip("0")
     sign = "-" if number < 0 else ""
-    return sign + _render_finite_decimal(Decimal(repr(abs(number))))
+    return sign + _render_digits(digits, int(exponent or 0) - len(fraction))
 
 
-def _render_finite_decimal(decimal: Decimal) -> str:
-    digits_tuple = list(decimal.as_tuple().digits)
-    raw_exponent = decimal.as_tuple().exponent
-    if not isinstance(raw_exponent, int):
-        raise ValueError("canonical JSON does not support non-finite decimals")
-    exponent = raw_exponent
-    while len(digits_tuple) > 1 and digits_tuple[-1] == 0:
-        digits_tuple.pop()
-        exponent += 1
-    digits = "".join(str(digit) for digit in digits_tuple)
+def _render_digits(digits: str, exponent: int) -> str:
+    """Renders the value digits * 10**exponent in ECMAScript Number-to-String form."""
+
+    stripped = digits.rstrip("0")
+    exponent += len(digits) - len(stripped)
+    digits = stripped
     decimal_position = len(digits) + exponent
 
     if -5 <= decimal_position <= 21:

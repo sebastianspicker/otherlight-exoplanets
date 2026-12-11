@@ -150,8 +150,8 @@ public struct BrowserV4ScenarioDTO: Codable, Sendable, Hashable {
   }
   /// Mirrors browser V4 runtime metadata without interpreting it as native behavior.
   public struct RuntimeDTO: Codable, Sendable, Hashable {
-    public let mode: String
-    public let executionMode: String
+    public let mode: String?
+    public let executionMode: String?
     public let referenceSubsteps: Int?
   }
   /// Carries the browser V4 observer direction.
@@ -271,10 +271,16 @@ public struct ImportedLimbDarkening: Codable, Sendable, Hashable {
   public var model: BrowserV4ScenarioDTO.LimbDarkeningModelDTO
   public var u1: Double
   public var u2: Double
+  /// The primary star's own `passband`, which the Browser prefers over the model `bandpass`.
+  public var starPassband: String?
   /// Pairs the authored model with the resolved quadratic law.
-  public init(model: BrowserV4ScenarioDTO.LimbDarkeningModelDTO, u1: Double, u2: Double) {
+  public init(
+    model: BrowserV4ScenarioDTO.LimbDarkeningModelDTO, u1: Double, u2: Double,
+    starPassband: String? = nil
+  ) {
     self.model = model
     self.u1 = u1
     self.u2 = u2
+    self.starPassband = starPassband
   }
 }

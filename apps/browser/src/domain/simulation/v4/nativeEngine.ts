@@ -126,17 +126,13 @@ function buildDidacticSignals(
 ): SimulationDidactics | undefined {
   if (!config.didactics?.enabled) return undefined;
   const star = config.bodies.stars[0];
+  // Validation requires two stars, so a planet-less binary lab always has its occulting star.
   const binaryOccultor = config.bodies.stars[1];
-  const planet =
-    config.bodies.planets[0] ??
-    (binaryOccultor
-      ? {
-          r: binaryOccultor.r,
-          m: binaryOccultor.m,
-          orbit: config.orbits.binary,
-        }
-      : undefined);
-  if (!planet) return { signals: undefined };
+  const planet = config.bodies.planets[0] ?? {
+    r: binaryOccultor.r,
+    m: binaryOccultor.m,
+    orbit: config.orbits.binary,
+  };
   const pseudo: BrowserScenarioDraft = {
     observer: config.observer,
     star: { r: star.r, m: star.m, photometry: config.photometry },
@@ -174,11 +170,11 @@ function buildDidacticSignals(
   };
 }
 
-function detachedBinaryBaselineFlux(config: EducationScenarioV4, flux: FluxBundle): number {
+function detachedBinaryBaselineFlux(config: EducationScenarioV4, flux: FluxBundle): number | undefined {
   if (config.mode !== "detached-binary-lab") {
     return Math.max(0, flux.stellarPreTransit - flux.stellarVariability);
   }
-  return resolveDetachedBinaryBaselineFlux(config) as number;
+  return resolveDetachedBinaryBaselineFlux(config);
 }
 
 function relativeSky(

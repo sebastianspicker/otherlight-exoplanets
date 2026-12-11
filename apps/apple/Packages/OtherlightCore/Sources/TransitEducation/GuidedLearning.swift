@@ -101,7 +101,7 @@ public enum GuidedLearning {
     ]
   }
   /// Supplies the requested hint level without deriving content from learner responses.
-  public static func hint(for level: GuidedHintLevel, lessonID: String) -> String {
+  public static func hint(for level: GuidedHintLevel) -> String {
     switch level {
     case .l1: return "Inspect the timing and flux change."
     case .l2: return "Compare the feature with the projected geometry."

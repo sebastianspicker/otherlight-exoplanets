@@ -15,14 +15,7 @@ import {
   MAX_TRANSIT_GRID_RES,
   MIN_TRANSIT_GRID_RES,
 } from "../../../domain/model/transitComputeBudget";
-import {
-  HARD_INPUT_LIMITS,
-  readCheckbox,
-  readNumberInput,
-  readSelect,
-  sanitizeFinite,
-  sanitizePositive,
-} from "../inputs";
+import { HARD_INPUT_LIMITS, readCheckbox, readNumberInput, readSelect, sanitizeFinite } from "../inputs";
 import type { UiRefs } from "../../shell/refs";
 import {
   defaultPatchInputs,
@@ -40,8 +33,8 @@ function readCirclePatchFromUI(r: UiRefs, defaults: DefaultPatchInputs): Brightn
     shape: "circle",
     x: sanitizeFinite(readNumberInput(r.p1x, defaults.p1x), defaults.p1x),
     y: sanitizeFinite(readNumberInput(r.p1y, defaults.p1y), defaults.p1y),
-    r: sanitizePositive(readNumberInput(r.p1r, defaults.p1r), ...HARD_INPUT_LIMITS.p1r),
-    factor: sanitizePositive(readNumberInput(r.p1f, defaults.p1f), ...HARD_INPUT_LIMITS.p1f),
+    r: clamp(readNumberInput(r.p1r, defaults.p1r), ...HARD_INPUT_LIMITS.p1r),
+    factor: clamp(readNumberInput(r.p1f, defaults.p1f), ...HARD_INPUT_LIMITS.p1f),
   };
 }
 
@@ -50,17 +43,17 @@ function readEllipsePatchFromUI(r: UiRefs, defaults: DefaultPatchInputs): Bright
     shape: "ellipse",
     x: sanitizeFinite(readNumberInput(r.p2x, defaults.p2x), defaults.p2x),
     y: sanitizeFinite(readNumberInput(r.p2y, defaults.p2y), defaults.p2y),
-    rx: sanitizePositive(readNumberInput(r.p2rx, defaults.p2rx), ...HARD_INPUT_LIMITS.p2rx),
-    ry: sanitizePositive(readNumberInput(r.p2ry, defaults.p2ry), ...HARD_INPUT_LIMITS.p2ry),
+    rx: clamp(readNumberInput(r.p2rx, defaults.p2rx), ...HARD_INPUT_LIMITS.p2rx),
+    ry: clamp(readNumberInput(r.p2ry, defaults.p2ry), ...HARD_INPUT_LIMITS.p2ry),
     angle: sanitizeFinite(readNumberInput(r.p2angle, defaults.p2angle), defaults.p2angle),
-    factor: sanitizePositive(readNumberInput(r.p2f, defaults.p2f), ...HARD_INPUT_LIMITS.p2f),
+    factor: clamp(readNumberInput(r.p2f, defaults.p2f), ...HARD_INPUT_LIMITS.p2f),
   };
 }
 
 // Only enabled patch slots are read, so a scenario with one patch round-trips
 // without gaining the template's second patch.
 function buildPatchesFromUI(r: UiRefs): BrightnessPatch[] {
-  const defaults = defaultPatchInputs(sanitizePositive(readNumberInput(r.starR, 6.957e8), 1, 1e12));
+  const defaults = defaultPatchInputs(clamp(readNumberInput(r.starR, 6.957e8), 1, 1e12));
   const slots = patchSlotToggles(r);
   const patches: BrightnessPatch[] = [];
   if (isPatchSlotEnabled(slots.circle)) patches.push(readCirclePatchFromUI(r, defaults));
@@ -147,16 +140,12 @@ export function readPhotometryFromUI(next: BrowserScenarioDraft, r: UiRefs): voi
 }
 
 function readPhotometryBasics(ph: PhotometryParams, r: UiRefs): void {
-  ph.baselineFlux = sanitizePositive(
+  ph.baselineFlux = clamp(
     readNumberInput(r.baselineFlux, valueOr(ph.baselineFlux, 1)),
     ...HARD_INPUT_LIMITS.baselineFlux,
   );
   ph.gridRes = Math.floor(
-    sanitizePositive(
-      readNumberInput(r.gridRes, valueOr(ph.gridRes, 220)),
-      MIN_TRANSIT_GRID_RES,
-      MAX_TRANSIT_GRID_RES,
-    ),
+    clamp(readNumberInput(r.gridRes, valueOr(ph.gridRes, 220)), MIN_TRANSIT_GRID_RES, MAX_TRANSIT_GRID_RES),
   );
 }
 
@@ -185,12 +174,12 @@ function readSpotEvolutionFromUI(ph: PhotometryParams, r: UiRefs): void {
   const prev = valueOr(ph.spotEvolution, {});
   ph.spotEvolution = {
     enabled: true,
-    rotationPeriodSec: sanitizePositive(
+    rotationPeriodSec: clamp(
       readNumberInput(r.spotRotationPeriod, valueOr(prev.rotationPeriodSec, 20000)),
       ...HARD_INPUT_LIMITS.spotRotationPeriod,
     ),
     coverage: clamp(sanitizeFinite(readNumberInput(r.spotCoverage, valueOr(prev.coverage, 1)), 1), 0, 1),
-    lifetimeSec: sanitizePositive(
+    lifetimeSec: clamp(
       readNumberInput(r.spotLifetime, valueOr(prev.lifetimeSec, 0)),
       ...HARD_INPUT_LIMITS.spotLifetime,
     ),
@@ -210,26 +199,35 @@ function readPlanetPhaseFromUI(ph: PhotometryParams, r: UiRefs): void {
   }
 
   const prev = valueOr(ph.phaseCurve, EMPTY_PHASE_CURVE);
+  const lambertian = readCheckbox(r.planetLambertian);
+  // Spread first: fields without an input (thermalModel, clamp, ...) survive an Apply.
   ph.phaseCurve = {
+    ...prev,
+    reflModel: keptReflModel(prev, lambertian),
     enabled: true,
-    reflAmp: sanitizePositive(
+    reflAmp: clamp(
       readNumberInput(r.planetReflAmp, valueOr(prev.reflAmp, 0)),
       ...HARD_INPUT_LIMITS.planetReflAmp,
     ),
-    thermAmp: sanitizePositive(
+    thermAmp: clamp(
       readNumberInput(r.planetThermAmp, valueOr(prev.thermAmp, 0)),
       ...HARD_INPUT_LIMITS.planetThermAmp,
     ),
     reflOffset: sanitizeFinite(readNumberInput(r.planetReflOffset, valueOr(prev.reflOffset, 0)), 0),
     thermOffset: sanitizeFinite(readNumberInput(r.planetThermOffset, valueOr(prev.thermOffset, 0)), 0),
-    lambertian: readCheckbox(r.planetLambertian),
-    constant: sanitizePositive(
+    lambertian,
+    constant: clamp(
       readNumberInput(r.planetConstant, valueOr(prev.constant, 0)),
       ...HARD_INPUT_LIMITS.planetConstant,
     ),
     physicalScaling: prev.physicalScaling,
     thermalInertia: readPlanetThermalInertiaFromUI(prev, r),
   };
+}
+
+/** reflModel overrides the lambertian flag, so it is kept only while the checkbox still matches the load. */
+function keptReflModel(prev: PhaseCurveParams, lambertian: boolean): PhaseCurveParams["reflModel"] {
+  return lambertian === valueOr(prev.lambertian, true) ? prev.reflModel : undefined;
 }
 
 function readPlanetThermalInertiaFromUI(prev: PhaseCurveParams, r: UiRefs): ThermalInertiaParams | undefined {
@@ -265,7 +263,7 @@ function readThermalInertiaFromUI(
     enabled: true,
     albedo: clamp(sanitizeFinite(readNumberInput(refs.albedo, valueOr(prev.albedo, 0)), 0), 0, 1),
     emissivity: clamp(sanitizeFinite(readNumberInput(refs.emissivity, valueOr(prev.emissivity, 1)), 1), 0, 1),
-    thermalTimescaleSec: sanitizePositive(
+    thermalTimescaleSec: clamp(
       readNumberInput(refs.timescale, valueOr(prev.thermalTimescaleSec, 0)),
       ...HARD_INPUT_LIMITS.planetThermalTimescale, // moon shares the same bound
     ),
@@ -285,16 +283,17 @@ function readForwardScatteringFromUI(ph: PhotometryParams, r: UiRefs): void {
 
   const prev = valueOr(ph.forwardScattering, {});
   ph.forwardScattering = {
+    ...prev,
     enabled: true,
-    amp: sanitizePositive(readNumberInput(r.fsAmp, valueOr(prev.amp, 0)), ...HARD_INPUT_LIMITS.fsAmp),
+    amp: clamp(readNumberInput(r.fsAmp, valueOr(prev.amp, 0)), ...HARD_INPUT_LIMITS.fsAmp),
     g: clamp(sanitizeFinite(readNumberInput(r.fsG, valueOr(prev.g, 0.8)), 0.8), -0.999, 0.999),
-    sigmaPhase: sanitizePositive(
+    sigmaPhase: clamp(
       readNumberInput(r.fsSigma, valueOr(prev.sigmaPhase, 0.12)),
       ...HARD_INPUT_LIMITS.fsSigma,
     ),
     phaseOffset: sanitizeFinite(readNumberInput(r.fsOffset, valueOr(prev.phaseOffset, 0)), 0),
     gateWhenBehindStar: readCheckbox(r.fsGateBehind),
-    clampNonNegative: true,
+    clampNonNegative: valueOr(prev.clampNonNegative, true),
   };
 }
 
@@ -307,12 +306,13 @@ function readAtmosphereTransmissionFromUI(ph: PhotometryParams, r: UiRefs): void
   const prev = valueOr(ph.atmosphereTransmission, {});
   const { lambdaNm, tauScale } = normalizeAtmosphereSpectralInputs(r);
   ph.atmosphereTransmission = {
+    ...prev,
     enabled: true,
-    target: "planet",
+    target: valueOr(prev.target, "planet"),
     kind: readSelect(r.atmKind, "hard") as AtmosphereTransmissionParams["kind"],
-    r0: sanitizePositive(readNumberInput(r.atmR0, valueOr(prev.r0, 0)), ...HARD_INPUT_LIMITS.atmR0),
-    H: sanitizePositive(readNumberInput(r.atmH, valueOr(prev.H, 0)), ...HARD_INPUT_LIMITS.atmH),
-    tau0: sanitizePositive(readNumberInput(r.atmTau0, valueOr(prev.tau0, 0)), ...HARD_INPUT_LIMITS.atmTau0),
+    r0: clamp(readNumberInput(r.atmR0, valueOr(prev.r0, 0)), ...HARD_INPUT_LIMITS.atmR0),
+    H: clamp(readNumberInput(r.atmH, valueOr(prev.H, 0)), ...HARD_INPUT_LIMITS.atmH),
+    tau0: clamp(readNumberInput(r.atmTau0, valueOr(prev.tau0, 0)), ...HARD_INPUT_LIMITS.atmTau0),
     lambdaNm,
     tauScale,
   };
@@ -325,19 +325,22 @@ function readMoonPhaseFromUI(next: BrowserScenarioDraft, ph: PhotometryParams, r
   }
 
   const prev = valueOr(ph.moonPhaseCurve, EMPTY_PHASE_CURVE);
+  const lambertian = readCheckbox(r.moonLambertian);
   ph.moonPhaseCurve = {
+    ...prev,
+    reflModel: keptReflModel(prev, lambertian),
     enabled: true,
-    reflAmp: sanitizePositive(
+    reflAmp: clamp(
       readNumberInput(r.moonReflAmp, valueOr(prev.reflAmp, 0)),
       ...HARD_INPUT_LIMITS.moonReflAmp,
     ),
-    thermAmp: sanitizePositive(
+    thermAmp: clamp(
       readNumberInput(r.moonThermAmp, valueOr(prev.thermAmp, 0)),
       ...HARD_INPUT_LIMITS.moonThermAmp,
     ),
     reflOffset: valueOr(prev.reflOffset, 0),
     thermOffset: valueOr(prev.thermOffset, 0),
-    lambertian: readCheckbox(r.moonLambertian),
+    lambertian,
     physicalScaling: prev.physicalScaling,
     thermalInertia: readMoonThermalInertiaFromUI(prev, r),
   };
@@ -349,12 +352,12 @@ function readSmearingFromUI(ph: PhotometryParams, r: UiRefs): void {
     ph.nSubsamples = 1;
     return;
   }
-  ph.cadenceSec = sanitizePositive(
+  ph.cadenceSec = clamp(
     readNumberInput(r.cadenceSec, valueOr(ph.cadenceSec, 60)),
     ...HARD_INPUT_LIMITS.cadenceSec,
   );
   ph.nSubsamples = Math.floor(
-    sanitizePositive(readNumberInput(r.nSubsamples, valueOr(ph.nSubsamples, 9)), 1, MAX_SMEARING_SUBSAMPLES),
+    clamp(readNumberInput(r.nSubsamples, valueOr(ph.nSubsamples, 9)), 1, MAX_SMEARING_SUBSAMPLES),
   );
 }
 
@@ -375,7 +378,7 @@ function readStellarVariabilityFromUI(ph: PhotometryParams, r: UiRefs): void {
       readNumberInput(r.ellipsoidalOffset, valueOr(prev.ellipsoidalOffset, 0)),
       0,
     ),
-    constant: sanitizePositive(
+    constant: clamp(
       readNumberInput(r.varConstant, valueOr(prev.constant, 0)),
       ...HARD_INPUT_LIMITS.varConstant,
     ),

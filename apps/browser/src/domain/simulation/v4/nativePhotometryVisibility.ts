@@ -1,4 +1,5 @@
 /** Computes native V4 geometric overlap and stellar visibility. */
+import { limbDarkenedCircleVisibility } from "../../photometry/limbDarkenedCircleTransit";
 import { clamp01, clamp11 } from "../../model/units";
 import { integrateDiskMidpointShapes } from "../../photometry/diskMidpoint";
 import { clampGridRes, DEFAULT_TRANSIT_GRID_RES, type CircleOcculter } from "../../photometry/occulterCircle";
@@ -90,10 +91,8 @@ export function starVisibilityFromOcculters(
   const allOpaque = occulters.every(
     (occulter, index) => !occulter.transmissionAtRadius && opacities[index] >= 1 - 1e-12,
   );
-  if (allOpaque && !limbDarkeningLaw && !brightnessPatches?.length && occulters.length === 1) {
-    const occulter = occulters[0];
-    const distance = Math.hypot(occulter.sky.x - star.sky.x, occulter.sky.y - star.sky.y);
-    return clamp01(1 - circleOverlapArea(1, occulter.r / star.r, distance / star.r) / Math.PI);
+  if (allOpaque && !brightnessPatches?.length && occulters.length === 1) {
+    return singleCircleVisibility(star, occulters[0], limbDarkeningLaw);
   }
   if (limbDarkeningLaw && allOpaque) {
     return fluxLimbDarkenedDiskDetailed({
@@ -111,6 +110,17 @@ export function starVisibilityFromOcculters(
     brightnessPatches,
     gridRes: config.photometry?.gridRes,
   });
+}
+
+/** One opaque circle: the exact overlap on a uniform star, a radial integral on a limb-darkened one. */
+function singleCircleVisibility(
+  star: VisibilityStar,
+  occulter: VisibilityOcculter,
+  law: ReturnType<typeof resolveStarLimbDarkeningLaw>,
+): number {
+  const p = occulter.r / star.r;
+  const d = Math.hypot(occulter.sky.x - star.sky.x, occulter.sky.y - star.sky.y) / star.r;
+  return law ? limbDarkenedCircleVisibility(p, d, law) : clamp01(1 - circleOverlapArea(1, p, d) / Math.PI);
 }
 
 /** Integrates each common spectral channel after composing its foreground masks. */
@@ -172,6 +182,12 @@ function spectralVisibilityByBand(
   return clamp01(broadbandVisibility);
 }
 
+// The un-occulted reference depends only on the star radius, grid, limb darkening and patch list.
+// Static patches keep the config's array (evolving ones get a new array per time), so the
+// reference is integrated once per scenario instead of once per in-transit frame.
+const NO_PATCHES: object = {};
+const referenceIntegrals = new WeakMap<object, Map<string, number>>();
+
 /**
  * Mixed-shape path used when any occulter carries a ring or an oblate silhouette. Opaque disks
  * (circles, or ellipses for oblate bodies) and ring annuli go
@@ -206,12 +222,19 @@ const starVisibilityWithShapeOcculters = (args: {
     else transmissive.push(...transmissiveOccultersForStar(star, [occulter], [opacities[index]]));
   });
   const gridRes = clampGridRes(args.gridRes, DEFAULT_TRANSIT_GRID_RES);
-  const reference = integrateDiskMidpointShapes({
-    rStar: star.r,
-    occulters: [],
-    gridRes,
-    intensityAt: ({ x, y, mu }) => surfaceIntensity(x, y, mu),
-  }).total;
+  const referenceKey = `${star.r}|${gridRes}|${JSON.stringify(limbDarkeningLaw ?? null)}`;
+  const references =
+    referenceIntegrals.get(args.brightnessPatches ?? NO_PATCHES) ?? new Map<string, number>();
+  referenceIntegrals.set(args.brightnessPatches ?? NO_PATCHES, references);
+  const reference =
+    references.get(referenceKey) ??
+    integrateDiskMidpointShapes({
+      rStar: star.r,
+      occulters: [],
+      gridRes,
+      intensityAt: ({ x, y, mu }) => surfaceIntensity(x, y, mu),
+    }).total;
+  references.set(referenceKey, reference);
   const occulted = integrateDiskMidpointShapes({
     rStar: star.r,
     occulters: shapes,

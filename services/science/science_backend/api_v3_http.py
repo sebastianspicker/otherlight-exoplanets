@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 from .api_v2_dataset_validation import MAX_DATASET_BYTES, parse_dataset_bytes
 from .api_v2_http import read_checked_body
 from .errors import CapabilityUnavailableError
-from .research_contracts import RESOURCE_SCHEMAS
+from .research_contracts import MAX_BASELINE_JULIAN_YEARS, MAX_BODIES, RESOURCE_SCHEMAS
 from .research_store import ResearchStore
 
 
@@ -31,8 +32,8 @@ def capabilities(store: ResearchStore) -> dict[str, Any]:
             "maxObjectBytes": MAX_DATASET_BYTES,
             "maxStoredBytes": store.max_bytes,
             "maxObjects": store.max_objects,
-            "maxBodies": 8,
-            "maxBaselineJulianYears": 30,
+            "maxBodies": MAX_BODIES,
+            "maxBaselineJulianYears": MAX_BASELINE_JULIAN_YEARS,
         },
         "legacyExecution": "retained-until-client-cutover",
     }
@@ -46,14 +47,17 @@ def register_v3_routes(app: Any, store: ResearchStore, request_type: Any) -> Non
     from fastapi.responses import JSONResponse, Response
     from starlette.concurrency import run_in_threadpool
 
+    # Like the V2 import slot: one parse at a time, so parallel uploads cannot multiply memory.
+    parse_slot = asyncio.Semaphore(1)
+
     @app.get("/v3/capabilities")
     def v3_capabilities():
         return capabilities(store)
 
     async def put_source(request: Any):
-        descriptor, created = await run_in_threadpool(
-            store.put_source, await _body(request, b"application/octet-stream")
-        )
+        body = await _body(request, b"application/octet-stream")
+        async with parse_slot:
+            descriptor, created = await run_in_threadpool(store.put_source, body)
         return JSONResponse(descriptor, status_code=201 if created else 200)
 
     put_source.__annotations__["request"] = request_type
@@ -72,13 +76,13 @@ def register_v3_routes(app: Any, store: ResearchStore, request_type: Any) -> Non
             )
 
     for kind in RESOURCE_SCHEMAS:
-        _register_resource(app, store, request_type, kind)
+        _register_resource(app, store, request_type, kind, parse_slot)
 
     async def submit_job(request: Any):
-        payload = await run_in_threadpool(
-            parse_dataset_bytes, await _body(request, b"application/json")
-        )
-        await run_in_threadpool(store.validate_job_inputs, payload)
+        body = await _body(request, b"application/json")
+        async with parse_slot:
+            payload = await run_in_threadpool(parse_dataset_bytes, body)
+            await run_in_threadpool(store.validate_job_inputs, payload)
         raise CapabilityUnavailableError(
             "V7 joint forward models have not been qualified; no job was created"
         )
@@ -94,15 +98,19 @@ def register_v3_routes(app: Any, store: ResearchStore, request_type: Any) -> Non
 
 
 def _register_resource(
-    app: Any, store: ResearchStore, request_type: Any, kind: str
+    app: Any,
+    store: ResearchStore,
+    request_type: Any,
+    kind: str,
+    parse_slot: asyncio.Semaphore,
 ) -> None:
     from fastapi.responses import JSONResponse, Response
     from starlette.concurrency import run_in_threadpool
 
     async def put_resource(request: Any):
-        descriptor, created = await run_in_threadpool(
-            store.put, kind, await _body(request, b"application/json")
-        )
+        body = await _body(request, b"application/json")
+        async with parse_slot:
+            descriptor, created = await run_in_threadpool(store.put, kind, body)
         return JSONResponse(descriptor, status_code=201 if created else 200)
 
     def get_resource(digest: str):

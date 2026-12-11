@@ -14,17 +14,11 @@ export const SOURCE_ROOTS = [
 
 export const SOURCE_EXTENSIONS = new Set([".ts", ".js", ".mjs", ".py", ".swift", ".css", ".sh"]);
 
+/** Never production source, at any depth. */
 export const EXCLUDED_DIRECTORY_NAMES = new Set([
   "test",
   "tests",
   "__tests__",
-  "generated",
-  "vendor",
-  "contracts",
-  "schema",
-  "schemas",
-  "data",
-  "fixtures",
   "node_modules",
   "dist",
   "pages-dist",
@@ -35,4 +29,15 @@ export const EXCLUDED_DIRECTORY_NAMES = new Set([
   ".build",
   ".swiftpm",
   "DerivedData",
+]);
+
+/** Excluded only directly under a source root, so a nested `domain/data/` folder is still checked. */
+export const TOP_LEVEL_EXCLUDED_DIRECTORY_NAMES = new Set([
+  "generated",
+  "vendor",
+  "contracts",
+  "schema",
+  "schemas",
+  "data",
+  "fixtures",
 ]);

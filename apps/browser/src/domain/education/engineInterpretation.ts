@@ -79,6 +79,13 @@ function interpretKepler(
 }
 
 function interpretMoonGeometry(signals: NumericSignals): DidacticInterpretation {
+  if (!Number.isFinite(signals.moonContactLimit)) {
+    return {
+      headline: "This scenario has no moon yet.",
+      observation: "Without a moon there is no moon impact parameter to compare with the stellar disk.",
+      nextAction: "Enable the moon, then bring it in front of the star.",
+    };
+  }
   return signals.bMoon < signals.moonContactLimit
     ? {
         headline: "The moon is now in front-of-star geometry.",
@@ -182,6 +189,13 @@ function interpretCurveReading(signals: NumericSignals): DidacticInterpretation 
 }
 
 function interpretLimbDarkening(signals: NumericSignals): DidacticInterpretation {
+  if (!Number.isFinite(signals.transitCurvatureRatio)) {
+    return {
+      headline: "There is no transit chord to read limb darkening from.",
+      observation: "The planet does not cross the stellar disk, so the transit bottom has no shape yet.",
+      nextAction: "Raise the planet inclination until the planet passes in front of the star.",
+    };
+  }
   return signals.transitCurvatureRatio >= 1.05
     ? {
         headline: "The transit bottom is visibly rounded by limb darkening.",

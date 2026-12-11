@@ -24,9 +24,7 @@ export type FigureInk = {
   traceA: string;
   traceB: string;
   caution: string;
-  fault: string;
   chip: string;
-  chipRule: string;
 };
 
 /** The figure ground is the panel surface (`--surface`) so the canvas sits flush in its panel. */
@@ -41,17 +39,13 @@ const FIGURE: FigureInk = {
   traceA: "#e9ecf2",
   traceB: "#8ab4ff",
   caution: "#e8c26e",
-  fault: "#ff8f86",
   chip: "rgba(13, 16, 23, 0.92)",
-  chipRule: "rgba(160, 176, 214, 0.3)",
 };
 
 /** The sky plate (`--plate`): the deepest surface. */
 export const PLATE_INK = {
   sky: "#03050a",
   skyGlow: "#0a1020",
-  ink: "#dfe4ee",
-  ink3: "#7f899e",
   traceA: "#dfe4ee",
   traceB: "#8ab4ff",
 } as const;

@@ -20,10 +20,8 @@ export const selectedHintLevel = (refs: UiRefs): HintLevel => {
   return "L1";
 };
 
-export const resolveHintsForLevel = (signals: DidacticSignals | undefined, level: HintLevel): string[] => {
-  if (!signals?.hintLevels) return signals?.hints ?? [];
-  return signals.hintLevels[level] ?? [];
-};
+export const resolveHintsForLevel = (signals: DidacticSignals | undefined, level: HintLevel): string[] =>
+  signals?.hintLevels?.[level] ?? [];
 
 export const renderLessonHeader = (refs: UiRefs, signals: DidacticSignals | undefined): void => {
   if (refs.didLessonStatus) refs.didLessonStatus.textContent = lessonStatusText(signals);

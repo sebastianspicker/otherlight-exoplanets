@@ -17,6 +17,7 @@ extension EducationSession {
       playbackTask?.cancel()
       playbackTask = nil
       generation += 1
+      acceptedGenerationFloor = generation
       calculationStatus = "Paused"
     }
   }
@@ -99,8 +100,28 @@ extension EducationSession {
   /// Reports whether calculations and playback may consume rendering resources.
   private var isRenderingActive: Bool { hasStarted && isSceneActive && !isOccluded }
 
-  /// Submits a generation-tagged calculation only while rendering activity is permitted.
-  func requestCalculation(refreshSeries: Bool, announcesWork: Bool = true) {
+  /// The current scenario's playback policy. Its transit focus costs about 160 Kepler evaluations,
+  /// so it is recomputed when the scenario changes instead of several times per playback tick.
+  var playbackPolicy: PlaybackClockPolicy {
+    if let cache = playbackPolicyCache, cache.scenario == scenario { return cache.policy }
+    let policy = PlaybackClockPolicy(scenario: scenario)
+    playbackPolicyCache = (scenario, policy)
+    return policy
+  }
+
+  /// Captures the current calculation inputs, centred on the cached transit focus.
+  private func currentRequestBuilder() -> CalculationRequestBuilder {
+    CalculationRequestBuilder(
+      generation: generation, seriesRevision: seriesRevision, scenario: scenario,
+      sampleCount: sampleCount, timeSeconds: simulationTimeSeconds, runtimeMode: runtimeMode,
+      referenceSubsteps: referenceSubsteps, centerSeconds: playbackPolicy.centerSeconds)
+  }
+
+  /// Submits a generation-tagged calculation only while rendering activity is permitted. A playback
+  /// tick leaves older in-flight outcomes acceptable, so a frame slower than a tick still shows.
+  func requestCalculation(
+    refreshSeries: Bool, announcesWork: Bool = true, isPlaybackTick: Bool = false
+  ) {
     if refreshSeries {
       seriesRevision += 1
       // The old frame remains visible during recalculation, but it must not be exported with
@@ -109,13 +130,10 @@ extension EducationSession {
     }
     guard isRenderingActive else { return }
     generation += 1
+    if !isPlaybackTick { acceptedGenerationFloor = generation }
     displayState = frame == nil ? .loading : .ready
     if announcesWork, !isRunning { calculationStatus = "Calculating…" }
-    let request = CalculationRequestBuilder(
-      generation: generation, seriesRevision: seriesRevision, scenario: scenario,
-      sampleCount: sampleCount, timeSeconds: simulationTimeSeconds, runtimeMode: runtimeMode,
-      referenceSubsteps: referenceSubsteps
-    ).build()
+    let request = currentRequestBuilder().build()
     Task { [weak self] in
       guard let self else { return }
       await runtime.submit(request) { [weak self] outcome in self?.receive(outcome) }
@@ -129,11 +147,10 @@ extension EducationSession {
     cadenceWindowStart = nil
     acceptedFramesInCadenceWindow = 0
     Self.logger.info("Playback started")
-    let playbackScenario = scenario
+    let policy = playbackPolicy
     playbackTask = Task { [weak self] in
       let clock = ContinuousClock()
       var previousTick = clock.now
-      let policy = PlaybackClockPolicy(scenario: playbackScenario)
       var nextTick = previousTick.advanced(by: PlaybackClockPolicy.interval)
       while !Task.isCancelled {
         do {
@@ -147,14 +164,14 @@ extension EducationSession {
         nextTick = policy.nextTick(after: nextTick, now: now)
         guard let self, self.isRunning, self.isRenderingActive else { return }
         self.advancePlayback(byRealSeconds: EducationHistoryPolicy.seconds(elapsed))
-        self.requestCalculation(refreshSeries: false, announcesWork: false)
+        self.requestCalculation(refreshSeries: false, announcesWork: false, isPlaybackTick: true)
       }
     }
   }
 
   /// Advances simulation time through the policy so elapsed time stays bounded.
   private func advancePlayback(byRealSeconds elapsedSeconds: Double) {
-    simulationTimeSeconds = PlaybackClockPolicy(scenario: scenario).advancedTime(
+    simulationTimeSeconds = playbackPolicy.advancedTime(
       from: simulationTimeSeconds, elapsedSeconds: elapsedSeconds, speed: playbackSpeed)
   }
 
@@ -168,6 +185,7 @@ extension EducationSession {
     playbackTask = nil
     if !isActive {
       generation += 1
+      acceptedGenerationFloor = generation
       if isRunning { calculationStatus = "Paused while hidden" }
       Self.logger.info("Rendering suspended")
       Task { await runtime.setPaused(true, activityRevision: revision) }
@@ -186,15 +204,18 @@ extension EducationSession {
     }
   }
 
-  /// Accepts only current, active results so stale actor deliveries cannot mutate UI state.
+  /// Accepts only results newer than the shown frame and not older than the last invalidation.
+  nonisolated static func accepts(generation: Int, floor: Int, shownGeneration: Int?) -> Bool {
+    generation >= floor && generation > shownGeneration ?? Int.min
+  }
+
+  /// Applies an actor delivery only when it is acceptable, current in series, and active.
   private func receive(_ outcome: CalculationOutcome) {
-    guard outcome.generation == generation,
-      outcome.seriesKey
-        == CalculationRequestBuilder(
-          generation: generation, seriesRevision: seriesRevision, scenario: scenario,
-          sampleCount: sampleCount, timeSeconds: simulationTimeSeconds, runtimeMode: runtimeMode,
-          referenceSubsteps: referenceSubsteps
-        ).build().seriesKey,
+    guard
+      Self.accepts(
+        generation: outcome.generation, floor: acceptedGenerationFloor,
+        shownGeneration: frame?.generation),
+      outcome.seriesKey == currentRequestBuilder().build().seriesKey,
       isRenderingActive
     else { return }
     switch outcome {

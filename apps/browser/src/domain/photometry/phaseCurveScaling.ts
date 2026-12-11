@@ -14,11 +14,11 @@ type PhaseCurveScales = {
   thermScale: number;
 };
 
-function finiteOrDefault(value: number | undefined, fallback: number): number {
+export function finiteOrDefault(value: number | undefined, fallback: number): number {
   return isFiniteNumber(value) ? value : fallback;
 }
 
-function nonNegativeFiniteOrZero(value: number | undefined): number {
+export function nonNegativeFiniteOrZero(value: number | undefined): number {
   return isFiniteNumber(value) ? Math.max(0, value) : 0;
 }
 
@@ -42,32 +42,27 @@ export function phaseCurvePhysicalScales(
   };
 }
 
+/**
+ * The advanced thermal model is the thermal-inertia path with albedo 0 and emissivity 1: `tauSec`
+ * lags and damps the phase variation, `redistribution` (default 0) is the night-side floor.
+ * `thermAmp` is already the body's flux ratio, so no extra irradiation factor applies.
+ */
 export function effectiveThermalInertia(
   norm: NormalizedPhaseCurveModel,
   thermalModelAdvanced: BodyPhaseFluxParams["thermalModelAdvanced"],
 ): NormalizedThermalInertia {
-  return thermalModelAdvanced?.enabled ? { ...norm.thermalInertia, enabled: false } : norm.thermalInertia;
+  if (!thermalModelAdvanced?.enabled) return norm.thermalInertia;
+  return {
+    enabled: true,
+    albedo: 0,
+    emissivity: 1,
+    tauSec: nonNegativeFiniteOrZero(thermalModelAdvanced.tauSec),
+    redistribution: clamp01(finiteOrDefault(thermalModelAdvanced.redistribution, 0)),
+  };
 }
 
-function advancedThermalPeriod(value: number | undefined): number | undefined {
-  return Number.isFinite(value) && (value as number) > 0 ? (value as number) : undefined;
-}
-
-function advancedThermalResponse(period: number | undefined, tau: number): number {
-  return period && tau > 0 ? 1 / Math.sqrt(1 + Math.pow((2 * Math.PI * tau) / period, 2)) : 1;
-}
-
-function advancedIrradiationScale(rStarRadius: number | undefined, rBodyDistance: number): number {
-  return rStarRadius && rBodyDistance > 0 ? (rStarRadius * rStarRadius) / (rBodyDistance * rBodyDistance) : 1;
-}
-
+/** `equilibriumScale` multiplies the thermal flux of the advanced model. */
 export function thermalAdvancedBoost(params: BodyPhaseFluxParams): number {
   const adv = params.thermalModelAdvanced;
-  if (!adv?.enabled) return 1;
-  const eqScale = Math.max(0, finiteOrDefault(adv.equilibriumScale, 1));
-  const redistribution = clamp01(finiteOrDefault(adv.redistribution, 0.5));
-  const tau = nonNegativeFiniteOrZero(adv.tauSec);
-  const response = advancedThermalResponse(advancedThermalPeriod(params.orbitPeriodSec), tau);
-  const irr = advancedIrradiationScale(positiveFiniteOrUndefined(params.rStarRadius), vLen(params.rBody));
-  return Math.max(0, redistribution + (1 - redistribution) * eqScale * irr * response);
+  return adv?.enabled ? Math.max(0, finiteOrDefault(adv.equilibriumScale, 1)) : 1;
 }

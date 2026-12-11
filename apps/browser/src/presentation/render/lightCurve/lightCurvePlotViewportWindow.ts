@@ -22,14 +22,6 @@ export function fallbackWindowStart(n: number, opts: ResolvedLightCurvePlotOptio
   return Math.max(0, n - fallbackWindow);
 }
 
-export function canUseLiveTimeWindow(
-  state: LightCurveHistoryState,
-  opts: ResolvedLightCurvePlotOptions,
-  n: number,
-): boolean {
-  return opts.xMode === "time" && state.t.length - state.startIndex === n;
-}
-
 export function fallbackVisibleWindow(
   start: number,
   end: number,

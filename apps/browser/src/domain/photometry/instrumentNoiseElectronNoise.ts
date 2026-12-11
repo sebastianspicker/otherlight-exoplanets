@@ -15,9 +15,11 @@ export function applyElectronNoise(
   if (!scale) return fluxPreNoise;
   const atmosphere = cfg.observer?.enabled ? cfg.observer.atmosphere : undefined;
   const skyCfg = atmosphere?.enabled ? atmosphere.skyBackground : undefined;
+  const meanSkyElectrons = meanSkyBackgroundElectrons(skyCfg, scale.exposureSec);
+  // With no electron-level term the stage is the identity: skip its clamp at zero electrons.
+  if (!hasElectronTerm(cfg, meanSkyElectrons)) return fluxPreNoise;
   const meanElectrons =
     Math.max(0, fluxPreNoise) * scale.throughput * scale.ePerFluxPerSec * scale.exposureSec;
-  const meanSkyElectrons = meanSkyBackgroundElectrons(skyCfg, scale.exposureSec);
   const skyResidualFraction = clamp(toFiniteNumber(skyCfg?.subtractionResidualFraction, 0), 0, 1);
   let electrons = applyPhotonAndSkyNoise(state, cfg, meanElectrons, meanSkyElectrons, skyResidualFraction);
   electrons = applyReadNoise(state, cfg.readNoise, electrons);
@@ -25,6 +27,10 @@ export function applyElectronNoise(
   const denom = scale.throughput * scale.ePerFluxPerSec * scale.exposureSec;
   return denom > 0 ? electrons / denom : fluxPreNoise;
 }
+
+const hasElectronTerm = (cfg: InstrumentNoiseSystematicsParams, meanSkyElectrons: number): boolean =>
+  Boolean(cfg.photonNoise?.enabled || cfg.readNoise?.enabled || cfg.detector?.enabled) ||
+  meanSkyElectrons > 0;
 
 const resolveElectronScale = (cfg: InstrumentNoiseSystematicsParams): ElectronScale | undefined => {
   const throughput = toFiniteNonNeg(cfg.throughput, 1);

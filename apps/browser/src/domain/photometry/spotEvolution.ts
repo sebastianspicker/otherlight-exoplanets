@@ -108,6 +108,28 @@ export function evolveBrightnessPatches(args: {
   return out;
 }
 
+// The unpatched disk depends only on radius, law and grid, so one entry serves every step of a run.
+let unpatchedCache: { key: string; total: number } | undefined;
+
+function unpatchedDiskFlux(
+  rStar: number,
+  law: LimbDarkeningLaw | undefined,
+  gridRes: number,
+  intensity: (mu: number) => number,
+): number {
+  const key = `${rStar}|${gridRes}|${JSON.stringify(law ?? null)}`;
+  if (unpatchedCache?.key !== key) {
+    const total = integrateDiskMidpoint({
+      rStar,
+      occulters: [],
+      gridRes,
+      intensityAt: ({ mu }) => intensity(mu),
+    }).total;
+    unpatchedCache = { key, total };
+  }
+  return unpatchedCache.total;
+}
+
 /**
  * Disk-integrated flux of the patched star relative to the same star without patches,
  * S = ∫ I(mu) P dA / ∫ I(mu) dA. Returns 1 without valid patches or for a degenerate disk.
@@ -123,12 +145,7 @@ export function spottedDiskFluxFactor(args: {
   const law = args.limbDarkeningLaw;
   const intensity = (mu: number): number => (law ? intensityNonNegative(mu, law) : 1);
   const gridRes = clampGridRes(args.gridRes, DEFAULT_TRANSIT_GRID_RES);
-  const unpatched = integrateDiskMidpoint({
-    rStar: args.rStar,
-    occulters: [],
-    gridRes,
-    intensityAt: ({ mu }) => intensity(mu),
-  }).total;
+  const unpatched = unpatchedDiskFlux(args.rStar, law, gridRes, intensity);
   if (!(unpatched > 1e-12)) return 1;
   const patched = integrateDiskMidpoint({
     rStar: args.rStar,

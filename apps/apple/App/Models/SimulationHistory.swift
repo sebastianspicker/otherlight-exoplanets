@@ -16,7 +16,11 @@ struct LightCurveHistory: Sendable {
   /// Inserts or replaces a finite sample while preserving chronological capacity bounds.
   mutating func append(timeSeconds: Double, flux: Double) {
     guard timeSeconds.isFinite, flux.isFinite else { return }
-    clearedSamples = nil
+    // Re-recording a cleared frame is not new data, so it neither refills nor drops the undo.
+    if let clearedSamples {
+      if clearedSamples.contains(where: { $0.timeSeconds == timeSeconds }) { return }
+      self.clearedSamples = nil
+    }
     if let index = samples.firstIndex(where: { $0.timeSeconds == timeSeconds }) {
       samples[index] = .init(timeSeconds: timeSeconds, flux: flux)
     } else if let index = samples.firstIndex(where: { $0.timeSeconds > timeSeconds }) {
@@ -74,19 +78,34 @@ struct LinearEphemeris: Sendable, Equatable {
 /// Maintains bounded per-body timing diagnostics and a single clear undo snapshot.
 struct TransitEventHistory: Sendable {
   static let capacityPerBody = 128
+  /// A moon centre is re-solved from a seed inside each new window, so one transit can differ by
+  /// about 1 ms between series; centres this close are the same event (the Browser floor is 0.5 s).
+  static let sameEventToleranceSeconds = 0.5
   private(set) var events: [TransitBody: [TransitEvent]] = [:]
   private var clearedEvents: [TransitBody: [TransitEvent]]?
+  /// Newest cleared centre per body; the frame policy re-emits older centres, which stay cleared.
+  private var clearedThrough: [TransitBody: Double] = [:]
 
   /// Adds a completed finite event, replacing duplicate centers and enforcing capacity.
   mutating func append(_ event: TransitEvent, currentTimeSeconds: Double) {
     guard currentTimeSeconds.isFinite, event.centerSeconds.isFinite, event.observedFlux.isFinite,
       event.centerSeconds <= currentTimeSeconds
     else { return }
-    clearedEvents = nil
+    if let floor = clearedThrough[event.body] {
+      // Time moved back before the clear (reset or jump), so replayed transits are new again.
+      if currentTimeSeconds < floor {
+        clearedThrough[event.body] = nil
+      } else if event.centerSeconds <= floor + Self.sameEventToleranceSeconds {
+        return
+      }
+    }
     var bodyEvents = events[event.body, default: []]
-    if let index = bodyEvents.firstIndex(where: { $0.centerSeconds == event.centerSeconds }) {
+    if let index = bodyEvents.firstIndex(where: {
+      abs($0.centerSeconds - event.centerSeconds) <= Self.sameEventToleranceSeconds
+    }) {
       bodyEvents[index] = event
     } else {
+      clearedEvents = nil
       bodyEvents.append(event)
       bodyEvents.sort { $0.centerSeconds < $1.centerSeconds }
     }
@@ -137,20 +156,17 @@ struct TransitEventHistory: Sendable {
       ($0, ($1.centerSeconds - ephemeris.predictedCenter(for: $0)) * 1_000)
     }
   }
-  /// Returns the newest O-C residual for concise presentation.
-  func latestResidualMilliseconds(for body: TransitBody) -> Double? {
-    residualMilliseconds(for: body).last?.milliseconds
-  }
-  /// Calculates RMS O-C residual magnitude when the body has timing data.
-  func rmsResidualMilliseconds(for body: TransitBody) -> Double? {
+  /// Returns the newest and the RMS O-C residual from one ephemeris fit.
+  func residualSummaryMilliseconds(for body: TransitBody) -> (latest: Double?, rms: Double?) {
     let values = residualMilliseconds(for: body).map(\.milliseconds)
-    guard !values.isEmpty else { return nil }
-    return sqrt(values.reduce(0) { $0 + $1 * $1 } / Double(values.count))
+    guard !values.isEmpty else { return (nil, nil) }
+    return (values.last, sqrt(values.reduce(0) { $0 + $1 * $1 } / Double(values.count)))
   }
   /// Clears all event histories while retaining one undo snapshot.
   mutating func clear() {
     guard !events.isEmpty else { return }
     clearedEvents = events
+    clearedThrough.merge(events.compactMapValues { $0.last?.centerSeconds }) { max($0, $1) }
     events = [:]
   }
   /// Restores the most recently cleared event histories, if available.
@@ -158,11 +174,13 @@ struct TransitEventHistory: Sendable {
     guard let clearedEvents else { return }
     events = clearedEvents
     self.clearedEvents = nil
+    clearedThrough = [:]
   }
   /// Discards event and undo history when it must not cross scenarios.
   mutating func reset() {
     events = [:]
     clearedEvents = nil
+    clearedThrough = [:]
   }
   /// Serializes per-body timing diagnostics using the O-C CSV schema.
   var csv: String {

@@ -156,8 +156,8 @@ public enum LessonEvaluator {
         message: "Moon geometry is available.")
     case "limb-darkening-lab":
       check = .init(
-        id: "occultation", passed: step.renderSignals.occultedFraction >= 0,
-        message: "Limb-aware flux was calculated.")
+        id: "occultation", passed: step.renderSignals.occultedFraction > 0,
+        message: "A transit is crossing the limb-darkened disk.")
     default: check = .init(id: "unknown-lesson", passed: false, message: "Unknown lesson.")
     }
     return .init(lessonID: lessonID, checks: [check])
