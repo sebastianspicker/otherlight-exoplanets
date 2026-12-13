@@ -19,7 +19,7 @@ test = [
   "httpx2==2.12.0",
   "ruff==0.15.20",
   "pyright==1.1.414",
-  "lizard==1.24.1",
+  "lizard==1.26.1",
 ]
 dev = [
   "scipy==1.18.0",
@@ -31,7 +31,7 @@ dev = [
   "httpx2==2.12.0",
   "ruff==0.15.20",
   "pyright==1.1.414",
-  "lizard==1.24.1",
+  "lizard==1.26.1",
 ]
 
 [tool.hatch.version]
