@@ -11,7 +11,7 @@ license = { text = "MIT" }
 dependencies = []
 
 [project.optional-dependencies]
-integrator = ["scipy==1.18.0", "numpy==2.5.2"]
+integrator = ["scipy==1.18.1", "numpy==2.5.2"]
 service = ["fastapi==0.139.0", "uvicorn==0.51.0"]
 artifacts = ["pyarrow==26.0.0"]
 test = [
@@ -22,7 +22,7 @@ test = [
   "lizard==1.24.1",
 ]
 dev = [
-  "scipy==1.18.0",
+  "scipy==1.18.1",
   "numpy==2.5.2",
   "fastapi==0.139.0",
   "uvicorn==0.51.0",
