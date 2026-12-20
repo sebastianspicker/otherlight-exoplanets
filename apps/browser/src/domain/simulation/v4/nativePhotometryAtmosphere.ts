@@ -1,5 +1,5 @@
 /** Builds native V4 photometric occulters with atmospheric transmission. */
-import { clamp01 } from "../../model/units";
+import { clamp01, isFinitePositive } from "../../model/units";
 import { totalAtmosphereTransmission } from "../../photometry/atmosphereRT/model";
 import { resolveWeightedPhotometryBands } from "./nativePhotometryBands";
 import { isUsableAtmosphereLayer } from "./atmosphereSelection";
@@ -154,6 +154,3 @@ const legacyTransmissionTau = (
   const tauScale = Number.isFinite(args.tauScale) ? Math.max(0, args.tauScale) : 1;
   return H > 0 && tau0 > 0 ? tau0 * tauScale * Math.exp(-(args.rho - r0) / H) : 0;
 };
-
-const isFinitePositive = (value: unknown): value is number =>
-  typeof value === "number" && Number.isFinite(value) && value > 0;

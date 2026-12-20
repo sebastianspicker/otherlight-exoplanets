@@ -2,6 +2,7 @@
  * Validates and repairs static orbits.
  */
 import type { OrbitElements } from "../../model/types";
+import { isFiniteNumber, isFinitePositive } from "../../model/units";
 
 const DEFAULT_BINARY_ORBIT: OrbitElements = {
   a: 1,
@@ -54,14 +55,6 @@ function hasValidAngles(src: OrbitCandidate): boolean {
 
 function hasValidTiming(src: OrbitCandidate): boolean {
   return isFinitePositive(src.period) && isFiniteNumber(src.t0);
-}
-
-function isFiniteNumber(value: unknown): value is number {
-  return typeof value === "number" && Number.isFinite(value);
-}
-
-function isFinitePositive(value: unknown): value is number {
-  return isFiniteNumber(value) && value > 0;
 }
 
 function isFiniteEccentricity(value: unknown): value is number {

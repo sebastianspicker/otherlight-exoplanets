@@ -14,7 +14,6 @@ private struct ScreenshotConfiguration {
     let environment = ProcessInfo.processInfo.environment
     guard environment["OTHERLIGHT_SCREENSHOT_MODE"] == "1" else { return nil }
     let scenario = environment["OTHERLIGHT_SCREENSHOT_SCENARIO"] ?? "simulation"
-    // The interface is dark only, so captures no longer choose an appearance.
     return ScreenshotConfiguration(scenario: scenario)
   }
 

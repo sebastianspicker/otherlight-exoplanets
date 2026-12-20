@@ -2,6 +2,7 @@
  * Asserts that a scenario satisfies the scientific Browser configuration.
  */
 import { hasExplicitLimbDarkeningBandLaw } from "../../photometry/limbDarkening";
+import { isFinitePositive } from "../../model/units";
 import {
   isSupportedStellarPassband,
   resolveDetachedBinaryLuminosities,
@@ -302,10 +303,6 @@ function collectDetachedBinaryStarLimbDarkeningIssues(
   issues.limbDarkeningIssues.push(
     `star "${star.id}" must define a finite positive loggCgs when photometry.limbDarkeningModel has no explicit law for passband "${String(star.passband)}" in detached-binary scientific-browser mode`,
   );
-}
-
-function isFinitePositive(value: unknown): boolean {
-  return typeof value === "number" && Number.isFinite(value) && value > 0;
 }
 
 function assertDetachedBinaryPhysicalBandpass(

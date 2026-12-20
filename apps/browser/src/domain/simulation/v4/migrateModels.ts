@@ -5,14 +5,13 @@ import {
   type LimbDarkeningLaw,
 } from "../../photometry/limbDarkening";
 import type { BinaryStarPhotometryParams, OrbitElements, BrowserScenarioDraft } from "../../model/types";
+import { isFiniteNumber } from "../../model/units";
 import { defaultBinaryOrbit, sanitizeStaticOrbit } from "./orbitSanitizer";
 import type { HierarchyLinkV4, MoonBodyV4, PlanetBodyV4, EducationScenarioV4, StarBodyV4 } from "./types";
 
 export const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
 
-const isFiniteNumber = (value: unknown): value is number =>
-  typeof value === "number" && Number.isFinite(value);
 const isNonEmptyString = (value: unknown): value is string => typeof value === "string" && value.length > 0;
 
 function sanitizeBinaryStarPhotometry(

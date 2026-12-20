@@ -2,6 +2,7 @@
  * Applies the normal ranges to scenario controls.
  */
 import scenarioJson from "../../application/catalog/scenario.default.json";
+import { isFiniteNumber } from "../../domain/model/units";
 
 export type ScenarioNumericControlRange = {
   min: number;
@@ -18,10 +19,6 @@ type ScenarioControl = {
     step?: unknown;
   };
 };
-
-function isFiniteNumber(value: unknown): value is number {
-  return typeof value === "number" && Number.isFinite(value);
-}
 
 function scenarioNumericRange(
   min: unknown,

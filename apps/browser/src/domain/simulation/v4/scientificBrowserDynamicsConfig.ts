@@ -2,15 +2,8 @@
  * Collects dynamics issues that block scientific Browser execution.
  */
 import { assertOrbit } from "../validation/assertOrbit";
+import { isFiniteNonNegative, isFinitePositive } from "../../model/units";
 import type { EducationScenarioV4 } from "./types";
-
-function isFinitePositive(x: unknown): x is number {
-  return typeof x === "number" && Number.isFinite(x) && x > 0;
-}
-
-function isFiniteNonNegative(x: unknown): x is number {
-  return typeof x === "number" && Number.isFinite(x) && x >= 0;
-}
 
 function isFiniteIntegerAtLeast(x: unknown, min: number): x is number {
   return typeof x === "number" && Number.isFinite(x) && Number.isInteger(x) && x >= min;

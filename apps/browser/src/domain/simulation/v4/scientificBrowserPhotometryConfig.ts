@@ -2,18 +2,11 @@
  * Collects photometry issues that block scientific Browser execution.
  */
 import type { PhotometryParams } from "../../model/types";
+import { isFiniteNonNegative, isFinitePositive } from "../../model/units";
 import type { EducationScenarioV4 } from "./types";
 
 function isEnabledFeature(x: { enabled?: boolean } | undefined): boolean {
   return Boolean(x?.enabled);
-}
-
-function isFinitePositive(x: unknown): x is number {
-  return typeof x === "number" && Number.isFinite(x) && x > 0;
-}
-
-function isFiniteNonNegative(x: unknown): x is number {
-  return typeof x === "number" && Number.isFinite(x) && x >= 0;
 }
 
 function isFiniteNonZero(x: unknown): x is number {

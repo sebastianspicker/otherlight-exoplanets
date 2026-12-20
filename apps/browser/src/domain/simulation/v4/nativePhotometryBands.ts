@@ -1,13 +1,12 @@
 /** Resolves weighted photometry bands for native V4 scenarios. */
 import { spectralContaminationWeight } from "../../photometry/atmosphereRT/model";
+import { isFinitePositive } from "../../model/units";
 import { usesLegacyAtmosphereTransmission } from "./atmosphereSelection";
 import type { EducationScenarioV4 } from "./types";
 import type { WeightedPhotometryBand } from "./nativePhotometryTypes";
 
 type LegacyTransmissionGrid = { lambdaNm: number[]; tauScale: number[] };
 type PositiveWavelengthGrid = { keepIdx: number[]; lambdaNm: number[]; rawLength: number };
-const isFinitePositive = (value: unknown): value is number =>
-  typeof value === "number" && Number.isFinite(value) && value > 0;
 
 export function resolveWeightedPhotometryBands(config: EducationScenarioV4): WeightedPhotometryBand[] {
   const phot = config.photometry;

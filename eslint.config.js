@@ -1,4 +1,4 @@
-/** Defines shared TypeScript lint policy while allowing deliberate test and migration coercions. */
+/** Defines shared TypeScript lint policy. */
 import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 

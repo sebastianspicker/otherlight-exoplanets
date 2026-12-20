@@ -6,6 +6,7 @@
  * objects it leaves open (bodies, orbits, photometry, didactics, ...) stay open.
  */
 import { isValidStaticOrbit } from "./orbitSanitizer";
+import { isFiniteNumber } from "../../model/units";
 import { usesLegacyAtmosphereTransmission } from "./atmosphereSelection";
 
 type UnknownRecord = Record<string, unknown>;
@@ -44,8 +45,6 @@ const HIERARCHY_KEYS = ["childId", "parentId", "relation"] as const;
 const OPEN_OBJECT_FIELDS = ["observer", "photometry", "dynamics", "didactics", "binaryLab"] as const;
 const isObject = (value: unknown): value is UnknownRecord => typeof value === "object" && value !== null;
 const isPlainObject = (value: unknown): value is UnknownRecord => isObject(value) && !Array.isArray(value);
-const isFiniteNumber = (value: unknown): value is number =>
-  typeof value === "number" && Number.isFinite(value);
 const isNonEmptyString = (value: unknown): value is string => typeof value === "string" && value.length > 0;
 const arrayOrEmpty = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 const isFiniteVec3 = (value: unknown): boolean =>

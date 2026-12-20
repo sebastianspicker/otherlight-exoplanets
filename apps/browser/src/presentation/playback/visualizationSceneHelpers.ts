@@ -2,6 +2,7 @@
  * Builds the scene overlay badges, chords, and contact points.
  */
 import type { BrightnessPatch, BrowserScenarioDraft } from "../../domain/model/types";
+import { isFiniteNumber } from "../../domain/model/units";
 import type { LightCurveBadge } from "../render/lightCurve/lightCurvePlotTypes";
 import type { SceneDidacticOverlayState } from "../render/sky/sceneTypes";
 import type { RenderOcculterGeometry, SimulationFrame } from "../../domain/simulation/frames";
@@ -35,10 +36,6 @@ function detectOccultedPatchLabel(
     if (patchOverlapsOcculter(patch, center, radius)) labels.push(occultedPatchKind(patch));
   }
   return labels;
-}
-
-function isFiniteNumber(value: number | undefined): value is number {
-  return Number.isFinite(value);
 }
 
 function patchOverlapsOcculter(

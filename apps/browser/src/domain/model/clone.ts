@@ -1,6 +1,4 @@
 /** Clones simulation-facing values without sharing mutable nested state. */
-//
-// Plain-data deep clone for JSON-serializable values only.
 
 import type { BrowserScenarioDraft } from "./types";
 

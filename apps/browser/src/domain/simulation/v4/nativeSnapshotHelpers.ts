@@ -2,6 +2,7 @@
  * Provides the validation and defaulting helpers used when building native snapshots.
  */
 import { hasExplicitLimbDarkeningBandLaw } from "../../photometry/limbDarkening";
+import { isFiniteNonNegative, isFinitePositive } from "../../model/units";
 import { isSupportedStellarPassband } from "../../photometry/stellarBandFlux";
 import type { SolveKeplerEOptions } from "../../orbits/kepler";
 import type { Vec3 } from "../../orbits/vec3";
@@ -59,14 +60,6 @@ const isDetachedBinaryLab = (config: EducationScenarioV4): boolean => {
 
 const isGeneralLabSecondaryStar = (config: EducationScenarioV4, index: number): boolean => {
   return config.mode === "general-lab" && index === 1;
-};
-
-const isFinitePositive = (value: unknown): boolean => {
-  return Number.isFinite(value) && (value as number) > 0;
-};
-
-const isFiniteNonNegative = (value: unknown): boolean => {
-  return Number.isFinite(value) && (value as number) >= 0;
 };
 
 const collectOblatenessIssue = (

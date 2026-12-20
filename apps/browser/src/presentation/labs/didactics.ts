@@ -26,7 +26,6 @@ import {
   exportDidacticReportView,
   renderDidacticComparisonView,
   renderDidacticSignalsView,
-  resolveSelectedDidacticEventTimeView,
 } from "./didacticsView";
 
 export type DidacticsRuntimeState = {
@@ -358,9 +357,4 @@ export function previousHintLevel(level: "L1" | "L2" | "L3"): "L1" | "L2" | "L3"
   return "L1";
 }
 
-export function resolveSelectedDidacticEventTime(
-  runtime: DidacticsRuntimeState,
-  refs: UiRefs,
-): number | undefined {
-  return resolveSelectedDidacticEventTimeView(runtime, refs);
-}
+export { resolveSelectedDidacticEventTime } from "./didacticsViewNavigation";

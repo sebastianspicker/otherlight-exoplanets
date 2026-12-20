@@ -95,10 +95,6 @@ function finiteAbs(value: unknown): number {
   return Math.abs(toFiniteNumber(value, 0));
 }
 
-function resolvedLimbDarkeningLaw(system: BrowserScenarioDraft): LimbDarkeningLaw | undefined {
-  return resolveDraftPrimaryLimbDarkening(system);
-}
-
 function limbIntensity(law: LimbDarkeningLaw | undefined, r: number): number {
   const mu = Math.sqrt(Math.max(0, 1 - r * r));
   return law ? intensityNonNegative(mu, law) : 1;
@@ -125,7 +121,7 @@ function moonCoveredFraction(system: BrowserScenarioDraft, step: StepResult): nu
 
 function geometrySignals(system: BrowserScenarioDraft, step: StepResult, bPlanet: number) {
   const k = radiusRatio(system, system.planet.r);
-  const law = resolvedLimbDarkeningLaw(system);
+  const law = resolveDraftPrimaryLimbDarkening(system);
   return {
     radiusRatio: k,
     transitContactLimit: 1 + k,

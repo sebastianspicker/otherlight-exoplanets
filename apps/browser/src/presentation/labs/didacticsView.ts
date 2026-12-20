@@ -10,11 +10,7 @@ import {
   resolveHintsForLevel,
   selectedHintLevel,
 } from "./didacticsViewLessonContent";
-import {
-  renderLessonNavigation,
-  resolveSelectedDidacticEventTime,
-  type DidacticsViewRuntimeState,
-} from "./didacticsViewNavigation";
+import { renderLessonNavigation, type DidacticsViewRuntimeState } from "./didacticsViewNavigation";
 import { renderResponseComposer } from "./didacticsViewResponseComposer";
 import type { UiRefs } from "../shell/refs";
 
@@ -51,11 +47,4 @@ export function exportDidacticReportView(
 
 export function renderDidacticComparisonView(refs: UiRefs, text: string): void {
   if (refs.didCompareOut) refs.didCompareOut.textContent = text;
-}
-
-export function resolveSelectedDidacticEventTimeView(
-  runtime: DidacticsViewRuntimeState,
-  refs: UiRefs,
-): number | undefined {
-  return resolveSelectedDidacticEventTime(runtime, refs);
 }
