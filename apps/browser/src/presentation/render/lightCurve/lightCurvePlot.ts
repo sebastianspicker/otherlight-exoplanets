@@ -7,12 +7,11 @@
 // - Visual-only: does not affect simulation state.
 // - HiDPI-correct: uses ensureHiDPICanvas() so drawing uses CSS pixels.
 // - Robust scaling: avoid axis blow-ups from rare outliers (instrument noise spikes etc.).
-// - Backwards-compatible API: push(flux), clear(), draw() as in the previous canvas2d.ts.
 //
 // Notes on "scientific correctness" in this context:
 // - We do not "modify" the flux. The plot displays the provided flux samples.
 // - Autoscaling uses robust quantiles by default (display choice, not a data change).
-// - Optional time axis is supported for correct temporal interpretation if caller provides t.
+// - Samples are placed by their time; an observing gap leaves a gap in the trace.
 
 import type { SizeInfo } from "../canvas/canvasUtil";
 import { attachCanvasResizeObserver } from "../canvas/canvasUtil";
@@ -20,7 +19,6 @@ import {
   clearLightCurveHistory,
   createLightCurveHistoryState,
   pushLightCurveSample,
-  setLightCurveCapacity,
 } from "./lightCurvePlotBuffer";
 import type { VisibleWindow } from "./lightCurvePlotMath";
 import { drawLightCurvePlot } from "./lightCurvePlotRenderer";
@@ -32,12 +30,11 @@ import type {
   LightCurveOverlaySeries,
   LightCurveWindowOverlay,
   LightCurvePlotOptions,
-  LightCurveSample,
   ResolvedLightCurvePlotOptions,
 } from "./lightCurvePlotTypes";
 import { getVisibleWindowInfo } from "./lightCurvePlotViewport";
 
-export type { LightCurvePlotOptions, LightCurveSample } from "./lightCurvePlotTypes";
+export type { LightCurvePlotOptions } from "./lightCurvePlotTypes";
 
 export type LightCurveAccessibleSnapshot = {
   sampleCount: number;
@@ -53,18 +50,9 @@ export type LightCurveHistorySnapshot = {
   timeSec: number[];
 };
 
-type LightCurveTrackingOptions = Pick<
-  ResolvedLightCurvePlotOptions,
-  "xMode" | "trackingMode" | "dynamicWindowSec" | "dynamicWindowSamples"
->;
-type LightCurveScaleOptions = Pick<
-  ResolvedLightCurvePlotOptions,
-  "yScaleMode" | "yQuantiles" | "yPadFrac" | "manualYRange"
->;
-type LightCurveDisplayOptions = Pick<
-  ResolvedLightCurvePlotOptions,
-  "showUnityBaseline" | "showMeanLine" | "title"
->;
+type LightCurveTrackingOptions = Pick<ResolvedLightCurvePlotOptions, "trackingMode" | "liveWindowSamples">;
+type LightCurveScaleOptions = Pick<ResolvedLightCurvePlotOptions, "yQuantiles" | "yPadFrac" | "manualYRange">;
+type LightCurveDisplayOptions = Pick<ResolvedLightCurvePlotOptions, "showUnityBaseline" | "title">;
 
 export class LightCurvePlot {
   private ctx: CanvasRenderingContext2D;
@@ -107,33 +95,8 @@ export class LightCurvePlot {
     };
   }
 
-  setCapacity(n: number): void {
-    setLightCurveCapacity(this.state, n);
-  }
-
-  /**
-   * Backwards-compatible: push only flux.
-   */
-  push(flux: number): void;
-  /**
-   * Optional time-aware push.
-   */
-  push(flux: number, tSec?: number): void;
-  /**
-   * Explicit sample object form.
-   */
-  push(a: number | LightCurveSample, b?: number): void {
-    if (typeof a === "object") {
-      this.pushSample(a);
-      return;
-    }
-    const flux = a;
-    const tSec = b;
-    this.pushSample({ flux, t: tSec });
-  }
-
-  pushSample(sample: LightCurveSample): void {
-    pushLightCurveSample(this.state, sample);
+  push(flux: number, tSec: number): void {
+    pushLightCurveSample(this.state, { flux, t: tSec });
   }
 
   clear(): void {
@@ -156,25 +119,26 @@ export class LightCurvePlot {
   }
 
   getAccessibleSnapshot(): LightCurveAccessibleSnapshot {
-    const snapshot = this.createHistorySnapshot();
-    const finiteFlux = snapshot.flux.filter(Number.isFinite);
-    const finiteTime = snapshot.timeSec.filter(Number.isFinite);
-    return {
-      sampleCount: finiteFlux.length,
-      timeMinSec: finiteTime.length > 0 ? Math.min(...finiteTime) : undefined,
-      timeMaxSec: finiteTime.length > 0 ? Math.max(...finiteTime) : undefined,
-      fluxMin: finiteFlux.length > 0 ? Math.min(...finiteFlux) : undefined,
-      fluxMax: finiteFlux.length > 0 ? Math.max(...finiteFlux) : undefined,
-      latestFlux: finiteFlux.length > 0 ? finiteFlux[finiteFlux.length - 1] : undefined,
-    };
+    const { flux, t, startIndex } = this.state;
+    const snapshot: LightCurveAccessibleSnapshot = { sampleCount: 0 };
+    for (let index = startIndex; index < flux.length; index++) {
+      const value = flux[index];
+      if (!Number.isFinite(value)) continue;
+      snapshot.sampleCount++;
+      snapshot.timeMinSec ??= t[index];
+      snapshot.timeMaxSec = t[index];
+      snapshot.fluxMin = Math.min(snapshot.fluxMin ?? value, value);
+      snapshot.fluxMax = Math.max(snapshot.fluxMax ?? value, value);
+      snapshot.latestFlux = value;
+    }
+    return snapshot;
   }
 
   buildCsv(): string {
     const snapshot = this.createHistorySnapshot();
-    const rows = snapshot.flux.map((flux, index) => {
-      const time = snapshot.timeSec[index];
-      return `${Number.isFinite(time) ? time : ""},${flux}`;
-    });
+    const rows = snapshot.flux.flatMap((flux, index) =>
+      Number.isFinite(flux) ? [`${snapshot.timeSec[index]},${flux}`] : [],
+    );
     return `time_s,flux\n${rows.join("\n")}${rows.length > 0 ? "\n" : ""}`;
   }
 
@@ -235,16 +199,13 @@ function resolveLightCurvePlotOptions(opts: LightCurvePlotOptions): ResolvedLigh
 
 function resolveLightCurveTrackingOptions(opts: LightCurvePlotOptions): LightCurveTrackingOptions {
   return {
-    xMode: defaultOption(opts.xMode, "index"),
     trackingMode: defaultOption(opts.trackingMode, "fixed"),
-    dynamicWindowSec: defaultOption(opts.dynamicWindowSec, 180),
-    dynamicWindowSamples: defaultOption(opts.dynamicWindowSamples, 300),
+    liveWindowSamples: defaultOption(opts.liveWindowSamples, 300),
   };
 }
 
 function resolveLightCurveScaleOptions(opts: LightCurvePlotOptions): LightCurveScaleOptions {
   return {
-    yScaleMode: defaultOption(opts.yScaleMode, "robust"),
     yQuantiles: resolveLightCurveYQuantiles(opts.yQuantiles),
     yPadFrac: defaultOption(opts.yPadFrac, 0.15),
     manualYRange: opts.manualYRange,
@@ -254,7 +215,6 @@ function resolveLightCurveScaleOptions(opts: LightCurvePlotOptions): LightCurveS
 function resolveLightCurveDisplayOptions(opts: LightCurvePlotOptions): LightCurveDisplayOptions {
   return {
     showUnityBaseline: defaultOption(opts.showUnityBaseline, true),
-    showMeanLine: defaultOption(opts.showMeanLine, false),
     title: defaultOption(opts.title, "Flux (normalized)"),
   };
 }

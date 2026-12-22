@@ -9,7 +9,6 @@
 //   observer.dir points from star to observer; larger sky.z means closer to observer. [file:100][file:119]
 
 import { FIGURE_FONTS } from "../canvas/figureInk";
-import { toFinitePositiveOr } from "../../../domain/model/units";
 import type { Vec3 } from "../../../domain/orbits/vec3";
 import { vIsFinite, vNormalizeOrThrow } from "../../../domain/orbits/vec3";
 import type { SizeInfo } from "../canvas/canvasUtil";
@@ -21,9 +20,6 @@ export type DebugOverlayToggles = {
 
   /** Draw inset gizmo + textual observer direction readout. */
   showObserverDir?: boolean;
-
-  /** Draw observer marker + line-of-sight indicator in the main view. */
-  showObserverMarker?: boolean;
 
   /** Show number of occulters currently considered (from step.meta.nOcculters). */
   showOcculters?: boolean;
@@ -39,25 +35,6 @@ export type DebugOverlayToggles = {
 };
 
 export type RequiredDebugOverlayToggles = Required<DebugOverlayToggles>;
-
-export type DebugOverlayOptions = {
-  theme?: Partial<OverlayTheme>;
-
-  /**
-   * If true, observerDirRaw is assumed to already be normalized and finite.
-   * Default: false.
-   */
-  observerDirNormalized?: boolean;
-
-  /** Left padding for debug text. Default: 10. */
-  textX?: number;
-
-  /** First line baseline y in CSS pixels. Default: 18. */
-  textY0?: number;
-
-  /** Line spacing in CSS pixels. Default: 16. */
-  lineHeight?: number;
-};
 
 export type DebugOverlayData = {
   nOcculters?: number;
@@ -89,7 +66,6 @@ export function defaultDebugOverlayToggles(): RequiredDebugOverlayToggles {
   return {
     enabled: true,
     showObserverDir: true,
-    showObserverMarker: false,
     showOcculters: true,
     showImpactParams: true,
     showTDV: true,
@@ -102,7 +78,6 @@ function resolveDebugOverlayToggles(t?: DebugOverlayToggles): RequiredDebugOverl
   return {
     enabled: overlayDefault(t?.enabled, d.enabled),
     showObserverDir: overlayDefault(t?.showObserverDir, d.showObserverDir),
-    showObserverMarker: overlayDefault(t?.showObserverMarker, d.showObserverMarker),
     showOcculters: overlayDefault(t?.showOcculters, d.showOcculters),
     showImpactParams: overlayDefault(t?.showImpactParams, d.showImpactParams),
     showTDV: overlayDefault(t?.showTDV, d.showTDV),
@@ -127,11 +102,6 @@ export function normalizeObserverDirSafe(dir: Vec3 | undefined): Vec3 {
   }
 }
 
-function themeResolved(theme?: Partial<OverlayTheme>): OverlayTheme {
-  if (!theme || Object.keys(theme).length === 0) return DEFAULT_THEME;
-  return { ...DEFAULT_THEME, ...theme };
-}
-
 function canvasSizeValid(size: SizeInfo): boolean {
   return Number.isFinite(size.cssW) && Number.isFinite(size.cssH) && size.cssW >= 1 && size.cssH >= 1;
 }
@@ -140,25 +110,19 @@ export function drawDebugOverlay(
   ctx: CanvasRenderingContext2D,
   size: SizeInfo,
   data: DebugOverlayData,
-  observerDirRaw: Vec3,
+  /** Unit vector (see `normalizeObserverDirSafe`). */
+  observerDir: Vec3,
   toggles?: DebugOverlayToggles,
-  opts: DebugOverlayOptions = {},
 ): void {
   const dbg = resolveDebugOverlayToggles(toggles);
   if (!debugOverlayReady(dbg, size)) return;
 
-  const th = themeResolved(opts.theme);
-  const observerDir = resolvedOverlayObserverDir(observerDirRaw, opts);
-  drawObserverGizmoIfEnabled(ctx, size, observerDir, th, dbg);
-  drawDebugTextBlock({ ctx, data, observerDir, dbg, theme: th, opts });
+  drawObserverGizmoIfEnabled(ctx, size, observerDir, DEFAULT_THEME, dbg);
+  drawDebugTextBlock({ ctx, data, observerDir, dbg, theme: DEFAULT_THEME });
 }
 
 function debugOverlayReady(dbg: RequiredDebugOverlayToggles, size: SizeInfo): boolean {
   return dbg.enabled && canvasSizeValid(size);
-}
-
-function resolvedOverlayObserverDir(observerDirRaw: Vec3, opts: DebugOverlayOptions): Vec3 {
-  return opts.observerDirNormalized ? observerDirRaw : normalizeObserverDirSafe(observerDirRaw);
 }
 
 function drawObserverGizmoIfEnabled(
@@ -177,13 +141,12 @@ function drawDebugTextBlock(args: {
   observerDir: Vec3;
   dbg: RequiredDebugOverlayToggles;
   theme: OverlayTheme;
-  opts: DebugOverlayOptions;
 }): void {
-  const { ctx, data, observerDir, dbg, theme, opts } = args;
+  const { ctx, data, observerDir, dbg, theme } = args;
   ctx.save();
   ctx.fillStyle = theme.textColor;
   ctx.font = theme.font;
-  const line = debugLineWriter(ctx, opts);
+  const line = debugLineWriter(ctx);
   writeObserverDirectionLine(dbg, observerDir, line);
   writeOcculterLine(dbg, data, line);
   writeImpactParamLines(dbg, data, line);
@@ -192,13 +155,11 @@ function drawDebugTextBlock(args: {
   ctx.restore();
 }
 
-function debugLineWriter(ctx: CanvasRenderingContext2D, opts: DebugOverlayOptions): DebugLineWriter {
-  const x0 = typeof opts.textX === "number" ? opts.textX : 10;
-  const lineH = toFinitePositiveOr(opts.lineHeight, 16);
-  let y = typeof opts.textY0 === "number" ? opts.textY0 : 18;
+function debugLineWriter(ctx: CanvasRenderingContext2D): DebugLineWriter {
+  let y = 18;
   return (s: string) => {
-    ctx.fillText(s, x0, y);
-    y += lineH;
+    ctx.fillText(s, 10, y);
+    y += 16;
   };
 }
 

@@ -32,9 +32,7 @@ function loadExomoonTimingIntoUI(p: BrowserScenarioDraft, r: UiRefs): void {
   const exo = p.dynamics?.exomoonTimingShape;
   r.exoEnabled.checked = Boolean(exo?.enabled);
   writeNumberInput(r.exoTRef, valueOr(exo?.tRef, Number.NaN));
-  writeNumberInput(r.exoVelDt, valueOr(exo?.velDt, 2));
   writeNumberInput(r.exoMoonOmegaDot, valueOr(exo?.moonOmegaDot, 0));
   writeNumberInput(r.exoMoonIncDot, valueOr(exo?.moonIncDot, 0));
   writeNumberInput(r.exoMoonOmegaSmallDot, valueOr(exo?.moonOmegaSmallDot, 0));
-  writeNumberInput(r.exoImpactYDot, valueOr(exo?.moonImpactYDot, 0));
 }

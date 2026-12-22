@@ -2,7 +2,11 @@
  * Compares two scenarios at a time and interprets the result for teaching.
  */
 import type { BrowserScenarioDraft } from "../model/types";
-import { createSimulationV4, mapBrowserScenarioDraftToEducationScenarioV4 } from "../simulation/v4";
+import {
+  createSimulationV4,
+  mapBrowserScenarioDraftToEducationScenarioV4,
+  sampleFluxComponents,
+} from "../simulation/v4";
 import type { EducationScenarioV4 } from "../simulation/v4/types";
 import { displayFluxValueForConfig } from "../simulation/v4/binaryBaseline";
 import type { SimulationFrame } from "../simulation/frames";
@@ -132,15 +136,9 @@ function buildComparisonInset(
   };
 }
 
-function displayFluxForStep(step: SimulationFrame): number {
-  return Number.isFinite(step.debug?.displayFluxValue)
-    ? (step.debug?.displayFluxValue as number)
-    : step.flux.total;
-}
-
 function sampleComparisonCurves(
-  runtimeA: SimulationRuntimeV4,
-  runtimeB: SimulationRuntimeV4,
+  a: { config: EducationScenarioV4; runtime: SimulationRuntimeV4 },
+  b: { config: EducationScenarioV4; runtime: SimulationRuntimeV4 },
   startSec: number,
   endSec: number,
 ): { aSamples: ComparisonCurvePoint[]; bSamples: ComparisonCurvePoint[] } {
@@ -151,8 +149,13 @@ function sampleComparisonCurves(
   for (let i = 0; i < sampleCount; i++) {
     const frac = i / (sampleCount - 1);
     const tSample = startSec + frac * (endSec - startSec);
-    aSamples.push({ t: tSample, flux: displayFluxForStep(runtimeA.step(tSample)) });
-    bSamples.push({ t: tSample, flux: displayFluxForStep(runtimeB.step(tSample)) });
+    for (const [samples, { config, runtime }] of [
+      [aSamples, a],
+      [bSamples, b],
+    ] as const) {
+      const { total } = sampleFluxComponents(runtime, tSample);
+      samples.push({ t: tSample, flux: displayFluxValueForConfig(config, total) });
+    }
   }
 
   return { aSamples, bSamples };
@@ -166,16 +169,16 @@ function comparisonCurveSeries(
     {
       id: "compare-a",
       label: "scenario A",
-      color: "#8ecae6",
-      style: "solid",
+      color: "#9ddcff",
+      style: "dashed",
       alpha: 0.85,
       samples: aSamples,
     },
     {
       id: "compare-b",
       label: "scenario B",
-      color: "#f28482",
-      style: "dashed",
+      color: "#f3cf87",
+      style: "solid",
       alpha: 0.9,
       samples: bSamples,
     },
@@ -201,8 +204,8 @@ function buildComparisonVisual(args: {
     curveSeries: comparisonCurveSeries(args.aSamples, args.bSamples),
     comparisonInset: buildComparisonInset(args.aSamples, args.bSamples),
     sceneGhosts: [
-      createGhost("scenario A", args.sa, "rgba(142, 202, 230, 0.45)"),
-      createGhost("scenario B", args.sb, "rgba(242, 132, 130, 0.42)"),
+      createGhost("scenario A", args.sa, "#9ddcff"),
+      createGhost("scenario B", args.sb, "#f3cf87"),
     ],
     badges: comparisonBadges(args.tSec, args.displayDelta),
   };
@@ -252,7 +255,12 @@ export function compareScenarioConfigsAtTime(
   const sa = runtimeA.step(tSec);
   const sb = runtimeB.step(tSec);
   const { startSec, endSec } = deriveComparisonWindow(sa, sb, tSec);
-  const { aSamples, bSamples } = sampleComparisonCurves(runtimeA, runtimeB, startSec, endSec);
+  const { aSamples, bSamples } = sampleComparisonCurves(
+    { config: configA, runtime: runtimeA },
+    { config: configB, runtime: runtimeB },
+    startSec,
+    endSec,
+  );
   const fluxDisplayDelta = comparisonFluxDisplayDelta({ configA, configB, sa, sb });
 
   return {

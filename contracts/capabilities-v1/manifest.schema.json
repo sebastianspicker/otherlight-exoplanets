@@ -5,19 +5,27 @@
   "type": "object",
   "required": ["schemaVersion", "oracle", "capabilities"],
   "properties": {
-    "schemaVersion": { "const": "capabilities-v1" },
+    "schemaVersion": {
+      "const": "capabilities-v1"
+    },
     "oracle": {
       "type": "object",
       "required": ["behavior", "scientificNumerics"],
       "properties": {
-        "behavior": { "const": "website" },
-        "scientificNumerics": { "const": "python-scipy-1.18" }
+        "behavior": {
+          "const": "website"
+        },
+        "scientificNumerics": {
+          "const": "python-scipy-1.18"
+        }
       },
       "additionalProperties": false
     },
     "capabilities": {
       "type": "array",
-      "items": { "$ref": "#/$defs/capability" }
+      "items": {
+        "$ref": "#/$defs/capability"
+      }
     }
   },
   "additionalProperties": false,
@@ -26,28 +34,84 @@
       "type": "object",
       "required": ["status", "evidence"],
       "properties": {
-        "status": { "enum": ["available", "experimental", "unavailable"] },
-        "availability": { "enum": ["capability-gated"] },
+        "status": {
+          "enum": ["available", "experimental", "unavailable"]
+        },
+        "availability": {
+          "enum": ["capability-gated"]
+        },
         "evidence": {
           "type": "array",
-          "items": { "type": "string", "minLength": 1 },
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
           "uniqueItems": true
         },
-        "reason": { "type": "string", "minLength": 1 }
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        }
       },
-      "additionalProperties": false
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "available"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "evidence": {
+                "minItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "unavailable"
+              }
+            }
+          },
+          "then": {
+            "required": ["reason"]
+          }
+        }
+      ]
     },
     "capability": {
       "type": "object",
       "required": ["id", "area", "title", "website", "macos", "iphone", "ipad"],
       "properties": {
-        "id": { "type": "string", "pattern": "^[a-z0-9]+(?:[.-][a-z0-9]+)*$" },
-        "area": { "enum": ["product", "education", "labs", "history", "science"] },
-        "title": { "type": "string", "minLength": 1 },
-        "website": { "$ref": "#/$defs/platformStatus" },
-        "macos": { "$ref": "#/$defs/platformStatus" },
-        "iphone": { "$ref": "#/$defs/platformStatus" },
-        "ipad": { "$ref": "#/$defs/platformStatus" }
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(?:[.-][a-z0-9]+)*$"
+        },
+        "area": {
+          "enum": ["product", "education", "labs", "history", "science"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "website": {
+          "$ref": "#/$defs/platformStatus"
+        },
+        "macos": {
+          "$ref": "#/$defs/platformStatus"
+        },
+        "iphone": {
+          "$ref": "#/$defs/platformStatus"
+        },
+        "ipad": {
+          "$ref": "#/$defs/platformStatus"
+        }
       },
       "additionalProperties": false
     }

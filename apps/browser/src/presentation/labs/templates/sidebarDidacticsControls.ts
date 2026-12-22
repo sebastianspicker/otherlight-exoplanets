@@ -82,13 +82,13 @@ export function renderComparisonControls(): string {
         <details class="lab-compare help" data-ui-tier="normal expert">
           <summary>Compare scenarios</summary>
           <p class="help help--compact">
-            Compare the current parameter set (A) against a preset (B) at a given time to isolate which
-            parameter changes drive the observed flux difference. Leave t empty to compare at the
+            Compare the current scenario (A) with a variant of it or a preset (B) at a given time to find
+            which parameter change causes the flux difference. Leave t empty to compare at the
             mid-transit (or mid-eclipse) of A.
           </p>
           <div class="lab-compare__row">
             <label class="inline">
-              Preset B
+              Scenario B
               <select id="didComparePreset"></select>
             </label>
             <label class="inline" for="didCompareTime">

@@ -11,7 +11,13 @@ import type {
 import { clamp } from "../../../domain/model/units";
 import { writeNumberInput } from "../inputs";
 import type { UiRefs } from "../../shell/refs";
-import { defaultPatchInputs, formatNumberList, patchSlotToggles, type DefaultPatchInputs } from "./common";
+import {
+  defaultPatchInputs,
+  formatNumberList,
+  isPatchSlotEnabled,
+  patchSlotToggles,
+  type DefaultPatchInputs,
+} from "./common";
 import { loadLimbDarkeningModelIntoUI } from "./limbDarkening";
 
 const EMPTY_PHASE_CURVE: PhaseCurveParams = {};
@@ -26,7 +32,6 @@ const patchNumber = (
 ): number => valueOr(patch?.[key], fallback);
 
 const loadPhotometryBasics = (ph: PhotometryParams, r: UiRefs): void => {
-  writeNumberInput(r.baselineFlux, valueOr(ph.baselineFlux, 1.0));
   writeNumberInput(r.gridRes, valueOr(ph.gridRes, 220));
 };
 
@@ -76,6 +81,24 @@ const loadBrightnessPatchesIntoUI = (p: BrowserScenarioDraft, ph: PhotometryPara
   loadSecondaryPatchIntoUI(ellipse, patchDefaults, r);
 };
 
+/**
+ * Brings the fields that an apply itself changes up to the accepted parameters: the atmosphere's base
+ * radius follows the planet, and after its patch was removed a slot shows the next one of its shape.
+ */
+export const syncPhotometryFormAfterApply = (p: BrowserScenarioDraft, r: UiRefs): void => {
+  const ph = p.star.photometry;
+  if (!ph) return;
+  const r0 = ph.atmosphereTransmission?.r0;
+  // Written even if it already shows: the next read compares the field with the last value written.
+  if (r0 !== undefined) writeNumberInput(r.atmR0, r0);
+  const slots = patchSlotToggles(r);
+  const hiddenPatch = (["circle", "ellipse"] as const).some(
+    (shape) =>
+      !isPatchSlotEnabled(slots[shape]) && ph.brightnessPatches?.some((patch) => patch.shape === shape),
+  );
+  if (hiddenPatch) loadBrightnessPatchesIntoUI(p, ph, r);
+};
+
 const loadSpotEvolutionIntoUI = (ph: PhotometryParams, r: UiRefs): void => {
   const spot = valueOr(ph.spotEvolution, {});
   r.spotEvolutionEnabled.checked = Boolean(spot.enabled);
@@ -113,8 +136,8 @@ const loadThermalInertiaIntoUI = (
 const loadPlanetPhaseIntoUI = (ph: PhotometryParams, r: UiRefs): void => {
   const phase = valueOr(ph.phaseCurve, EMPTY_PHASE_CURVE);
   r.planetPhaseEnabled.checked = Boolean(phase.enabled);
-  writeNumberInput(r.planetReflAmp, valueOr(phase.reflAmp, 0.001));
-  writeNumberInput(r.planetThermAmp, valueOr(phase.thermAmp, 0.0005));
+  writeNumberInput(r.planetReflAmp, valueOr(phase.reflAmp, ph.phaseCurve ? 0 : 0.001));
+  writeNumberInput(r.planetThermAmp, valueOr(phase.thermAmp, ph.phaseCurve ? 0 : 0.0005));
   writeNumberInput(r.planetReflOffset, valueOr(phase.reflOffset, 0));
   writeNumberInput(r.planetThermOffset, valueOr(phase.thermOffset, 0));
   r.planetLambertian.checked = Boolean(valueOr(phase.lambertian, true));

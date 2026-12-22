@@ -17,9 +17,6 @@ export type NumericSignals = {
   fluxTransitFactor: number;
   tdvRatio: number;
   rvStar: number;
-  rvPlanet: number;
-  /** |Rossiter–McLaughlin RV anomaly| [m/s]; 0 without a stellar rotation period or transit. */
-  rvRossiterMcLaughlin: number;
   depthApprox: number;
   depthObserved: number;
   combinedFluxDrop: number;
@@ -51,9 +48,8 @@ function radiusRatio(system: BrowserScenarioDraft, bodyRadius: number | undefine
   return rs > 0 && rb >= 0 ? rb / rs : Number.NaN;
 }
 
-function resolveBaselineFlux(system: BrowserScenarioDraft, step: StepResult): number {
-  const defaultBaseline = toFiniteNumber(system.star.photometry?.baselineFlux, 1);
-  return toFiniteNumber(step.meta?.baselineFluxUsed, defaultBaseline);
+function resolveBaselineFlux(step: StepResult): number {
+  return toFiniteNumber(step.meta?.baselineFluxUsed, 1);
 }
 
 function combinedFluxDrop(step: StepResult, baselineFlux: number): number {
@@ -143,7 +139,7 @@ export function collectNumericSignals(
   options: NumericSignalOptions = {},
 ): NumericSignals {
   const fluxTransitFactor = toFiniteNumber(step.fluxTransitFactor, 1);
-  const combinedDrop = combinedFluxDrop(step, resolveBaselineFlux(system, step));
+  const combinedDrop = combinedFluxDrop(step, resolveBaselineFlux(step));
   const bPlanet = toFiniteNumber(step.meta?.bPlanet, Number.NaN);
   const geometry = geometrySignals(system, step, bPlanet);
 
@@ -153,8 +149,6 @@ export function collectNumericSignals(
     fluxTransitFactor,
     tdvRatio: toFiniteNumber(step.meta?.tdvRatio, Number.NaN),
     rvStar: finiteAbs(step.meta?.observables?.rvStar),
-    rvPlanet: finiteAbs(step.meta?.observables?.rvPlanet),
-    rvRossiterMcLaughlin: finiteAbs(step.meta?.observables?.rvStarRossiterMcLaughlin),
     // Two luminous stars have no single (R_B/R_A)^2 depth prediction. A transiting moon
     // covers its own share of the disk, so the geometric depth counts it too.
     depthApprox: options.binary ? Number.NaN : geometry.radiusRatio ** 2 + geometry.moonCoveredFraction,

@@ -11,41 +11,48 @@ struct LightCurveSample: Sendable, Equatable {
 struct LightCurveHistory: Sendable {
   static let capacity = 2_000
   private(set) var samples: [LightCurveSample] = []
-  private var clearedSamples: [LightCurveSample]?
+  /// The sample times in the order they were recorded; the oldest recording is evicted first.
+  private var recordedTimes: [Double] = []
+  private var cleared: (samples: [LightCurveSample], recordedTimes: [Double])?
 
   /// Inserts or replaces a finite sample while preserving chronological capacity bounds.
   mutating func append(timeSeconds: Double, flux: Double) {
     guard timeSeconds.isFinite, flux.isFinite else { return }
     // Re-recording a cleared frame is not new data, so it neither refills nor drops the undo.
-    if let clearedSamples {
-      if clearedSamples.contains(where: { $0.timeSeconds == timeSeconds }) { return }
-      self.clearedSamples = nil
+    if let cleared {
+      if cleared.samples.contains(where: { $0.timeSeconds == timeSeconds }) { return }
+      self.cleared = nil
     }
     if let index = samples.firstIndex(where: { $0.timeSeconds == timeSeconds }) {
       samples[index] = .init(timeSeconds: timeSeconds, flux: flux)
-    } else if let index = samples.firstIndex(where: { $0.timeSeconds > timeSeconds }) {
-      samples.insert(.init(timeSeconds: timeSeconds, flux: flux), at: index)
-    } else {
-      samples.append(.init(timeSeconds: timeSeconds, flux: flux))
+      return
     }
-    if samples.count > Self.capacity { samples.removeFirst(samples.count - Self.capacity) }
+    let index = samples.firstIndex(where: { $0.timeSeconds > timeSeconds }) ?? samples.endIndex
+    samples.insert(.init(timeSeconds: timeSeconds, flux: flux), at: index)
+    recordedTimes.append(timeSeconds)
+    if samples.count > Self.capacity {
+      let oldest = recordedTimes.removeFirst()
+      samples.removeAll { $0.timeSeconds == oldest }
+    }
   }
   /// Clears samples while retaining them for a single user-visible undo action.
   mutating func clear() {
     guard !samples.isEmpty else { return }
-    clearedSamples = samples
+    cleared = (samples, recordedTimes)
     samples = []
+    recordedTimes = []
   }
   /// Restores the most recently cleared samples, if an undo snapshot exists.
   mutating func undoClear() {
-    guard let clearedSamples else { return }
-    samples = clearedSamples
-    self.clearedSamples = nil
+    guard let cleared else { return }
+    (samples, recordedTimes) = cleared
+    self.cleared = nil
   }
   /// Discards history and undo state when the accepted scenario changes.
   mutating func reset() {
     samples = []
-    clearedSamples = nil
+    recordedTimes = []
+    cleared = nil
   }
   /// Serializes the chronological samples in the stable light-curve CSV schema.
   var csv: String {
@@ -57,7 +64,7 @@ struct LightCurveHistory: Sendable {
 /// Identifies the body whose transit timing is being tracked.
 enum TransitBody: String, Sendable, Hashable, CaseIterable { case planet, moon }
 /// Identifies the signal treatment associated with a timing event.
-enum TransitSignalSeries: String, Sendable, Hashable, CaseIterable { case raw, fit, detrended }
+enum TransitSignalSeries: String, Sendable, Hashable, CaseIterable { case raw }
 /// Records one finite transit-center diagnostic and its source signal.
 struct TransitEvent: Sendable, Equatable {
   let body: TransitBody
@@ -91,13 +98,10 @@ struct TransitEventHistory: Sendable {
     guard currentTimeSeconds.isFinite, event.centerSeconds.isFinite, event.observedFlux.isFinite,
       event.centerSeconds <= currentTimeSeconds
     else { return }
-    if let floor = clearedThrough[event.body] {
-      // Time moved back before the clear (reset or jump), so replayed transits are new again.
-      if currentTimeSeconds < floor {
-        clearedThrough[event.body] = nil
-      } else if event.centerSeconds <= floor + Self.sameEventToleranceSeconds {
-        return
-      }
+    if let floor = clearedThrough[event.body],
+      event.centerSeconds <= floor + Self.sameEventToleranceSeconds
+    {
+      return
     }
     var bodyEvents = events[event.body, default: []]
     if let index = bodyEvents.firstIndex(where: {
@@ -162,6 +166,14 @@ struct TransitEventHistory: Sendable {
     guard !values.isEmpty else { return (nil, nil) }
     return (values.last, sqrt(values.reduce(0) { $0 + $1 * $1 } / Double(values.count)))
   }
+  /// Reports whether a clear still keeps the body's transits out: playback repeats one window, so
+  /// nothing new is recorded before a jump or reset.
+  func isHeldByClear(for body: TransitBody) -> Bool {
+    clearedThrough[body] != nil && events[body, default: []].isEmpty
+  }
+  /// Lets cleared transits be recorded again after a deliberate jump or reset; playback wrapping to
+  /// an earlier time does not.
+  mutating func liftClearFloor() { clearedThrough = [:] }
   /// Clears all event histories while retaining one undo snapshot.
   mutating func clear() {
     guard !events.isEmpty else { return }

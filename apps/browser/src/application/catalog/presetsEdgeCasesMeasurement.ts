@@ -3,7 +3,10 @@
  */
 import { makeEdgeCasePreset, setPlanetImpactParameter, stripToTransitCase } from "./presetEdgeCaseUtils";
 
-export const MEASUREMENT_EDGE_CASE_PRESETS = [
+/** Measurement effects change only the measured series, which is not the one shown first. */
+const SEE_MEASURED = "Set Plot mode to measured to see it.";
+
+const MEASUREMENT_CASES = [
   makeEdgeCasePreset(
     "ec-measurement-white-noise-threshold",
     "Edge Case: white-noise threshold",
@@ -112,8 +115,9 @@ export const MEASUREMENT_EDGE_CASE_PRESETS = [
           dataGaps: {
             enabled: true,
             windowsSec: [
-              { startSec: -3600, endSec: -1800 },
-              { startSec: 1200, endSec: 3000 },
+              // The transit runs from about 12 300 s to 19 500 s.
+              { startSec: 14_000, endSec: 15_000 },
+              { startSec: 18_500, endSec: 20_000 },
             ],
           },
         },
@@ -360,3 +364,8 @@ export const MEASUREMENT_EDGE_CASE_PRESETS = [
     },
   ),
 ];
+
+export const MEASUREMENT_EDGE_CASE_PRESETS = MEASUREMENT_CASES.map((preset) => ({
+  ...preset,
+  description: `${preset.description} ${SEE_MEASURED}`,
+}));

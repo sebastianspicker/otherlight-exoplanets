@@ -46,8 +46,8 @@ export type RingInputRefs = {
 };
 
 const MAX_FREEFORM_INPUT_CHARS = 8192;
-const MAX_NUMBER_LIST_ENTRIES = 256;
-const MAX_QUADRATIC_BAND_ENTRIES = 128;
+export const MAX_NUMBER_LIST_ENTRIES = 256;
+export const MAX_QUADRATIC_BAND_ENTRIES = 128;
 const OBLA_MAX = 0.95;
 
 export type DefaultPatchInputs = {

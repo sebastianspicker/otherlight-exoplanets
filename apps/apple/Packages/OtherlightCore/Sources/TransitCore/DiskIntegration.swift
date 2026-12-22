@@ -10,10 +10,10 @@ enum DiskIntegration {
 
   /// Mirrors the Browser `clampGridRes`: a finite authored value is floored, an absent or
   /// non-finite one takes `defaultResolution`, and the result is clamped to
-  /// `[minimum, 1024]`. Non-positive values are not rejected; they clamp up to the minimum.
-  static func resolution(_ raw: Double?, minimum: Int = 60) -> Int {
+  /// `[60, 1024]`. Non-positive values are not rejected; they clamp up to 60.
+  static func resolution(_ raw: Double?) -> Int {
     let value = raw.flatMap { $0.isFinite ? $0 : nil } ?? Double(defaultResolution)
-    return Int(max(Double(minimum), min(1024, value.rounded(.down))))
+    return Int(max(60, min(1024, value.rounded(.down))))
   }
 
   /// Visits every cell of the Browser `integrateDiskMidpoint` chord grid of a star.
@@ -45,9 +45,10 @@ enum DiskIntegration {
   /// Returns the visible fraction of a uniform stellar disk behind opaque circles, as the Browser
   /// `fluxStarWithTransmissiveOcculters` evaluates it without a limb-darkening law.
   ///
-  /// One unpatched circular occulter uses analytic overlap, resolving arbitrarily small disks.
+  /// Unpatched circular occulters that do not overlap each other use analytic overlap, resolving
+  /// arbitrarily small disks, and their losses add up.
   /// Otherwise the N×N Cartesian grid spans `[−R, R]²` with `step = 2R / N`, N the clamped `gridRes` with
-  /// default 220 and minimum 32; cells outside the disk are skipped. The intensity is the
+  /// default 220 and minimum 60; cells outside the disk are skipped. The intensity is the
   /// "multiply" patch factor (cells with a non-positive one are skipped), a cell is blocked when
   /// `hypot(x − dx, y − dy) <= r` for any occulter, and the result is `clamp01(ΣI·T / ΣI)`, or 1
   /// for a degenerate star or a non-positive or non-finite sum.
@@ -58,14 +59,16 @@ enum DiskIntegration {
     guard starRadius.isFinite, starRadius > 0 else { return 1 }
     let circles = reachingCircles(occulters, starRadius: starRadius)
     guard !circles.isEmpty else { return 1 }
-    if circles.count == 1, patches.isEmpty {
-      let circle = circles[0]
-      let area = CircularOccultation.overlapArea(
-        radius: 1, circle.radius / starRadius,
-        separation: hypot(circle.x, circle.y) / starRadius)
+    if patches.isEmpty, areMutuallyDisjoint(circles) {
+      let area = circles.reduce(0.0) { sum, circle in
+        sum
+          + CircularOccultation.overlapArea(
+            radius: 1, circle.radius / starRadius,
+            separation: hypot(circle.x, circle.y) / starRadius)
+      }
       return min(1, max(0, 1 - area / .pi))
     }
-    let count = resolution(gridResolution, minimum: 32)
+    let count = resolution(gridResolution)
     let step = 2 * starRadius / Double(count)
     let half = 0.5 * step
     let r2 = starRadius * starRadius
@@ -132,6 +135,17 @@ enum DiskIntegration {
       sum += intensity * 2 * rho * kappa(rho) * h * sin(t)
     }
     return sum * dt
+  }
+
+  /// Mirrors the Browser `areMutuallyDisjoint`: circles that do not overlap each other in the sky block
+  /// separate parts of the star.
+  static func areMutuallyDisjoint(_ circles: [(x: Double, y: Double, radius: Double)]) -> Bool {
+    circles.indices.allSatisfy { index in
+      circles[..<index].allSatisfy {
+        hypot($0.x - circles[index].x, $0.y - circles[index].y)
+          >= $0.radius + circles[index].radius
+      }
+    }
   }
 
   /// Keeps the valid hard disks that can block a cell of the star.

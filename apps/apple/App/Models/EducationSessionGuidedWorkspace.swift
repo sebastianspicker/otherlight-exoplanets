@@ -30,8 +30,21 @@ extension EducationSession {
       || binaryLab?.hypothesis != nil
   }
 
+  /// The answers and progress as they stand; prompts that were emptied again do not count.
+  var learnerAnswers: LearnerAnswers {
+    .init(
+      responses: guidedLabResponses.filter {
+        !($0.value.primary ?? "").isEmpty || !($0.value.secondary ?? "").isEmpty
+      },
+      hypothesis: binaryLab?.hypothesis, passedStepIDs: durablePassedStepIDs)
+  }
+
+  /// Reports whether opening another workspace would discard answers or unapplied edits.
+  var hasUnsavedWork: Bool { learnerAnswers != savedAnswers || hasUnappliedDrafts }
+
   var currentLessonReport: LessonReport? {
-    GuidedLearningProjection.lessonReport(lessonID: selectedLessonID, frame: frame)
+    GuidedLearningProjection.lessonReport(
+      lessonID: selectedLessonID, frame: frame, scenario: scenario)
   }
   var guidedPhases: [GuidedLabPhase] { GuidedLearning.phases(for: selectedLessonID) }
   var guidedPhaseIndex: Int {
@@ -72,7 +85,11 @@ extension EducationSession {
     selectedScenarioID = next.identifier
     simulationTimeSeconds = PlaybackClockPolicy.transitFocus(for: next)
     resetHistories()
+    // A lesson or section kept from an opened file belongs to that file's scenario.
+    leaveKeptLesson()
+    keptSection = nil
     binaryLab = configuredBinaryLabState(from: nil)
+    savedAnswers.hypothesis = binaryLab?.hypothesis
     resetDraft()
     requestCalculation(refreshSeries: true)
   }
@@ -97,13 +114,26 @@ extension EducationSession {
 
   /// Selects a valid lesson and resets transient phase navigation for it.
   func selectLesson(id: String) {
-    guard LessonCatalog.lessons.contains(where: { $0.id == id }), selectedLessonID != id else {
-      return
-    }
+    guard LessonCatalog.lessons.contains(where: { $0.id == id }) else { return }
+    leaveKeptLesson()
+    guard selectedLessonID != id else { return }
     selectedLessonID = id
     preservedLearningStepIndex = 0
     preservedLearningPhaseIndex = 0
     lastLessonScore = currentGuidedRubric.score
+  }
+
+  /// Drops the restored product mode once the learner moves to the other section.
+  func showSection(_ section: WorkspaceSection) {
+    if section != keptSection { keptSection = nil }
+  }
+
+  /// Adopts the displayed lesson once the learner navigates away from an unknown restored one.
+  private func leaveKeptLesson() {
+    guard keptLessonID != nil else { return }
+    keptLessonID = nil
+    preservedLearningStepIndex = 0
+    preservedLearningPhaseIndex = guidedPhaseIndex
   }
 
   /// Reads a primary response as an empty string when the prompt is unanswered.
@@ -134,6 +164,7 @@ extension EducationSession {
   /// Moves within valid guided phases and records completion when advancing from a ready phase.
   func moveGuidedPhase(by offset: Int) {
     guard !guidedPhases.isEmpty else { return }
+    leaveKeptLesson()
     if offset > 0, guidedPhaseReady { markCurrentGuidedPhasePassed() }
     preservedLearningPhaseIndex = min(max(guidedPhaseIndex + offset, 0), guidedPhases.count - 1)
     lastLessonScore = currentGuidedRubric.score
@@ -154,10 +185,12 @@ extension EducationSession {
   /// Encodes accepted education state into a validated versioned workspace document model.
   func workspace(section: WorkspaceSection) -> OtherlightWorkspacePayload {
     EducationWorkspacePayloadPolicy.make(
-      section: section, scenario: scenario, selectedScenarioID: selectedScenarioID,
-      selectedLessonID: selectedLessonID, interfaceTier: interfaceTier, runtimeMode: runtimeMode,
+      section: keptSection ?? section, scenario: scenario, selectedScenarioID: selectedScenarioID,
+      selectedLessonID: keptLessonID ?? selectedLessonID, interfaceTier: interfaceTier,
+      runtimeMode: runtimeMode,
       referenceSubsteps: referenceSubsteps, learningStepIndex: preservedLearningStepIndex,
-      learningPhaseIndex: guidedPhaseIndex, passedStepIDs: durablePassedStepIDs,
+      learningPhaseIndex: preservedLearningPhaseIndex ?? guidedPhaseIndex,
+      passedStepIDs: durablePassedStepIDs,
       lastScore: lastLessonScore, responses: guidedLabResponses, hintLevel: hintLevel,
       binaryLab: binaryLab)
   }
@@ -176,8 +209,13 @@ extension EducationSession {
     referenceSubsteps = restoredRuntime.referenceSubsteps
     simulationTimeSeconds = PlaybackClockPolicy.transitFocus(for: scenario)
     resetHistories()
+    keptSection = workspace.productContext.mode == .lab ? .guidedLabs : .simulation
+    keptLessonID = nil
     if let guidedLab = workspace.education.guidedLab {
-      selectedLessonID = guidedLab.learning.lessonID
+      let lessonID = guidedLab.learning.lessonID
+      let isKnown = LessonCatalog.lessons.contains { $0.id == lessonID }
+      selectedLessonID = isKnown ? lessonID : LessonCatalog.lessons[0].id
+      keptLessonID = isKnown ? nil : lessonID
       let passed = Set(guidedLab.learning.passedStepIDs)
       completedLessonIDs = Set(
         LessonCatalog.lessons.map(\.id).filter { id in
@@ -188,8 +226,7 @@ extension EducationSession {
       lastLessonScore = guidedLab.learning.lastScore
       preservedPassedStepIDs = guidedLab.learning.passedStepIDs
       preservedLearningStepIndex = guidedLab.learning.stepIndex
-      let maximumPhase = max(GuidedLearning.phases(for: selectedLessonID).count - 1, 0)
-      preservedLearningPhaseIndex = min(max(guidedLab.learning.phaseIndex ?? 0, 0), maximumPhase)
+      preservedLearningPhaseIndex = guidedLab.learning.phaseIndex
       guidedLabResponses = guidedLab.responses
       hintLevel = guidedLab.hintLevel
       binaryLab = guidedLab.binaryLab
@@ -206,6 +243,7 @@ extension EducationSession {
     }
     binaryLab = configuredBinaryLabState(from: binaryLab)
     resetDraft()
+    savedAnswers = learnerAnswers
     requestCalculation(refreshSeries: true)
     let requested = workspace.education.scenario.runtime?.referenceSubsteps ?? 0
     let maximum = EducationRuntimeConfiguration.maximumReferenceSubsteps

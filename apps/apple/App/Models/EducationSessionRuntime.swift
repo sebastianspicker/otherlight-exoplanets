@@ -24,6 +24,7 @@ extension EducationSession {
 
   /// Moves the current time to the scenario's nominal transit focus.
   func jumpToTransit() {
+    transitEventHistory.liftClearFloor()
     simulationTimeSeconds = PlaybackClockPolicy.transitFocus(for: scenario)
     requestCalculation(refreshSeries: false)
   }
@@ -33,6 +34,7 @@ extension EducationSession {
     playbackTask?.cancel()
     playbackTask = nil
     isRunning = false
+    transitEventHistory.liftClearFloor()
     simulationTimeSeconds = PlaybackClockPolicy.transitFocus(for: scenario)
     calculationStatus = "Paused"
     requestCalculation(refreshSeries: false, announcesWork: false)

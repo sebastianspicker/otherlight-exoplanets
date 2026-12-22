@@ -48,13 +48,25 @@ const declarationModifiers = new Set([
   "consuming",
 ]);
 
+/** Skips one balanced argument list; an attribute's arguments can nest, as in `@available(x, (y))`. */
+function afterArguments(text) {
+  if (!text.startsWith("(")) return text;
+  let depth = 0;
+  for (let index = 0; index < text.length; index += 1) {
+    if (text[index] === "(") depth += 1;
+    if (text[index] === ")") depth -= 1;
+    if (depth === 0) return text.slice(index + 1);
+  }
+  return "";
+}
+
 /** Removes same-line attributes before matching the underlying declaration. */
 function stripLeadingAttributes(line) {
   let remaining = line.trimStart();
   while (remaining.startsWith("@")) {
-    const match = remaining.match(/^@[A-Za-z_][\w.]*(?:\([^)]*\))?\s*/);
-    if (!match) break;
-    remaining = remaining.slice(match[0].length);
+    const name = remaining.match(/^@[A-Za-z_][\w.]*/);
+    if (!name) break;
+    remaining = afterArguments(remaining.slice(name[0].length)).trimStart();
   }
   return remaining;
 }

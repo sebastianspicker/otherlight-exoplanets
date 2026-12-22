@@ -117,6 +117,8 @@ jobs:
         run: |
           uv run --project services/science ruff format --check services/science
           uv run --project services/science ruff check services/science
+          uv run --project services/science ruff format --check --config services/science/pyproject.toml scripts
+          uv run --project services/science ruff check --config services/science/pyproject.toml scripts
 
       - name: Complexity check
         run: bash scripts/check-complexity.sh
@@ -125,7 +127,9 @@ jobs:
         run: uv run --project services/science python scripts/export-research-contracts.py --check
 
       - name: Pyright
-        run: uv run --project services/science pyright services/science
+        run: |
+          uv run --project services/science pyright services/science
+          uv run --project services/science pyright scripts/*.py
 
       - name: Benchmark imports and scientific retention
         run: |
@@ -150,7 +154,7 @@ jobs:
           python -m venv "$RUNNER_TEMP/wheel-smoke"
           "$RUNNER_TEMP/wheel-smoke/bin/python" -m pip install "$RUNNER_TEMP"/wheels/*.whl
           "$RUNNER_TEMP/wheel-smoke/bin/python" -c \
-            "import runpy, science_backend; from importlib.metadata import version; expected = runpy.run_path('services/science/science_backend/__about__.py')['__version__']; assert science_backend.__version__ == expected; assert version('otherlight-science-backend') == expected.replace('-alpha.', 'a').replace('-beta.', 'b').replace('-rc.', 'rc')"
+            "import runpy, science_backend; from importlib.metadata import version; from pip._vendor.packaging.version import Version; expected = runpy.run_path('services/science/science_backend/__about__.py')['__version__']; assert science_backend.__version__ == expected; assert Version(version('otherlight-science-backend')) == Version(expected)"
 
   build:
     name: build

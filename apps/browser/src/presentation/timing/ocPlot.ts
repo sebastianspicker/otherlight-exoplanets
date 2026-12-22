@@ -298,8 +298,9 @@ function prepareOcCanvas(canvas: HTMLCanvasElement): OcCanvasMetrics | undefined
 
   // Apply devicePixelRatio scaling for HiDPI displays.
   const dpr = window.devicePixelRatio || 1;
-  const cssW = canvas.clientWidth || canvas.width;
-  const cssH = canvas.clientHeight || canvas.height;
+  // A hidden canvas has no layout size: keep its buffer, which would otherwise grow by dpr per draw.
+  const cssW = canvas.clientWidth || canvas.width / dpr;
+  const cssH = canvas.clientHeight || canvas.height / dpr;
   const bufW = Math.round(cssW * dpr);
   const bufH = Math.round(cssH * dpr);
 

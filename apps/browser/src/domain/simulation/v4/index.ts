@@ -12,6 +12,7 @@ export { toBrowserScenarioDraftFromEducationScenarioV4 } from "./adapter";
 export {
   createSimulationV4,
   MAX_REFERENCE_SUBSTEPS,
+  sampleFluxComponents,
   type SimulationRuntimeDependenciesV4,
   type SimulationRuntimeV4,
 } from "./runtime";

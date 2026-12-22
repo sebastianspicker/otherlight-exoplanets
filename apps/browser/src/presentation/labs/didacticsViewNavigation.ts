@@ -10,6 +10,7 @@ import {
   DEFAULT_LESSON_ID,
   getLessonById,
   getLessonStepPhases,
+  BINARY_EVENT_TARGET_LABELS,
   LESSON_EVENT_TARGET_LABELS,
 } from "../../domain/education";
 import type { DidacticComparison } from "../../domain/education/compare";
@@ -86,12 +87,17 @@ const renderEventTargetSelect = (
   if (!select) return;
   const previousSelection = select.value;
   const targets = eventTargetsFor(signals, lesson);
-  const key = targets.map((target) =>
-    eventTargetLabel(target, resolveLessonEventSec(runtime.latestTiming, target)),
-  );
+  const labelOf = (target: LessonEventTarget): string =>
+    eventTargetLabel(
+      target,
+      resolveLessonEventSec(runtime.latestTiming, target),
+      lesson?.simMode === "binary-lab",
+    );
+  const key = targets.map(labelOf);
   rebuildIfChanged(select, key, () => {
     if (targets.length === 0) appendNoEventTargetOption(select);
-    for (const target of targets) appendEventTargetOption(select, runtime.latestTiming, target);
+    for (const target of targets)
+      appendEventTargetOption(select, runtime.latestTiming, target, labelOf(target));
     restoreEventTargetSelection(select, previousSelection);
   });
 };
@@ -121,19 +127,24 @@ const appendEventTargetOption = (
   select: HTMLSelectElement,
   timing: StepTimingDiagnostics | undefined,
   target: LessonEventTarget,
+  label: string,
 ): void => {
   const option = document.createElement("option");
   const seconds = resolveLessonEventSec(timing, target);
   option.value = target;
-  option.textContent = eventTargetLabel(target, seconds);
+  option.textContent = label;
   option.disabled = seconds === undefined;
   select.appendChild(option);
 };
 
-const eventTargetLabel = (target: LessonEventTarget, seconds: number | undefined): string => {
-  return seconds === undefined
-    ? `${LESSON_EVENT_TARGET_LABELS[target]} (not available yet)`
-    : `${LESSON_EVENT_TARGET_LABELS[target]} @ ${seconds.toFixed(0)} s`;
+const eventTargetLabel = (
+  target: LessonEventTarget,
+  seconds: number | undefined,
+  binary: boolean,
+): string => {
+  const name =
+    (binary ? BINARY_EVENT_TARGET_LABELS[target] : undefined) ?? LESSON_EVENT_TARGET_LABELS[target];
+  return seconds === undefined ? `${name} (not available yet)` : `${name} @ ${seconds.toFixed(0)} s`;
 };
 
 const restoreEventTargetSelection = (select: HTMLSelectElement, previousSelection: string): void => {

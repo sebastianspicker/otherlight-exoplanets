@@ -87,5 +87,3 @@ public enum ScienceRequestCodec {
     }
   }
 }
-
-/// Produces deterministic request JSON and SHA-256 identifiers across supported runtimes.

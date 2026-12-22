@@ -19,9 +19,7 @@
 //
 // NaN / non-finite behavior:
 // - If smearing is disabled: returns instantaneous fluxAt(tCenter) (finite -> value; non-finite -> 0).
-// - If smearing is enabled: non-finite subsample values are handled per policy:
-//   - "ignore" (default): ignore non-finite subsamples; if all are non-finite, fall back to instantaneous.
-//   - "zero": treat non-finite subsamples as 0 (keeps N constant, may bias average downward).
+// - If smearing is enabled: non-finite subsamples are left out; if all are non-finite, fall back to instantaneous.
 //
 // Clamp policy:
 // - IMPORTANT: This is only scientifically appropriate if the smeared quantity is a
@@ -61,22 +59,12 @@ export type SmearingConfig = {
    * Do NOT use when smearing a total flux that may exceed 1 due to additive components.
    */
   clamp01?: boolean;
-
-  /**
-   * Behavior if fluxAt(...) returns non-finite values:
-   * - "ignore" (default): ignore non-finite subsamples; fall back to instantaneous value if all are bad.
-   * - "zero": treat non-finite subsamples as 0 (keeps N constant, but biases averages downward).
-   *
-   * Scientific Note: "zero" policy biases the mean downward. Use "ignore" for robust handling of occasional NaNs.
-   */
-  nonFinitePolicy?: "ignore" | "zero";
 };
 
 function normalizeSmearingConfig(cfg: SmearingConfig | undefined): {
   cadenceSec: number;
   nSubsamples: number;
   clampTo01: boolean;
-  nonFinitePolicy: "ignore" | "zero";
 } {
   const cadenceSec = toFiniteNumber(cfg?.cadenceSec, 0);
   const nRaw = toFiniteNumber(cfg?.nSubsamples, 1);
@@ -84,13 +72,11 @@ function normalizeSmearingConfig(cfg: SmearingConfig | undefined): {
 
   const nSubsamples = clamp(Math.floor(nRaw), 1, maxN);
   const clampTo01 = Boolean(cfg?.clamp01);
-  const nonFinitePolicy: "ignore" | "zero" = cfg?.nonFinitePolicy === "zero" ? "zero" : "ignore";
 
   return {
     cadenceSec: Number.isFinite(cadenceSec) ? cadenceSec : 0,
     nSubsamples,
     clampTo01,
-    nonFinitePolicy,
   };
 }
 
@@ -112,21 +98,16 @@ function normalizedSubsampleCount(nSubsamples: number): number {
   return Math.max(2, Math.floor(nSubsamples));
 }
 
-function accumulateBoxcarSamples(params: {
-  fluxAt: FluxAtTime;
-  tStart: number;
-  dt: number;
+function accumulateBoxcarSamples(params: { fluxAt: FluxAtTime; tStart: number; dt: number; count: number }): {
+  sum: number;
   count: number;
-  nonFinitePolicy: "ignore" | "zero";
-}): { sum: number; count: number } {
+} {
   let sum = 0;
   let count = 0;
   for (let i = 0; i < params.count; i++) {
     const fi = params.fluxAt(params.tStart + (i + 0.5) * params.dt);
     if (Number.isFinite(fi)) {
       sum += fi;
-      count++;
-    } else if (params.nonFinitePolicy === "zero") {
       count++;
     }
   }
@@ -148,14 +129,14 @@ function averagedOrInstantaneous(
  *
  * Returns:
  * - If smearing disabled (cadenceSec<=0 or N<=1): returns fluxAt(tCenterSec) (non-finite -> 0).
- * - Otherwise: average of fluxAt(ti) over subsamples (with non-finite policy applied).
+ * - Otherwise: average of fluxAt(ti) over subsamples (non-finite ones are left out).
  */
 export function boxcarAverageFlux(
   fluxAt: FluxAtTime,
   tCenterSec: number,
   cadenceSec: number,
   nSubsamples: number,
-  opts?: { clampTo01?: boolean; nonFinitePolicy?: "ignore" | "zero" },
+  opts?: { clampTo01?: boolean },
 ): number {
   if (!Number.isFinite(tCenterSec)) {
     // Deterministic simulation requires a finite time coordinate.
@@ -163,14 +144,13 @@ export function boxcarAverageFlux(
   }
 
   const clampTo01Opt = Boolean(opts?.clampTo01);
-  const nonFinitePolicy: "ignore" | "zero" = opts?.nonFinitePolicy === "zero" ? "zero" : "ignore";
 
   if (smearingDisabled(cadenceSec, nSubsamples)) return instantaneousFlux(fluxAt, tCenterSec, clampTo01Opt);
 
   const N = normalizedSubsampleCount(nSubsamples);
   const dt = cadenceSec / N;
   const tStart = tCenterSec - 0.5 * cadenceSec;
-  const samples = accumulateBoxcarSamples({ fluxAt, tStart, dt, count: N, nonFinitePolicy });
+  const samples = accumulateBoxcarSamples({ fluxAt, tStart, dt, count: N });
   return maybeClampFlux(averagedOrInstantaneous(samples, fluxAt, tCenterSec), clampTo01Opt);
 }
 
@@ -185,6 +165,5 @@ export function smearedFluxAt(
   const norm = normalizeSmearingConfig(cfg);
   return boxcarAverageFlux(fluxAt, tCenterSec, norm.cadenceSec, norm.nSubsamples, {
     clampTo01: norm.clampTo01,
-    nonFinitePolicy: norm.nonFinitePolicy,
   });
 }

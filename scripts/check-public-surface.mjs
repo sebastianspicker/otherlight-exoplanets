@@ -1,6 +1,6 @@
 /**
  * Rejects generated, private, or workstation-specific files before they enter
- * the public candidate, including force-staged paths ignored by Git.
+ * the public candidate, including every tracked path that Git ignores.
  */
 
 import { readFileSync, statSync } from "node:fs";
@@ -8,7 +8,7 @@ import { dirname, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
-import { repositoryFiles } from "./lib/repository-files.mjs";
+import { repositoryFiles, trackedIgnoredFiles } from "./lib/repository-files.mjs";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -47,19 +47,6 @@ const forbiddenPaths = [
 ];
 
 const allowedEnvironmentExamples = new Set([".env.example", ".env.sample"]);
-const textExtensions = new Set([
-  ".css",
-  ".html",
-  ".js",
-  ".json",
-  ".md",
-  ".mjs",
-  ".sh",
-  ".ts",
-  ".txt",
-  ".yaml",
-  ".yml",
-]);
 const protectedContentPaths = new Set([".npmrc"]);
 const privateContentPatterns = [
   { label: "macOS absolute user path", pattern: /\/Users\/[^/\s]+\// },
@@ -67,11 +54,6 @@ const privateContentPatterns = [
   { label: "Windows absolute user path", pattern: /[A-Za-z]:\\Users\\[^\\\s]+\\/ },
   { label: "private key material", pattern: /-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY-----/ },
 ];
-
-function extension(path) {
-  const dot = path.lastIndexOf(".");
-  return dot >= 0 ? path.slice(dot).toLowerCase() : "";
-}
 
 function pathViolation(path) {
   if (allowedEnvironmentExamples.has(path)) return undefined;
@@ -83,13 +65,13 @@ function pathViolation(path) {
 function contentInspection(path) {
   // Authentication-bearing package-manager configuration is ownership- and
   // path-checked here, but its contents are left to the dedicated secret scan.
-  if (protectedContentPaths.has(path) || !textExtensions.has(extension(path))) {
-    return { violations: [] };
-  }
+  if (protectedContentPaths.has(path)) return { violations: [] };
   const absolutePath = resolve(repoRoot, path);
   try {
     if (statSync(absolutePath).size > 2_000_000) return { violations: [] };
     const content = readFileSync(absolutePath, "utf8");
+    // Images, fonts and other binary files contain NUL bytes.
+    if (content.includes("\0")) return { violations: [] };
     return {
       violations: privateContentPatterns
         .filter(({ pattern }) => pattern.test(content))
@@ -102,7 +84,8 @@ function contentInspection(path) {
 }
 
 const candidates = repositoryFiles(repoRoot);
-const violations = [];
+// A force-added file would be published although .gitignore names it as private or generated.
+const violations = trackedIgnoredFiles(repoRoot).map((path) => `${path}: tracked although Git ignores it`);
 const unverified = [];
 for (const path of candidates) {
   const pathReason = pathViolation(path);

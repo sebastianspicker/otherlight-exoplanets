@@ -19,12 +19,17 @@ import {
 import { onDidacticSignals, renderLabDidacticsSurface } from "../presentation/labs/didactics";
 import { computeDidacticSignals } from "../domain/education";
 import { createUiRefs } from "../presentation/shell/refs";
+import { wireTooltipDismissal } from "../presentation/shell/tooltips";
 import { clearParamValidationUi } from "../presentation/scenario/paramValidation";
 import { wireEnableHandlers } from "../presentation/scenario/enable";
 import { wireNormalModeQuickControls } from "../presentation/scenario/quickControls";
 import { syncScenarioSource, wireScenarioSource } from "../presentation/scenario/scenarioSource";
 import { wireParamSliders } from "../presentation/scenario/sliders";
-import { isBinaryModeActive, isLabProductModeActive } from "../presentation/scenario/scenarioFlow";
+import {
+  isBinaryModeActive,
+  isLabProductModeActive,
+  loadFormFromParams,
+} from "../presentation/scenario/scenarioFlow";
 import { createFrameLoopController } from "../presentation/playback/frameLoop";
 import { wireDidacticsUi } from "../presentation/labs/didacticsWiring";
 import { wireBootstrapViewControls } from "../presentation/playback/viewControls";
@@ -48,6 +53,7 @@ import { wireBootstrapResetHandlers } from "../presentation/scenario/resetHandle
 import { finalizeBootstrapStartup } from "./startup";
 import { wireFigureFonts } from "../presentation/shell/figureFonts";
 import { currentDidacticSignals } from "../application/runtime/didacticSignals";
+import { lessonEventTiming } from "../application/runtime/lessonEventTiming";
 
 let activeAppDispose: (() => void) | null = null;
 
@@ -113,7 +119,7 @@ export async function initApp(): Promise<void> {
   const defaultPreset = getPresetById("default");
   const defaultScenario = cloneParams(defaultPreset.params);
   const renderer = new Canvas2DRenderer(skyCanvas, { autoFitScene: false });
-  const plot = new LightCurvePlot(lcCanvas, 900, { xMode: "time", trackingMode: "dynamic" });
+  const plot = new LightCurvePlot(lcCanvas, 900, { trackingMode: "dynamic" });
 
   const appState = createBootstrapAppState(defaultScenario);
 
@@ -144,6 +150,8 @@ export async function initApp(): Promise<void> {
     state: appState,
     warnEl: warnVal,
     getSuccessMessage: () => uiWarningText(appState.params) ?? "",
+    setStatus: setAppStatus,
+    getTimeSec: () => appState.t,
     signal: teardownController.signal,
   });
 
@@ -161,8 +169,8 @@ export async function initApp(): Promise<void> {
     appState.didacticsRuntime = onDidacticSignals(
       appState.params,
       appState.didacticsRuntime,
-      currentDidacticSignals(appState.params, step),
-      step.timing,
+      currentDidacticSignals(appState.params, step, { skyHidden: !appState.binaryLabState.skyVisible }),
+      lessonEventTiming(simulation, step),
       step.tObsSec,
     );
   };
@@ -241,6 +249,7 @@ export async function initApp(): Promise<void> {
     clearValidation: () => {
       if (paramForm) clearParamValidationUi(paramForm, paramErrorSummary);
     },
+    reloadForm: () => loadFormFromParams(refs, appState.params),
     signal: teardownController.signal,
   });
   const setParamsDirty = dirtyGuard.setDirty;
@@ -337,7 +346,13 @@ export async function initApp(): Promise<void> {
   });
   wireScenarioSource(teardownController.signal);
 
-  wireBootstrapViewControls({ refs, renderer, plot, signal: teardownController.signal });
+  wireBootstrapViewControls({
+    refs,
+    renderer,
+    plot,
+    invalidate: frame.invalidate,
+    signal: teardownController.signal,
+  });
   wireBootstrapResetHandlers({
     refs,
     state: appState,
@@ -391,7 +406,14 @@ export async function initApp(): Promise<void> {
     signal: teardownController.signal,
   });
   observatoryRef.current = observatory;
-  refs.didLessonSelect?.addEventListener("change", () => writeProductHistory("push"), listenerOptions);
+  refs.didLessonSelect?.addEventListener(
+    "change",
+    () => {
+      writeProductHistory("push");
+      renderDidacticsSurface();
+    },
+    listenerOptions,
+  );
 
   wireBootstrapPersistence({
     refs,
@@ -406,6 +428,7 @@ export async function initApp(): Promise<void> {
     },
     syncModeNavigation,
     syncBinaryUi,
+    refreshLessonSignals: refreshDidacticSignals,
     renderDidacticsSurface,
     invalidate: frame.invalidate,
     applyActive,
@@ -426,6 +449,7 @@ export async function initApp(): Promise<void> {
   document.getElementById("main")?.addEventListener("change", () => frame.invalidate(), listenerOptions);
   wireOcControls();
 
+  wireTooltipDismissal(teardownController.signal);
   wireParamSliders(refs, { signal: teardownController.signal });
   wireEnableHandlers(refs, { signal: teardownController.signal });
   wireNormalModeQuickControls(refs, {

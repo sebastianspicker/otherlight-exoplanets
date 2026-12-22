@@ -201,8 +201,7 @@ function pointInRing(x: number, y: number, o: RingPre): boolean {
  * For circles and ellipses, opacity is always 1 (fully opaque).
  * For rings, the configurable opacity is applied.
  *
- * Multiple occulters are combined: we track the maximum blocked fraction
- * (overlapping opaque occulters don't double-block).
+ * Where occulters overlap their transparencies multiply; an opaque one blocks the point alone.
  */
 export function pointOccultedFraction(x: number, y: number, occ: OcculterPre[]): number {
   let transparencyProduct = 1;

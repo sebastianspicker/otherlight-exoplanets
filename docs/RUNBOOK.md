@@ -108,8 +108,8 @@ Routes, limits, error codes, and troubleshooting live in the
 
 ## Apple application
 
-Use Xcode 26.6 and Swift 6.3.3. The portable and scientific packages have separate
-test lanes:
+Use Xcode 26.6 and Swift 6.3.3. The portable and scientific packages build
+separately:
 
 ```bash
 pnpm native:core:build

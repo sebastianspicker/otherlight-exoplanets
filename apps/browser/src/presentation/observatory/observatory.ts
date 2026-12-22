@@ -2,7 +2,7 @@
 import { resolveDraftPrimaryLimbDarkening } from "../../domain/simulation/v4/migrateModels";
 import type { BrowserScenarioDraft } from "../../domain/model/types";
 import type { UiRefs } from "../shell/refs";
-import type { BootstrapAppState } from "../../composition/appState";
+import type { ObservatoryState } from "./observatoryNavigation";
 import { invalidateFixedPreview } from "../playback/fixedPreviewCache";
 import { updateDidacticComparison } from "../labs/didactics";
 import { prepareRadiusComparison, readComparisonRadiusKm } from "./observatoryComparison";
@@ -11,7 +11,7 @@ import { findObservatoryTransit } from "./observatoryTransit";
 import { isBinaryModeActive } from "../scenario/scenarioFlow";
 
 type ObservatoryDeps = {
-  state: BootstrapAppState;
+  state: ObservatoryState;
   refs: UiRefs;
   seekToTime: (timeSec: number, options?: { resetNoise?: boolean }) => void;
   setRunning: (running: boolean) => void;
@@ -28,6 +28,8 @@ const text = (id: string, value: string): void => {
 
 const format = (value: number): string => value.toLocaleString("en-US", { maximumFractionDigits: 3 });
 
+const COMPARE_INVITATION = "Compare to compute two Education light curves. B is not saved in the workspace.";
+
 export function wireObservatory(deps: ObservatoryDeps) {
   const navigation = wireObservatoryNavigation(deps);
   const form = document.getElementById("radiusComparisonForm") as HTMLFormElement;
@@ -38,6 +40,7 @@ export function wireObservatory(deps: ObservatoryDeps) {
   const jumpButton = document.getElementById("observatoryJumpBtn") as HTMLButtonElement | null;
   let source: BrowserScenarioDraft | undefined;
   let busy = false;
+  let published = false;
 
   function syncSystemMode(binary: boolean): void {
     form.hidden = binary;
@@ -66,10 +69,7 @@ export function wireObservatory(deps: ObservatoryDeps) {
     inputB.value = km(Math.min((params.planet.r * 1.5) / 1000, Number(inputB.max)));
     inputB.removeAttribute("aria-invalid");
     text("radiusComparisonStatus", "");
-    text(
-      "observatoryComparisonSummary",
-      "Compare to compute two Education light curves. B is not saved in the workspace.",
-    );
+    text("observatoryComparisonSummary", COMPARE_INVITATION);
     renderEstimates(params, Number(inputB.value));
     text("observatoryStarRadius", `${format(params.star.r / 1000)} km`);
     const law = resolveDraftPrimaryLimbDarkening(params);
@@ -77,9 +77,24 @@ export function wireObservatory(deps: ObservatoryDeps) {
     text("observatoryStellarDisk", darkened ? "Limb darkened" : "Uniform limb law");
   }
 
+  const showsRadiusComparison = (): boolean =>
+    deps.state.comparisonCurveSeries?.some((series) => series.id === "radius-a") ?? false;
+
+  /** Another lesson or a scenario comparison takes the A/B curves away; their window and texts go too. */
+  function dropReplacedComparison(): void {
+    if (!published || busy || showsRadiusComparison()) return;
+    published = false;
+    text("radiusComparisonStatus", "");
+    text("observatoryComparisonSummary", COMPARE_INVITATION);
+    if (deps.state.comparisonCurveSeries) return;
+    deps.state.fixedPlotYRange = undefined;
+    invalidateFixedPreview(deps.state);
+    deps.invalidate();
+  }
+
   function syncActions(binary: boolean): void {
     compareButton.disabled = busy || binary;
-    clearButton.hidden = !deps.state.comparisonCurveSeries?.some((series) => series.id === "radius-a");
+    clearButton.hidden = !showsRadiusComparison();
     clearButton.disabled = busy;
     if (jumpButton) jumpButton.disabled = binary;
   }
@@ -89,6 +104,7 @@ export function wireObservatory(deps: ObservatoryDeps) {
     const binary = isBinaryModeActive(deps.refs);
     syncSystemMode(binary);
     syncComparisonSource(deps.state.params);
+    dropReplacedComparison();
     syncActions(binary);
   }
 
@@ -121,6 +137,7 @@ export function wireObservatory(deps: ObservatoryDeps) {
       const time = transitTime ?? deps.state.t;
       const result = prepareRadiusComparison(accepted, radiusKm, time);
       publishComparison(deps, result, time);
+      published = true;
       renderEstimates(accepted, radiusKm);
       text(
         "radiusComparisonStatus",
@@ -166,6 +183,7 @@ export function wireObservatory(deps: ObservatoryDeps) {
     "click",
     () => {
       const { state } = deps;
+      published = false;
       state.comparisonCurveSeries = undefined;
       state.comparisonGhosts = undefined;
       state.comparisonInset = undefined;
@@ -180,10 +198,7 @@ export function wireObservatory(deps: ObservatoryDeps) {
         "radiusComparisonStatus",
         "Comparison cleared. Model component traces and event markers restored.",
       );
-      text(
-        "observatoryComparisonSummary",
-        "Compare to compute two Education light curves. B is not saved in the workspace.",
-      );
+      text("observatoryComparisonSummary", COMPARE_INVITATION);
       sync();
       compareButton.focus();
     },

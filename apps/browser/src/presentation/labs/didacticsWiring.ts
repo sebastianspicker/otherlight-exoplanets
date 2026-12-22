@@ -17,7 +17,6 @@ import type {
   LightCurveOverlaySeries,
 } from "../render/lightCurve/lightCurvePlotTypes";
 import type { SceneGhostGeometry } from "../render/sky/sceneTypes";
-import { cloneParams } from "../../domain/model/clone";
 import {
   advanceLessonFlow,
   ensureDidacticsConfig,
@@ -37,10 +36,11 @@ import {
   updateDidacticResponse,
   type DidacticsRuntimeState,
 } from "./didactics";
-import { PRESETS, getPresetById } from "../../application/catalog/presets";
+import { comparisonScenarioB } from "../../application/catalog/comparisonScenarios";
 import { DEFAULT_BINARY_LAB_CONFIG_V4 } from "../../application/catalog/binaryLab";
 import { toEducationScenarioV4 } from "../../application/browserScenarioAdapter";
 import { currentDidacticSignals } from "../../application/runtime/didacticSignals";
+import { lessonEventTiming } from "../../application/runtime/lessonEventTiming";
 import { runWithErrorHandling } from "../shell/runWithErrorHandling";
 import { isBinaryHypothesis } from "../scenario/scenarioFlow";
 import type { AppSimulationRuntime } from "../../application/runtime/v4Runtime";
@@ -106,20 +106,6 @@ function initializeDidacticsUi(context: DidacticsWireContext): void {
   const { refs, state, currentLessonSimMode } = context;
   populateDidacticsControls(refs, currentLessonSimMode());
   syncDidacticsControlsFromParams(state.params, refs, currentLessonSimMode());
-  populateComparePresetOptions(refs);
-}
-
-function populateComparePresetOptions(refs: UiRefs): void {
-  const select = refs.didComparePreset;
-  if (!select) return;
-  select.replaceChildren();
-  for (const preset of PRESETS) {
-    const opt = document.createElement("option");
-    opt.value = preset.id;
-    opt.textContent = preset.label;
-    select.appendChild(opt);
-  }
-  select.value = PRESETS[0]?.id ?? "";
 }
 
 function wireLessonSelection(context: DidacticsWireContext): void {
@@ -137,11 +123,16 @@ function wireLessonSelection(context: DidacticsWireContext): void {
         state.t,
         currentLessonSimMode(),
       );
+      // A comparison belongs to the lesson it was made in.
+      state.comparisonCurveSeries = undefined;
+      state.comparisonInset = undefined;
+      state.comparisonGhosts = undefined;
+      state.comparisonBadges = undefined;
+      renderDidacticComparison(refs, "");
       renderAfterLessonMove(context);
       announceDidacticResult(
         `Lesson changed. ${state.didacticsRuntime.latestSignals?.phaseTitle ?? "First phase"}.`,
       );
-      focusPhaseHeading();
     },
     listenerOptions,
   );
@@ -191,7 +182,10 @@ function wireHintControls(context: DidacticsWireContext): void {
   );
   refs.didHintMoreBtn?.addEventListener(
     "click",
-    () => setHintLevel(context, nextHintLevel(currentHintLevel(context.state.params))),
+    () => {
+      setHintLevel(context, nextHintLevel(currentHintLevel(context.state.params)));
+      showLessonEvidence();
+    },
     listenerOptions,
   );
 }
@@ -204,6 +198,12 @@ function normalizedHintLevel(value: string | undefined): HintLevel {
 
 function currentHintLevel(params: BrowserScenarioDraft): HintLevel {
   return normalizedHintLevel(params.didactics?.hintLevel);
+}
+
+/** Hints and check results sit in a closed section; asking for them opens it. */
+function showLessonEvidence(): void {
+  const evidence = document.querySelector<HTMLDetailsElement>(".lesson-evidence");
+  if (evidence) evidence.open = true;
 }
 
 function setHintLevel(context: DidacticsWireContext, nextLevel: HintLevel): void {
@@ -236,12 +236,13 @@ function refreshLessonSignals(context: DidacticsWireContext): void {
   const { state, getSimulation } = context;
   // Grade against the live lesson/step in app state; the runtime's didactics
   // config is a build-time clone that lesson navigation does not update.
-  const frame = getSimulation().step(state.t);
+  const simulation = getSimulation();
+  const frame = simulation.step(state.t);
   state.didacticsRuntime = onDidacticSignals(
     state.params,
     state.didacticsRuntime,
-    currentDidacticSignals(state.params, frame),
-    frame.timing,
+    currentDidacticSignals(state.params, frame, { skyHidden: !state.binaryLabState.skyVisible }),
+    lessonEventTiming(simulation, frame),
     state.t,
   );
 }
@@ -260,6 +261,7 @@ function wireCheckButton(context: DidacticsWireContext): void {
         () => {
           refreshLessonSignals(context);
           renderDidacticSignals(refs, state.didacticsRuntime);
+          showLessonEvidence();
           const checks = state.didacticsRuntime.latestSignals?.checks ?? [];
           const passed = checks.filter((check) => check.passed).length;
           announceDidacticResult(`Check complete. ${passed} of ${checks.length} criteria are on target.`);
@@ -368,11 +370,10 @@ function runDidacticComparison(context: DidacticsWireContext): {
   text: string;
 } {
   const { refs, state, getSimulation, currentLessonSimMode } = context;
-  const presetB = getPresetById(refs.didComparePreset?.value ?? "default");
   // Scenario A is the live runtime's config; B goes through the same adapter path (incl. binary).
   const configA = getSimulation().getConfig();
   const configB = toEducationScenarioV4({
-    system: cloneParams(presetB.params),
+    system: comparisonScenarioB(refs.didComparePreset?.value ?? "default", state.params),
     binaryMode: currentLessonSimMode() === "binary-lab",
     runtimeMode: configA.runtime?.mode ?? "realtime",
     binaryLabDefaults: DEFAULT_BINARY_LAB_CONFIG_V4.binaryLab,
@@ -431,6 +432,7 @@ function wireBinaryLabControls(context: DidacticsWireContext): void {
       state.binaryLabState = revealSky(state.binaryLabState);
       syncBinaryUi();
       syncHypothesisLock(refs, state.binaryLabState);
+      renderAfterLessonMove(context);
       announceDidacticResult("Sky geometry revealed. Compare it with your hypothesis and the light curve.");
     },
     listenerOptions,

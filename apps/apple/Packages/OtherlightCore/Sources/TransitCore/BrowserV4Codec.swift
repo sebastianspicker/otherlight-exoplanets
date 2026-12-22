@@ -58,7 +58,8 @@ public enum BrowserV4Import {
       spotEvolution: spotEvolution(photometry?.spotEvolution),
       stellarVariability: stellarVariability(photometry?.stellarVariability),
       stellarSurface: stellarSurface(photometry?.stellarSurface),
-      browserPhotometryPassthrough: passthrough(photometry, limb: limb, starPassband: star.passband))
+      browserPhotometryPassthrough: passthrough(photometry, limb: limb, starPassband: star.passband)
+    )
     return try validated(scenario)
   }
 
@@ -220,7 +221,8 @@ public enum BrowserV4Import {
 
   /// Converts the detached-binary V4 branch without allowing general-lab defaults to leak in.
   ///
-  /// Absent masses stay zero (the Browser then keeps the primary fixed), absent luminosity scales
+  /// Absent masses stay zero (the Browser then keeps the other star fixed, or the primary without
+  /// any mass), absent luminosity scales
   /// use the Browser fallbacks 1 and 0.3, and an absent `binaryLab` uses the default gates.
   static func detachedBinaryScenario(
     _ dto: BrowserV4ScenarioDTO, identifier: String, star: BrowserV4ScenarioDTO.StarDTO,
@@ -256,7 +258,9 @@ public enum BrowserV4Import {
       detachedBinary: DetachedBinary(
         primary: primary, secondary: companion, relativeOrbit: orbit(binaryOrbit)),
       binaryLab: binaryLab ?? .default, nonSphericalFlux: nonSphericalFlux(dto),
-      browserPhotometryPassthrough: passthrough(dto.photometry, limb: limb, starPassband: star.passband))
+      browserPhotometryPassthrough: passthrough(
+        dto.photometry, limb: limb, starPassband: star.passband,
+        companionPassband: secondary.passband))
     return try validated(scenario)
   }
 
@@ -293,7 +297,7 @@ public enum BrowserV4Export {
         stars: [
           .init(
             id: "star-a", r: scenario.star.radiusMetres, m: scenario.star.massKilograms,
-            luminosityScale: 1, passband: unchangedImportedLimbDarkening(scenario)?.starPassband,
+            luminosityScale: 1, passband: scenario.browserPhotometryPassthrough?.primaryPassband,
             spin: scenario.star.spin.flatMap(stellarSpin)),
           .init(id: "star-b", r: scenario.star.radiusMetres, m: 0, luminosityScale: 0),
         ],
@@ -459,11 +463,12 @@ public enum BrowserV4Export {
           .init(
             id: binary.primary.identifier, r: binary.primary.star.radiusMetres,
             m: binary.primary.star.massKilograms, luminosityScale: binary.primary.luminosityScale,
-            passband: unchangedImportedLimbDarkening(scenario)?.starPassband),
+            passband: scenario.browserPhotometryPassthrough?.primaryPassband),
           .init(
             id: binary.secondary.identifier, r: binary.secondary.star.radiusMetres,
             m: binary.secondary.star.massKilograms,
-            luminosityScale: binary.secondary.luminosityScale),
+            luminosityScale: binary.secondary.luminosityScale,
+            passband: scenario.browserPhotometryPassthrough?.companionPassband),
         ], planets: [], moons: []),
       orbits: .init(binary: orbit(binary.relativeOrbit), hierarchy: []),
       photometry: .init(

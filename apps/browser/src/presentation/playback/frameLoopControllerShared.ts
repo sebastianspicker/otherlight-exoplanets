@@ -10,7 +10,7 @@ import { fixedPreviewKey } from "./fixedPreviewCache";
 import { clearFixedComparisonRange, rebuildFixedPlot } from "./frameLoopFixedPlot";
 import {
   displayFluxFromStep,
-  pushFinitePlotSample,
+  pushPlotSample,
   pushHistorySamples,
   resolveDisplayFlux,
 } from "./frameLoopVisualizationHelpers";
@@ -81,7 +81,7 @@ export const recordDynamicPlotSample = (
   trackingMode: string,
   fluxForPlot: number,
 ): void => {
-  pushFinitePlotSample(ctx.plot, fluxForPlot, ctx.state.t);
+  pushPlotSample(ctx.plot, fluxForPlot, ctx.state.t);
   pushHistorySamples(ctx.state, step, ctx.state.t, plotMode === "measured" ? fluxForPlot : undefined);
   ctx.state.lastPlottedT = ctx.state.t;
   ctx.state.lastPlotMode = plotMode;

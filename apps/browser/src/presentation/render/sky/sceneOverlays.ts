@@ -1,12 +1,12 @@
 /**
  * Resolves occulter geometry and draws the scene overlays.
  */
-import { FIGURE_FONTS } from "../canvas/figureInk";
+import { FIGURE_FONTS, PLATE_INK } from "../canvas/figureInk";
 import type { BrowserScenarioDraft } from "../../../domain/model/types";
 import type { RenderOcculterGeometry, SimulationFrame } from "../../../domain/simulation/frames";
 
 import { drawGhostGeometry } from "./sceneComparison";
-import { bodyColor, drawBodyWithOcclusionHint, drawEllipseBodyWithOcclusionHint } from "./sceneBodies";
+import { drawBody } from "./sceneBodies";
 import { atmosphereHaloStyle, drawAtmosphereHalo, drawRingAnnulus, ringColor } from "./sceneAtmosphereRings";
 import { drawStarGeometry } from "./sceneStars";
 import type { DebugOverlayData } from "./overlays";
@@ -155,15 +155,17 @@ export function drawDidacticOverlay(args: {
   scratchPoint: ScratchPoint;
   pixelsPerUnit: number;
   cssW: number;
+  /** First badge row [CSS px]; lower while the observer gizmo takes the corner. */
+  badgesTop?: number;
   overlay?: SceneDidacticOverlayState;
 }): void {
-  const { ctx, toPxInto, scratchPoint, pixelsPerUnit, cssW, overlay } = args;
+  const { ctx, toPxInto, scratchPoint, pixelsPerUnit, cssW, badgesTop = 12, overlay } = args;
   if (!overlay) return;
 
-  drawDidacticGhosts({ ctx, toPxInto, scratchPoint, pixelsPerUnit, overlay });
+  drawDidacticGhosts({ ctx, toPxInto, scratchPoint, pixelsPerUnit, cssW, overlay });
   drawDidacticLines({ ctx, toPxInto, scratchPoint, overlay });
   drawDidacticPoints({ ctx, toPxInto, scratchPoint, overlay });
-  drawDidacticBadges(ctx, overlay, cssW);
+  drawDidacticBadges(ctx, overlay, cssW, badgesTop);
 }
 
 const drawDidacticGhosts = (args: {
@@ -171,11 +173,12 @@ const drawDidacticGhosts = (args: {
   toPxInto: ToPxInto;
   scratchPoint: ScratchPoint;
   pixelsPerUnit: number;
+  cssW: number;
   overlay: SceneDidacticOverlayState;
 }): void => {
-  const { ctx, toPxInto, scratchPoint, pixelsPerUnit, overlay } = args;
+  const { ctx, toPxInto, scratchPoint, pixelsPerUnit, cssW, overlay } = args;
   for (const [labelIndex, ghost] of (overlay.ghosts ?? []).entries()) {
-    drawGhostGeometry({ ctx, toPxInto, scratchPoint, pixelsPerUnit, ghost, labelIndex });
+    drawGhostGeometry({ ctx, toPxInto, scratchPoint, pixelsPerUnit, ghost, labelIndex, cssW });
   }
 };
 
@@ -268,12 +271,13 @@ const drawDidacticBadges = (
   ctx: CanvasRenderingContext2D,
   overlay: SceneDidacticOverlayState,
   cssW: number,
+  top: number,
 ): void => {
   const badges = overlay.badges ?? [];
   if (badges.length === 0) return;
 
   let x = didacticBadgeRowStart(cssW);
-  let y = 12;
+  let y = top;
   ctx.save();
   ctx.font = MONO_FONT;
   for (const badge of badges) {
@@ -352,7 +356,6 @@ export function drawOcculterGeometry(args: {
       x: geometry.center.x,
       y: geometry.center.y,
       r: geometry.radius,
-      z: geometry.center.z,
       variant: "secondary",
       resolveSecondaryStarParams,
     });
@@ -374,42 +377,15 @@ export function drawOcculterGeometry(args: {
         y: geometry.center.y,
         innerRadius: geometry.radius,
         outerRadius: halo.outerRadius,
-        zBody: geometry.center.z,
         innerColor: halo.innerColor,
         outerColor: halo.outerColor,
         alphaScale: halo.alphaScale,
       });
     }
-    drawBodyWithOcclusionHint({
-      ctx,
-      toPxInto,
-      scratchPoint,
-      pixelsPerUnit,
-      x: geometry.center.x,
-      y: geometry.center.y,
-      rBody: geometry.radius,
-      zBody: geometry.center.z,
-      rStar,
-      baseColor: bodyColor(geometry.body),
-    });
-    return;
   }
 
-  if (geometry.kind === "ellipse") {
-    drawEllipseBodyWithOcclusionHint({
-      ctx,
-      toPxInto,
-      scratchPoint,
-      pixelsPerUnit,
-      x: geometry.center.x,
-      y: geometry.center.y,
-      rx: geometry.rx,
-      ry: geometry.ry,
-      angle: geometry.angle,
-      zBody: geometry.center.z,
-      rStar,
-      baseColor: bodyColor(geometry.body),
-    });
+  if (geometry.kind !== "ring") {
+    drawBody({ ctx, toPxInto, scratchPoint, pixelsPerUnit, geometry, rStar });
     return;
   }
 
@@ -420,11 +396,16 @@ export function drawOcculterGeometry(args: {
     pixelsPerUnit,
     x: geometry.center.x,
     y: geometry.center.y,
-    z: geometry.center.z,
     innerRadius: geometry.innerRadius,
     outerRadius: geometry.outerRadius,
     inclination: geometry.inclination,
     angle: geometry.angle,
-    color: ringColor(geometry.body),
+    opacity: geometry.opacity,
+    // In front of the star the ring dims it by its opacity, like the light curve.
+    color:
+      geometry.center.z >= 0 &&
+      Math.hypot(geometry.center.x, geometry.center.y) < rStar + geometry.outerRadius
+        ? PLATE_INK.sky
+        : ringColor(geometry.body),
   });
 }

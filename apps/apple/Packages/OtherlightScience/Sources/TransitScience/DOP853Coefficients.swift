@@ -1,4 +1,5 @@
-// Stores the fixed DOP853 Runge-Kutta and dense-output coefficient tableau.
+// Stores the fixed DOP853 Runge-Kutta and dense-output coefficient tableau, taken from SciPy
+// v1.18.0 (BSD 3-Clause; licence text in THIRD_PARTY_NOTICES.md at the repository root).
 import Foundation
 
 /// Contains the source-derived coefficients used by the native DOP853 integrator.
@@ -90,7 +91,7 @@ enum DOP853Coefficients {
     1.312004499419488073250102996e-2, 0, 0, 0, 0, -1.225156446376204440720569753,
     -0.4957589496572501915214079952, 1.664377182454986536961530415, -0.350328848749973681688648729,
     0.334179118713017479029731884, 8.192320648511571570740572413e-2,
-    -2.235530786388629627033651784e-2, 0,
+    -0.2235530786388629525884427845e-1, 0,
   ]
   static let d: [[Double]] = [
     [

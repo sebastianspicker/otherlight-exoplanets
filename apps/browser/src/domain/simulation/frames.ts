@@ -86,7 +86,11 @@ export type RenderOcculterGeometry =
       outerRadius: number;
       inclination: number;
       angle: number;
+      /** Fraction of the light behind the ring that it blocks. */
+      opacity: number;
     };
+
+type SkyVelocity = { x: number; y: number };
 
 type RenderEventMarker = {
   id: string;
@@ -100,6 +104,19 @@ type RenderTimingMarker = {
   seconds?: number;
 };
 
+/** The parts of the disk-integrated flux; `total` is the light-curve value. */
+export type FluxComponents = {
+  transitFactor: number;
+  stellarPreTransit: number;
+  stellarVariability: number;
+  planetPhase: number;
+  moonPhase: number;
+  forwardScattering: number;
+  ringScattering: number;
+  refraction?: number;
+  total: number;
+};
+
 export type BrowserRenderSignals = {
   occulterGeometry: RenderOcculterGeometry[];
   eventMarkers: RenderEventMarker[];
@@ -108,21 +125,14 @@ export type BrowserRenderSignals = {
     planet?: number;
     moon?: number;
   };
-  fluxComponents: {
-    transitFactor: number;
-    stellarPreTransit: number;
-    stellarVariability: number;
-    planetPhase: number;
-    moonPhase: number;
-    forwardScattering: number;
-    ringScattering: number;
-    refraction?: number;
-    total: number;
-  };
+  fluxComponents: FluxComponents;
   orbitFrames: {
     observerDir?: Observer["dir"];
     planetSky: SkyPoint;
     moonSky?: SkyPoint;
+    /** Sky-plane velocities relative to the primary star [m/s]. */
+    planetSkyVelocity?: SkyVelocity;
+    moonSkyVelocity?: SkyVelocity;
   };
   uncertaintyFlags: string[];
 };

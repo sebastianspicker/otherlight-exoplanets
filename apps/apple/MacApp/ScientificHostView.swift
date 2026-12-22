@@ -2,6 +2,7 @@
 import SwiftUI
 import TransitCore
 import TransitEducation
+import TransitScienceAuthoring
 import UniformTypeIdentifiers
 
 /// Separates portable Education editing from the explicit macOS-only scientific execution profile.
@@ -19,6 +20,7 @@ struct OtherlightMacHostView: View {
   @State private var profile = Profile.education
   @State private var session = EducationSession()
   @State private var scientificRun = ScientificRunExecuting()
+  @State private var files = WorkspaceFiles()
 
   /// Keeps the accepted V4 session owner in memory and gives each profile an explicit native surface.
   var body: some View {
@@ -31,7 +33,7 @@ struct OtherlightMacHostView: View {
     } detail: {
       switch profile {
       case .education:
-        EducationProfileView(session: session)
+        EducationProfileView(session: session, files: files)
       case .scientific:
         ScientificProfileView(scenario: session.scenario, scientificRun: scientificRun)
       }
@@ -48,6 +50,9 @@ struct OtherlightMacHostView: View {
     .onChange(of: profile) { _, shown in
       session.setSceneActive(shown == .education && scenePhase == .active)
     }
+    .background(PlatformActivityBridge { session.setOccluded($0) }.frame(width: 0, height: 0))
+    // The Mac host has no Guided Labs section, so a restored lab workspace opens its simulation.
+    .workspaceFilePresentation(files, session: session) { _ in profile = .education }
     .tint(DeepField.accent)
   }
 }
@@ -56,8 +61,8 @@ struct OtherlightMacHostView: View {
 /// keeping their accepted V4 authoring state in the host session.
 private struct EducationProfileView: View {
   let session: EducationSession
+  let files: WorkspaceFiles
   @State private var showsInspector = true
-  @State private var files = WorkspaceFiles()
 
   var body: some View {
     Group {
@@ -77,8 +82,8 @@ private struct EducationProfileView: View {
         saveWorkspace: { files.save(session: session, section: .simulation) },
         showParameters: { showsInspector.toggle() })
     }
-    // The Mac host has no Guided Labs section, so a restored lab workspace opens its simulation.
-    .workspaceFilePresentation(files, session: session) { _ in }
+    // Only this profile publishes actions, so the menus cannot run Education work elsewhere.
+    .focusedSceneValue(\.workspaceActions, .education(session: session, files: files))
     .navigationTitle("Education")
   }
 }
@@ -111,6 +116,8 @@ private struct ScientificProfileView: View {
             ? "star and companion"
             : scenario.moon == nil ? "star and planet" : "star, planet, and moon")
         LabeledContent("Output", value: "radial velocity only")
+        LabeledContent(
+          "Run window", value: ScientificRunExecuting.windowDescription(.sessionDefault))
       }
       EvidenceSection(title: "Native run", key: "radial velocity only") {
         VStack(alignment: .leading, spacing: 10) {

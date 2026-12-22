@@ -3,6 +3,7 @@
 
 set -euo pipefail
 
+transit_swift_version="6.3.3"
 transit_xcode_developer_dir="/Applications/Xcode-26.6.0.app/Contents/Developer"
 
 if [[ -d "$transit_xcode_developer_dir" ]]; then
@@ -17,8 +18,8 @@ if ! transit_swift_version_output="$(swift --version 2>&1)"; then
   exit 69
 fi
 
-if [[ ! "$transit_swift_version_output" =~ Swift[[:space:]]version[[:space:]]6\.3\.3([[:space:]\(]|$) ]]; then
-  echo "Expected exact Swift 6.3.3 for native Apple work." >&2
+if [[ ! "$transit_swift_version_output" =~ Swift[[:space:]]version[[:space:]]${transit_swift_version//./\\.}([[:space:]\(]|$) ]]; then
+  echo "Expected exact Swift ${transit_swift_version} for native Apple work." >&2
   echo "$transit_swift_version_output" >&2
   echo "Select Xcode 26.6; /Applications/Xcode-26.6.0.app is selected automatically when present." >&2
   exit 69

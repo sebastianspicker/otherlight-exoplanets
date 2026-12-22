@@ -60,6 +60,7 @@ export function createFrameLoopController(deps: FrameLoopDeps): FrameLoopControl
   if (overlayWarning) {
     overlayWarning.setAttribute("role", "status");
     overlayWarning.id = "chromaticOverlayWarning";
+    overlayWarning.className = "runtime-warning";
     refs.warnVal?.after(overlayWarning);
   }
   if (deps.chromaticSampler)
@@ -98,8 +99,11 @@ export function createFrameLoopController(deps: FrameLoopDeps): FrameLoopControl
     if (state.running) {
       requestFrame();
     } else if (rafId !== null) {
+      // One more frame at the time shown, for the readers that lag during playback (summaries for
+      // screen readers). Time no longer advances in it.
       cancelAnimationFrame(rafId);
       rafId = null;
+      requestFrame();
     }
   }
 

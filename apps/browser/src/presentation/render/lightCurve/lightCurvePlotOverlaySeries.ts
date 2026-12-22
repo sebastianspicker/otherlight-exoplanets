@@ -2,6 +2,7 @@
 
 import { inkFor } from "../canvas/figureInk";
 import { type TimeScaleInfo, xOfTime } from "./lightCurvePlotAxes";
+import { addLoneSample } from "./lightCurvePlotSeries";
 import type { LightCurveOverlaySeries } from "./lightCurvePlotTypes";
 
 export function drawOverlaySeries(args: {
@@ -9,19 +10,15 @@ export function drawOverlaySeries(args: {
   series: LightCurveOverlaySeries;
   yOf: (flux: number) => number;
   timeInfo: TimeScaleInfo;
-  marginLeft: number;
-  plotW: number;
-  marginTop: number;
-  plotH: number;
 }): void {
-  const { ctx, series, yOf, timeInfo, marginLeft, plotW, marginTop, plotH } = args;
+  const { ctx, series, yOf, timeInfo } = args;
   if (!canDrawOverlaySeries(series, timeInfo)) return;
 
   ctx.save();
   configureOverlayStroke(ctx, series);
   ctx.beginPath();
-  const started = drawOverlayPath({ series, yOf, timeInfo, marginLeft, plotW, marginTop, plotH, ctx });
-  if (started) ctx.stroke();
+  drawOverlayPath({ series, yOf, timeInfo, ctx });
+  ctx.stroke();
   ctx.restore();
 }
 
@@ -37,52 +34,55 @@ function configureOverlayStroke(ctx: CanvasRenderingContext2D, series: LightCurv
   else if (series.style === "dotted") ctx.setLineDash([2, 5]);
 }
 
+type Sample = { t: number; flux: number };
+
+/** How far the line runs on past the frame, in pixels, so its cut end stays outside the clip. */
+const OVERRUN = 3;
+
+/** Draws the runs between observing gaps, each cut at the frame rather than at its last visible sample. */
 function drawOverlayPath(args: {
   ctx: CanvasRenderingContext2D;
   series: LightCurveOverlaySeries;
   yOf: (flux: number) => number;
   timeInfo: TimeScaleInfo;
-  marginLeft: number;
-  plotW: number;
-  marginTop: number;
-  plotH: number;
-}): boolean {
-  const { ctx, series, yOf, timeInfo, marginLeft, plotW, marginTop, plotH } = args;
-  let started = false;
+}): void {
+  const { ctx, series, yOf, timeInfo } = args;
+  const overrunSec = OVERRUN / timeInfo.timeScale;
+  let run: Sample[] = [];
+  const drawRun = (): void => {
+    const points = cutToWindow(run, timeInfo.tMin - overrunSec, timeInfo.tMax + overrunSec);
+    run = [];
+    const [first, ...rest] = points.map(({ t, flux }) => ({ x: xOfTime(timeInfo, t), y: yOf(flux) }));
+    if (!first) return;
+    if (rest.length === 0) addLoneSample(ctx, first.x, first.y);
+    else ctx.moveTo(first.x, first.y);
+    for (const { x, y } of rest) ctx.lineTo(x, y);
+  };
   for (const sample of series.samples) {
-    const point = visibleOverlayPoint({ sample, yOf, timeInfo, marginLeft, plotW });
-    if (!point || !retainsOverlayPath(point.y, started, marginTop, plotH)) continue;
-    started = appendOverlayPoint(ctx, point, started);
+    // A non-finite flux marks an observing gap, which the line must not bridge.
+    if (Number.isFinite(sample.t) && Number.isFinite(sample.flux)) run.push(sample);
+    else drawRun();
   }
-  return started;
+  drawRun();
 }
 
-function visibleOverlayPoint(args: {
-  sample: { t: number; flux: number };
-  yOf: (flux: number) => number;
-  timeInfo: TimeScaleInfo;
-  marginLeft: number;
-  plotW: number;
-}): { x: number; y: number } | null {
-  const { sample, yOf, timeInfo, marginLeft, plotW } = args;
-  if (!(Number.isFinite(sample.t) && Number.isFinite(sample.flux))) return null;
-  if (sample.t < timeInfo.tMin || sample.t > timeInfo.tMax) return null;
-  const x = xOfTime(timeInfo, sample.t);
-  if (x < marginLeft - 2 || x > marginLeft + plotW + 2) return null;
-  return { x, y: yOf(sample.flux) };
+/**
+ * Cuts a run at the time window. Leaving that to the canvas clip would make it lay out the dashes of
+ * a curve that can be thousands of times wider than the plot.
+ */
+function cutToWindow(run: readonly Sample[], from: number, to: number): Sample[] {
+  const points: Sample[] = [];
+  run.forEach((here, index) => {
+    if (here.t >= from && here.t <= to) points.push(here);
+    const next = run[index + 1];
+    if (!next) return;
+    if (here.t < from && next.t > from) points.push(between(here, next, from));
+    if (here.t < to && next.t > to) points.push(between(here, next, to));
+  });
+  return points;
 }
 
-function retainsOverlayPath(y: number, started: boolean, marginTop: number, plotH: number): boolean {
-  const isOutsideVerticalBounds = y < marginTop - plotH || y > marginTop + plotH * 2;
-  return !isOutsideVerticalBounds || started;
-}
-
-function appendOverlayPoint(
-  ctx: CanvasRenderingContext2D,
-  point: { x: number; y: number },
-  started: boolean,
-): boolean {
-  if (!started) ctx.moveTo(point.x, point.y);
-  else ctx.lineTo(point.x, point.y);
-  return true;
-}
+const between = (a: Sample, b: Sample, t: number): Sample => ({
+  t,
+  flux: a.flux + ((b.flux - a.flux) * (t - a.t)) / (b.t - a.t),
+});

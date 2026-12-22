@@ -31,6 +31,13 @@ export const LESSON_EVENT_TARGET_LABELS: Record<LessonEventTarget, string> = {
   moonEgress: "Moon egress",
 };
 
+/** The binary lab uses the same event times for the eclipse of star A by star B. */
+export const BINARY_EVENT_TARGET_LABELS: Partial<Record<LessonEventTarget, string>> = {
+  planetIngress: "Eclipse ingress",
+  planetMidTransit: "Mid-eclipse",
+  planetEgress: "Eclipse egress",
+};
+
 export const LESSON_FAMILY_LABELS: Record<LessonFamily, string> = {
   "transit-geometry": "Transit Geometry",
   "exomoon-signal": "Exomoon Signal",

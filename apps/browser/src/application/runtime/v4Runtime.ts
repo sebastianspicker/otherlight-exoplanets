@@ -1,7 +1,7 @@
 /**
  * Creates the V4 Education simulation runtime from authoring parameters.
  */
-import { createSimulationV4, MAX_REFERENCE_SUBSTEPS } from "../../domain/simulation/v4";
+import { createSimulationV4, MAX_REFERENCE_SUBSTEPS, sampleFluxComponents } from "../../domain/simulation/v4";
 import type { SimulationRuntimeDependenciesV4, SimulationRuntimeV4 } from "../../domain/simulation/v4";
 import {
   toEducationScenarioV4,
@@ -37,11 +37,18 @@ export function createSimulationRuntimeV4FromParams(
   // Realtime and reference mode share one runtime; the mode travels in cfg.runtime.mode.
   const rt = createSimulationV4(cfg, args.dependencies);
   let disposed = false;
+  const assertLive = (): void => {
+    if (disposed) throw new Error("Simulation runtime disposed.");
+  };
   return {
     ...rt,
     step: (tObsSec) => {
-      if (disposed) throw new Error("Simulation runtime disposed.");
+      assertLive();
       return rt.step(tObsSec);
+    },
+    fluxComponentsAt: (tObsSec) => {
+      assertLive();
+      return sampleFluxComponents(rt, tObsSec);
     },
     dispose: () => {
       disposed = true;

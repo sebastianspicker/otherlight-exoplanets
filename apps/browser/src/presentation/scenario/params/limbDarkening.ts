@@ -91,6 +91,20 @@ function defaultOnlyModel(
   return next;
 }
 
+/** Reads the fields as the default law, which they are while no listed band is selected. */
+function readDefaultLawModel(
+  prevModel: LimbDarkeningModel,
+  r: LimbDarkeningRefs,
+  fields: LimbDarkeningLaw,
+  bandpass: string,
+  bands: LimbDarkeningModel["bands"],
+): LimbDarkeningModel {
+  // A non-quadratic or Teff-derived law loads as fallback u1/u2; untouched, it stays as it was.
+  const keepsPrevLaw =
+    getQuadraticLDFromModel(prevModel) === undefined && untouched(r.ldU1) && untouched(r.ldU2);
+  return defaultOnlyModel(prevModel, keepsPrevLaw ? prevModel.default : fields, bandpass, bands);
+}
+
 export function readLimbDarkeningModelFromUI(
   prevModel: LimbDarkeningModel,
   r: LimbDarkeningRefs,
@@ -102,9 +116,7 @@ export function readLimbDarkeningModelFromUI(
   const bands = withHiddenBands(prevModel.bands, parsedBands);
   const band = activeBand(parsedBands, bandpass);
   if (band === undefined || parsedBands === undefined) {
-    // A non-quadratic or Teff-derived law loads as fallback u1/u2; untouched, it stays as it was.
-    const keepsPrevLaw = prevQ === undefined && untouched(r.ldU1) && untouched(r.ldU2);
-    return defaultOnlyModel(prevModel, keepsPrevLaw ? prevModel.default : fields, bandpass, bands);
+    return readDefaultLawModel(prevModel, r, fields, bandpass, bands);
   }
   const defaultLaw = readStashedDefault(r) ?? prevModel.default;
   return {
@@ -124,7 +136,19 @@ export function loadLimbDarkeningModelIntoUI(
   r.ldBandpass.value = String(model?.bandpass ?? "");
   r.ldBandpass.dataset.committedBandpass = r.ldBandpass.value.trim();
   r.ldBands.value = formatQuadraticBands(model?.bands);
+  r.ldBands.dataset.loadedValue = r.ldBands.value;
   writeStashedDefault(r, model?.default);
+}
+
+/**
+ * Remembers the default law of an accepted model, so that a later bands entry does not bring back an
+ * older one. Reading the form must not do this: the values may still be refused.
+ */
+export function commitLimbDarkeningDefault(
+  r: LimbDarkeningRefs,
+  model: LimbDarkeningModel | undefined,
+): void {
+  if (model) writeStashedDefault(r, model.default);
 }
 
 /**

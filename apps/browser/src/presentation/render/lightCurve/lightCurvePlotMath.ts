@@ -26,7 +26,6 @@ const robustScratch: number[] = [];
 
 export type VisibleFluxStats = {
   finiteCount: number;
-  sum: number;
   min: number;
   max: number;
   constantValue: number;
@@ -39,10 +38,9 @@ export type VisibleFluxCollection = {
 
 type MutableVisibleFluxStats = VisibleFluxStats;
 
-export type VisibleTimeDomain = {
+type VisibleTimeDomain = {
   tMin: number;
   tMax: number;
-  allFinite: boolean;
 };
 
 export type VisibleWindow = {
@@ -51,25 +49,18 @@ export type VisibleWindow = {
   timeDomain: VisibleTimeDomain | null;
 };
 
-export function collectVisibleFlux(
-  values: number[],
-  start: number,
-  end: number,
-  collectRobustSamples: boolean,
-): VisibleFluxCollection {
+export function collectVisibleFlux(values: number[], start: number, end: number): VisibleFluxCollection {
   const stats = emptyVisibleFluxStats();
   let robustCount = 0;
 
   for (let i = start; i < end; i++) {
     const value = values[i];
     if (!Number.isFinite(value)) continue;
-    if (collectRobustSamples) {
-      robustScratch[robustCount++] = value;
-    }
+    robustScratch[robustCount++] = value;
     recordVisibleFlux(stats, value);
   }
 
-  if (collectRobustSamples && robustScratch.length > robustCount) {
+  if (robustScratch.length > robustCount) {
     robustScratch.length = robustCount;
   }
 
@@ -82,7 +73,6 @@ export function collectVisibleFlux(
 function emptyVisibleFluxStats(): MutableVisibleFluxStats {
   return {
     finiteCount: 0,
-    sum: 0,
     min: Number.POSITIVE_INFINITY,
     max: Number.NEGATIVE_INFINITY,
     constantValue: Number.NaN,
@@ -96,7 +86,6 @@ function recordVisibleFlux(stats: MutableVisibleFluxStats, value: number): void 
     recordAdditionalVisibleFlux(stats, value);
   }
   stats.finiteCount++;
-  stats.sum += value;
 }
 
 function recordFirstVisibleFlux(stats: MutableVisibleFluxStats, value: number): void {

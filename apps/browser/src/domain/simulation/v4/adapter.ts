@@ -72,23 +72,27 @@ function selectGeneralLabMoon(
   );
 }
 
-function applyGeneralLabPlanet(
-  base: BrowserScenarioDraft,
-  primaryPlanet: PlanetBodyV4 | undefined,
-  fallbackSecondary: StarBodyV4,
-  binaryOrbit: OrbitElements,
-): void {
-  base.planet = primaryPlanet
-    ? orbitingBodyParams(base.planet, primaryPlanet, primaryPlanet.orbit)
-    : orbitingBodyParams(base.planet, fallbackSecondary, binaryOrbit);
-}
-
 function applyGeneralLabMoon(base: BrowserScenarioDraft, moon: MoonBodyV4 | undefined): void {
   if (moon) {
     base.moon = moonParams(moon);
     return;
   }
   delete base.moon;
+}
+
+/** The form's planet orbits the first star; names every planet that does not. */
+function planetsWithAnotherHost(config: EducationScenarioV4): string[] {
+  const issues: string[] = [];
+  const primaryId = config.bodies.stars[0].id;
+  for (const planet of config.bodies.planets) {
+    const linkedParent = config.orbits.hierarchy.find((link) => link.childId === planet.id)?.parentId;
+    if (planet.parentSystem === "circumbinary") {
+      issues.push(`the circumbinary planet "${planet.id}"`);
+    } else if ((planet.parentStarId ?? linkedParent ?? primaryId) !== primaryId) {
+      issues.push(`the planet "${planet.id}" around the second star`);
+    }
+  }
+  return issues;
 }
 
 /**
@@ -99,12 +103,16 @@ function applyGeneralLabMoon(base: BrowserScenarioDraft, moon: MoonBodyV4 | unde
 function unrepresentableGeneralLabContent(config: EducationScenarioV4): string[] {
   const issues: string[] = [];
   const { planets, moons, stars } = config.bodies;
+  if (planets.length === 0) issues.push("no planet (the Browser always edits one)");
   if (planets.length > 1) issues.push(`${planets.length} planets (the Browser edits one)`);
   if (moons.length > 1) issues.push(`${moons.length} moons (the Browser edits at most one)`);
   if ((stars[1].luminosityScale ?? 0) > 0) {
     issues.push(`a luminous second star "${stars[1].id}" (the Browser has no general-lab editor for it)`);
   }
-  return issues;
+  if ((stars[1].m ?? 0) > 0) {
+    issues.push(`a second star "${stars[1].id}" with mass (the Browser has no general-lab editor for it)`);
+  }
+  return [...issues, ...planetsWithAnotherHost(config)];
 }
 
 function toGeneralLabDraft(
@@ -120,20 +128,44 @@ function toGeneralLabDraft(
   const base = cloneParams(defaultParams);
   const starA = deepClone(config.bodies.stars[0]);
   const primaryPlanet = config.bodies.planets[0] ? deepClone(config.bodies.planets[0]) : undefined;
-  const fallbackSecondary = deepClone(config.bodies.stars[1]);
   const moon = selectGeneralLabMoon(config, primaryPlanet);
 
   applyCommonFields(base, config);
   base.star = primaryStarParams(base.star, starA, config.photometry);
-  applyGeneralLabPlanet(base, primaryPlanet, fallbackSecondary, config.orbits.binary);
+  if (primaryPlanet) base.planet = orbitingBodyParams(base.planet, primaryPlanet, primaryPlanet.orbit);
   applyGeneralLabMoon(base, moon);
+  carryPrimaryStarPhotometry(base, starA);
   return base;
+}
+
+/**
+ * The form has no field for these star properties, so the draft carries them to the next save. The
+ * passband has one, the limb-darkening bandpass: the star's own value goes there, where an edit counts.
+ */
+function carryPrimaryStarPhotometry(base: BrowserScenarioDraft, starA: StarBodyV4): void {
+  const photometry = toBinaryStarPhotometry(starA);
+  delete base.binaryStars;
+  if (!photometry) return;
+  const { luminosityScale = 1, passband, ...limbDarkeningInputs } = photometry;
+  const model = base.star.photometry?.limbDarkeningModel;
+  if (model && passband !== undefined) model.bandpass = passband;
+  const carried = { ...photometry };
+  if (model) delete carried.passband;
+  const isDefault =
+    luminosityScale === 1 && carried.passband === undefined && Object.keys(limbDarkeningInputs).length === 0;
+  if (!isDefault) base.binaryStars = { primary: carried };
 }
 
 function toDetachedBinaryDraft(
   config: EducationScenarioV4,
   defaultParams: BrowserScenarioDraft,
 ): BrowserScenarioDraft {
+  const { planets, moons } = config.bodies;
+  if (planets.length + moons.length > 0) {
+    throw new Error(
+      `This detached-binary scenario contains content the Browser cannot represent: ${planets.length + moons.length} orbiting planets or moons.`,
+    );
+  }
   const base = cloneParams(defaultParams);
 
   const starA = deepClone(config.bodies.stars[0]);

@@ -30,14 +30,15 @@
 //   normalized to the unobscured stellar disk (including any modeled brightness map).
 // - Flux components are separated into:
 //   (A) Stellar terms (in stellar flux units):
-//       F_star_preTransit(t) = baselineFlux + F_stellarVariability(t)
+//       F_star_preTransit(t) = F_starlight + F_stellarVariability(t)
 //       These terms represent the star’s own emitted light and ARE attenuated by transit.
 //   (B) System additive terms not representing stellar surface light (in stellar units):
 //       F_add_sys(t) = F_planetPhase(t) + F_moonPhase(t) + F_forwardScattering(t) + ... (optional future terms)
 //       These are added after transit attenuation of the stellar component.
 // - Recommended combined model:
 //     F_total(t) = F_star_preTransit(t) * F_transit(t) + F_add_sys(t)
-//   where baselineFlux defaults to 1.0 if omitted.
+//   where F_starlight is 1 for a single star and the sum of both luminosities in the binary lab.
+//   `photometry.baselineFlux` stays readable in files and does not change the flux.
 
 // Orbit / dynamics
 export type { OrbitElements, OrbitElementsProvider } from "./typesOrbit";

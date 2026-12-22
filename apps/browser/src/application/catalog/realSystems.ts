@@ -248,7 +248,7 @@ function mapSnapshotSystemToParams(entry: RealSystemSnapshotEntry): BrowserScena
     a: keplerSemiMajorAxis(base, scalars),
     period: scalars.orbitPeriod,
     e: normalizedEccentricity(entry),
-    inc: normalizedInclinationRad(entry),
+    inc: transitingInclinationRad(entry, base, scalars),
     Omega: 0,
     omega: 0,
     t0: 0,
@@ -257,6 +257,22 @@ function mapSnapshotSystemToParams(entry: RealSystemSnapshotEntry): BrowserScena
   delete base.moon;
   applyNeutralRealSystemEffects(base);
   return base;
+}
+
+/**
+ * The catalog lists transiting planets only, but a few inclinations come from another paper than the
+ * radii and would miss the star; such a system is shown edge-on (as in Swift `RealSystemSnapshotImport`).
+ */
+function transitingInclinationRad(
+  entry: RealSystemSnapshotEntry,
+  base: BrowserScenarioDraft,
+  scalars: RealSystemScalars,
+): number {
+  const inclination = normalizedInclinationRad(entry);
+  // At transit with omega = 0 the planet is at this distance, not at the semi-major axis.
+  const transitDistance = keplerSemiMajorAxis(base, scalars) * (1 - normalizedEccentricity(entry) ** 2);
+  const impactParameter = (transitDistance * Math.abs(Math.cos(inclination))) / scalars.starRadiusM;
+  return impactParameter >= 1 + scalars.bodyRadius / scalars.starRadiusM ? Math.PI / 2 : inclination;
 }
 
 /**
@@ -375,11 +391,19 @@ export function buildParamsFromRealSystem(id: string): BrowserScenarioDraft {
   return mapSnapshotSystemToParams(entry);
 }
 
+function isShownEdgeOn(entry: RealSystemSnapshotEntry): boolean {
+  const { orbit } = mapSnapshotSystemToParams(entry).planet;
+  return "inc" in orbit && orbit.inc !== normalizedInclinationRad(entry);
+}
+
 export function formatRealSystemMeta(entry: RealSystemSnapshotEntry): string {
   const parts: string[] = [];
 
   parts.push(`Source: ${REAL_SYSTEMS_SNAPSHOT.meta.source}`);
   parts.push(`Host: ${entry.hostname}`);
+  if (isShownEdgeOn(entry)) {
+    parts.push(`Shown at 90°: the listed inclination of ${entry.inclinationDeg}° would miss the star`);
+  }
 
   if (typeof entry.discYear === "number" && entry.discYear > 0) {
     parts.push(`Discovery: ${entry.discYear}`);

@@ -20,8 +20,10 @@ import { readProductMode } from "../shell/productMode";
 import { syncQuickControlsFromInputs } from "./quickControls";
 import { syncSliderMirrorsFromInputs } from "../playback/actions";
 import {
+  carryDidacticsRuntime,
   ensureDidacticsConfig,
-  initDidacticsRuntime,
+  renderDidacticComparison,
+  switchDidacticsLesson,
   syncDidacticsControlsFromParams,
 } from "../labs/didactics";
 import { syncNoiseStateFromParams, type NoiseState } from "../../application/runtime/noise";
@@ -29,6 +31,7 @@ import {
   canEditParams,
   canRevealSky,
   createBinaryLabState,
+  isHypothesisLocked,
   type BinaryLabHypothesis,
   type BinaryLabState,
 } from "../../domain/education/binaryLab";
@@ -112,6 +115,7 @@ export function isBinaryModeActive(refs: UiRefs): boolean {
 type BinaryLabUiStatus = {
   active: boolean;
   hypothesis: string;
+  hypothesisLocked: boolean;
   skyVisible: boolean;
   canEdit: boolean;
   canReveal: boolean;
@@ -150,6 +154,7 @@ export function syncBinaryLabUiState(refs: UiRefs, binaryLabState: BinaryLabStat
   // by their parent feature (e.g. moon inputs when moon is off) stay disabled.
   if (status.canEdit) {
     syncAllEnableStates(refs);
+    syncQuickControlsFromInputs(refs);
   }
 }
 
@@ -158,6 +163,7 @@ function resolveBinaryLabUiStatus(refs: UiRefs, binaryLabState: BinaryLabState):
   return {
     active,
     hypothesis: binaryLabState.hypothesis ?? "",
+    hypothesisLocked: isHypothesisLocked(binaryLabState),
     skyVisible: !active || binaryLabState.skyVisible,
     canEdit: !active || canEditParams(binaryLabState),
     canReveal: active && canRevealSky(binaryLabState) && !binaryLabState.revealed,
@@ -168,7 +174,7 @@ const syncBinaryLabControls = (refs: UiRefs, status: BinaryLabUiStatus): void =>
   setOptionalHidden(refs.didBinaryControls, !status.active);
   // Mirror the state so a stale hypothesis never stays selected after a reset.
   if (refs.didHypothesisSelect) refs.didHypothesisSelect.value = status.hypothesis;
-  setOptionalDisabled(refs.didHypothesisSelect, !status.active);
+  setOptionalDisabled(refs.didHypothesisSelect, !status.active || status.hypothesisLocked);
   setOptionalDisabled(refs.didRevealSkyBtn, !status.canReveal);
 };
 
@@ -183,6 +189,8 @@ function setOptionalDisabled(
   if (el) el.disabled = disabled;
 }
 
+let focusBeforeApply: HTMLElement | null = null;
+
 function setScenarioApplyBusy(refs: UiRefs, busy: boolean, statusEl?: HTMLElement | null): void {
   const controls: Array<HTMLElement | null> = [
     refs.simModeSelect,
@@ -195,12 +203,17 @@ function setScenarioApplyBusy(refs: UiRefs, busy: boolean, statusEl?: HTMLElemen
     refs.btnReset,
     refs.btnClearLC,
   ];
+  if (busy) focusBeforeApply = document.activeElement as HTMLElement | null;
   for (const el of controls) {
     if (!el) continue;
     if ("disabled" in el) (el as HTMLButtonElement | HTMLInputElement | HTMLSelectElement).disabled = busy;
   }
   const main = document.getElementById("main");
   if (main) main.setAttribute("aria-busy", busy ? "true" : "false");
+  // Disabling the focused control drops the focus to the page; give it back unless the user moved on.
+  if (!busy && focusBeforeApply?.isConnected && document.activeElement === document.body) {
+    focusBeforeApply.focus({ preventScroll: true });
+  }
   if (busy && statusEl) statusEl.textContent = "Applying scenario...";
 }
 
@@ -302,40 +315,74 @@ async function applyRealSystemById(deps: ScenarioFlowDeps, id: string): Promise<
 async function applyBinaryLabScenario(deps: ScenarioFlowDeps): Promise<void> {
   const { state, refs } = deps;
   const previousDefaults = state.scenarioDefaults;
-  const previousParams = state.params;
-  const previousDidactics = state.didacticsRuntime;
-  const previousBinaryState = state.binaryLabState;
   const previousDescription = refs.presetDesc.textContent;
-  state.scenarioDefaults = cloneParams(buildBinaryLabParams(DEFAULT_BINARY_LAB_CONFIG_V4));
-  state.params = ensureDidacticsConfig(cloneParams(state.scenarioDefaults));
-  state.didacticsRuntime = {
-    ...initDidacticsRuntime(state.params, deps.getTimeSec()),
-    responses: previousDidactics.responses,
-    learningByLesson: previousDidactics.learningByLesson,
-  };
-  state.binaryLabState = createBinaryLabState(DEFAULT_BINARY_LAB_CONFIG_V4.binaryLab);
+  adoptSelectedScenarioDefaults(deps);
   if (refs.realSystemSelect) refs.realSystemSelect.value = "";
   if (refs.realSystemMeta) refs.realSystemMeta.textContent = "";
-  if (refs.didHypothesisSelect) refs.didHypothesisSelect.value = "";
-  refs.presetDesc.textContent = getLabSystemByControlValue(BINARY_MODE_VALUE).description;
   try {
     await applyScenarioParams(deps, state.scenarioDefaults);
   } catch (error) {
     state.scenarioDefaults = previousDefaults;
-    state.params = previousParams;
-    state.didacticsRuntime = previousDidactics;
-    state.binaryLabState = previousBinaryState;
     refs.presetDesc.textContent = previousDescription;
-    loadParamsIntoUI(state.params, refs);
-    syncDidacticsControlsFromParams(state.params, refs, activeLessonSimMode(refs));
-    syncBinaryLabUiState(refs, state.binaryLabState);
     throw error;
   }
+}
+
+/**
+ * Points "Reset parameters" and the scenario texts at the scenario the controls name, without
+ * loading it: an opened workspace brings its own parameters.
+ */
+export function adoptSelectedScenarioDefaults(deps: Pick<ScenarioFlowDeps, "refs" | "state">): void {
+  const { state, refs } = deps;
+  if (isBinaryModeActive(refs)) {
+    state.scenarioDefaults = cloneParams(buildBinaryLabParams(DEFAULT_BINARY_LAB_CONFIG_V4));
+    refs.presetDesc.textContent = getLabSystemByControlValue(BINARY_MODE_VALUE).description;
+    return;
+  }
+  const realId = isLabProductModeActive(refs) ? "" : (refs.realSystemSelect?.value ?? "");
+  const realSystem = realId ? getRealSystemById(realId) : undefined;
+  if (refs.realSystemMeta)
+    refs.realSystemMeta.textContent = realSystem ? formatRealSystemMeta(realSystem) : "";
+  if (realSystem) {
+    state.scenarioDefaults = cloneParams(buildParamsFromRealSystem(realId));
+    return;
+  }
+  const preset = getPresetById(refs.presetSelect.value);
+  state.scenarioDefaults = cloneParams(preset.params);
+  refs.presetDesc.textContent = preset.description;
+}
+
+/** Shows a draft in every parameter control: fields, enable states, quick controls and sliders. */
+export function loadFormFromParams(refs: UiRefs, params: BrowserScenarioDraft): void {
+  loadParamsIntoUI(params, refs);
+  syncAllEnableStates(refs);
+  syncQuickControlsFromInputs(refs);
+  syncSliderMirrorsFromInputs();
 }
 
 function shouldResetBinaryLab(options: ApplyScenarioParamsOptions): boolean {
   if (options.resetBinaryLab !== undefined) return options.resetBinaryLab;
   return options.syncUi !== false && options.resetNoise !== false;
+}
+
+/** The lesson, its progress and the answers outlive any apply; a workspace restore overwrites them later. */
+function didacticsRuntimeAfterApply(
+  { state, refs, getTimeSec }: ScenarioFlowDeps,
+  previous: Pick<ScenarioFlowState, "params" | "didacticsRuntime">,
+  keepWorkspaceSettings: boolean | undefined,
+): ScenarioFlowState["didacticsRuntime"] {
+  const lessonMode = activeLessonSimMode(refs);
+  if (!keepWorkspaceSettings) {
+    return carryDidacticsRuntime(
+      state.params,
+      previous.params,
+      previous.didacticsRuntime,
+      getTimeSec(),
+      lessonMode,
+    );
+  }
+  const lessonId = state.params.didactics?.activeLessonId ?? previous.didacticsRuntime.learning.lessonId;
+  return switchDidacticsLesson(state.params, previous.didacticsRuntime, lessonId, getTimeSec(), lessonMode);
 }
 
 export async function applyScenarioParams(
@@ -361,50 +408,31 @@ export async function applyScenarioParams(
   state.comparisonGhosts = undefined;
   state.comparisonBadges = undefined;
   applyObserverModeContract(state.params, readUiMode(refs.uiModeSelect.value));
-  // Learner answers and other lessons' progress outlive any apply; workspace restore overwrites them afterwards.
-  state.didacticsRuntime = {
-    ...initDidacticsRuntime(state.params, deps.getTimeSec()),
-    responses: previous.didacticsRuntime.responses,
-    learningByLesson: previous.didacticsRuntime.learningByLesson,
-  };
+  state.didacticsRuntime = didacticsRuntimeAfterApply(deps, previous, options.keepWorkspaceSettings);
+  renderDidacticComparison(refs, "");
   if (shouldResetBinaryLab(options)) {
     state.binaryLabState = createBinaryLabState(DEFAULT_BINARY_LAB_CONFIG_V4.binaryLab);
     if (!options.keepWorkspaceSettings && state.workspaceScenarioSettings)
       state.workspaceScenarioSettings = {};
   }
   if (options.syncUi !== false) {
-    loadParamsIntoUI(state.params, refs);
-    syncAllEnableStates(refs);
-    syncQuickControlsFromInputs(refs);
-    syncSliderMirrorsFromInputs();
-    syncDidacticsControlsFromParams(state.params, refs, activeLessonSimMode(refs));
+    loadFormFromParams(refs, state.params);
   } else {
     syncAllEnableStates(refs);
     syncQuickControlsFromInputs(refs);
   }
+  syncDidacticsControlsFromParams(state.params, refs, activeLessonSimMode(refs));
   state.noise = syncNoiseStateFromParams(state.noise, state.params);
   try {
     await deps.rebuildSimulationFromParams();
     deps.resetSimTimeAndLC({ resetNoise: options.resetNoise ?? true });
     syncBinaryLabUiState(refs, state.binaryLabState);
   } catch (error) {
-    state.params = previous.params;
-    state.didacticsRuntime = previous.didacticsRuntime;
-    state.noise = previous.noise;
-    state.binaryLabState = previous.binaryLabState;
-    state.workspaceScenarioSettings = previous.workspaceScenarioSettings;
-    state.comparisonCurveSeries = previous.comparisonCurveSeries;
-    state.comparisonInset = previous.comparisonInset;
-    state.comparisonGhosts = previous.comparisonGhosts;
-    state.comparisonBadges = previous.comparisonBadges;
+    Object.assign(state, previous);
+    renderDidacticComparison(refs, previous.didacticsRuntime.latestComparisonText ?? "");
     // A form apply (syncUi false) keeps the user's typed values so they can correct and retry.
-    if (options.syncUi !== false) {
-      loadParamsIntoUI(state.params, refs);
-      syncAllEnableStates(refs);
-      syncQuickControlsFromInputs(refs);
-      syncSliderMirrorsFromInputs();
-      syncDidacticsControlsFromParams(state.params, refs, activeLessonSimMode(refs));
-    }
+    if (options.syncUi !== false) loadFormFromParams(refs, state.params);
+    syncDidacticsControlsFromParams(state.params, refs, activeLessonSimMode(refs));
     syncBinaryLabUiState(refs, state.binaryLabState);
     throw error;
   }

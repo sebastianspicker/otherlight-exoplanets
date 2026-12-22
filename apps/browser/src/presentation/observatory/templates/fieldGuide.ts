@@ -20,7 +20,7 @@ const CONCEPTS: readonly Concept[] = [
     relationLabel: "Depth is approximately the planet-to-star radius ratio, squared",
     body: "For an opaque planet fully inside a uniformly bright stellar disk, the depth equals the covered area fraction. A Jupiter-size planet in front of a Sun-like star removes about 1 % of the light; an Earth removes about 84 parts per million.",
     tryIt:
-      "In the Experiment phase, set B to twice A and compare: the geometric depth estimate grows four-fold; the computed signal also depends on limb darkening and overlap.",
+      "In the Experiment phase, set B to half of A and compare: the geometric depth estimate falls to a quarter; the computed signal also depends on limb darkening and overlap.",
   },
   {
     title: "Limb darkening",
@@ -37,7 +37,8 @@ const CONCEPTS: readonly Concept[] = [
     relationLabel:
       "Impact parameter equals semi-major axis times the absolute value of cosine of inclination, over stellar radius",
     body: "The sky-projected distance of the planet’s path from the stellar centre, in stellar radii, for a circular orbit of radius <i>a</i> seen at inclination <i>i</i> (90° is edge-on). A larger <i>b</i> means a shorter chord; for 1 − <i>R</i><sub>p</sub>/<i>R</i><sub>★</sub> &lt; <i>b</i> &lt; 1 + <i>R</i><sub>p</sub>/<i>R</i><sub>★</sub> the planet grazes the limb; beyond that there is no transit.",
-    tryIt: "Lower the orbital inclination under System parameters and watch the transit shorten.",
+    tryIt:
+      "Move the orbital inclination away from 90° under System parameters and watch the transit shorten.",
   },
   {
     title: "Transit duration",

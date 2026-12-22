@@ -121,7 +121,7 @@ export function reportPhase(args: {
 
 export const TRANSIT_GEOMETRY_EXAMPLE: LessonWorkedExample = {
   title: "Worked example: central transit",
-  body: "In a near-central transit the planet chord crosses close to the stellar center. That keeps the impact parameter low and makes the dip depth line up closely with (Rp/R*)^2 on the physical curve.",
+  body: "In a near-central transit the planet chord crosses close to the stellar center. That keeps the impact parameter low. On a uniformly bright star the depth would then equal (Rp/R★)²; limb darkening makes a central transit deeper, by about a fifth for the default star.",
   takeaway: "First match the geometry, then compare the depth formula.",
 };
 

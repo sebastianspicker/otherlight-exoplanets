@@ -11,7 +11,7 @@ function renderCommandContext(): string {
         <div class="command-strip__source" data-product-mode="simulation">
           ${renderScenarioSource()}
         </div>
-        <label class="inline" for="uiModeSelect" data-product-mode="simulation">
+        <label class="inline" for="uiModeSelect">
           Parameter depth
           <select id="uiModeSelect" aria-label="Control level">
             <option value="normal" selected>Essential</option>

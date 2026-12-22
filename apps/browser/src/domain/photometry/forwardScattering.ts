@@ -27,7 +27,9 @@
 
 import { clamp, isFiniteNumber } from "../model/units";
 import type { Vec3 } from "../orbits/vec3";
-import { vDot, vIsFinite, vNormalizeOrThrow } from "../orbits/vec3";
+import { vDot, vNormalizeOrThrow } from "../orbits/vec3";
+import { phaseAngleRadFromBodyPos } from "./dayNightVisibility";
+import { phaseAlphaWithShift } from "./phaseCurveGeometry";
 
 type ForwardScatteringModel = {
   enabled?: boolean;
@@ -42,9 +44,9 @@ type ForwardScatteringModel = {
 
 export type ForwardScatteringFluxParams = {
   rBody: Vec3;
+  vBody: Vec3;
   observerDir: Vec3;
   model?: ForwardScatteringModel;
-  phase?: number;
 };
 
 type ForwardScatteringContext = {
@@ -96,14 +98,6 @@ function passesForwardScatteringGate(
 }
 
 /**
- * Numerically stable "wrap to [-π, π]" for phase differences.
- */
-function wrapPi(x: number): number {
-  if (!Number.isFinite(x)) return 0;
-  return Math.atan2(Math.sin(x), Math.cos(x));
-}
-
-/**
  * Henyey-Greenstein phase function p(theta), normalized over 4pi.
  */
 function henyeyGreensteinPhase(g: number, cosTheta: number): number {
@@ -115,24 +109,20 @@ function henyeyGreensteinPhase(g: number, cosTheta: number): number {
   return Number.isFinite(p) ? p : 0;
 }
 
-function normalizedBodyDirection(rBody: Vec3): Vec3 | undefined {
-  try {
-    return vNormalizeOrThrow(rBody, 1e-15, "rBody must be non-zero for scattering angle.");
-  } catch {
-    // Fail-open: a body at the origin has no scattering angle; the caller skips the term.
-    return undefined;
-  }
+/**
+ * Scattering angle in [0, pi]: 0 while the body is exactly between star and observer. A positive
+ * `phaseOffset` moves the peak after mid-transit, like the offsets of the phase curves.
+ */
+function scatteringAngleRad(params: ForwardScatteringFluxParams, context: ForwardScatteringContext): number {
+  const { rBody, vBody } = params;
+  const observerDir = context.observerDirUnit;
+  const alpha = phaseAngleRadFromBodyPos(rBody, observerDir);
+  const offset = isFiniteNumber(context.model.phaseOffset) ? context.model.phaseOffset : 0;
+  return Math.PI - phaseAlphaWithShift({ alpha, rBody, vBody, observerDir }, offset);
 }
 
-/**
- * Approximate scattering angle for "forward scattering around transit".
- */
-function approximateCosScatteringAngle(rBody: Vec3, observerDirUnit: Vec3): number {
-  if (!vIsFinite(rBody)) return 0;
-  const rHat = normalizedBodyDirection(rBody);
-  if (!rHat) return 0;
-  const cosTheta = vDot(rHat, observerDirUnit);
-  return clamp(cosTheta, -1, 1);
+function widthEnvelope(theta: number, context: ForwardScatteringContext): number {
+  return Math.exp(-(theta * theta) / (2 * context.sigmaClamped * context.sigmaClamped));
 }
 
 function normalizedHgShape(rawPhaseVal: number, peakPhaseVal: number): number {
@@ -144,27 +134,17 @@ function gaussianTimeForwardScatteringFlux(
   params: ForwardScatteringFluxParams,
   context: ForwardScatteringContext,
 ): number {
-  const phase = isFiniteNumber(params.phase) ? params.phase : 0;
-  const offset = isFiniteNumber(context.model.phaseOffset) ? context.model.phaseOffset : 0;
-  const dphi = wrapPi(phase - offset);
-  const shape = Math.exp(-(dphi * dphi) / (2 * context.sigmaClamped * context.sigmaClamped));
-  return context.amp * shape;
+  return context.amp * widthEnvelope(scatteringAngleRad(params, context), context);
 }
 
 function hgAngleForwardScatteringFlux(
   params: ForwardScatteringFluxParams,
   context: ForwardScatteringContext,
 ): number {
-  const cosTheta0 = approximateCosScatteringAngle(params.rBody, context.observerDirUnit);
-  const offset = isFiniteNumber(context.model.phaseOffset) ? context.model.phaseOffset : 0;
-  const cosTheta = Math.cos(Math.acos(cosTheta0) + offset);
+  const theta = scatteringAngleRad(params, context);
   const g = isFiniteNumber(context.model.g) ? context.model.g : 0.8;
-  const rawPhaseVal = henyeyGreensteinPhase(g, cosTheta);
-  const peakPhaseVal = henyeyGreensteinPhase(g, 1.0);
-  const hgShape = normalizedHgShape(rawPhaseVal, peakPhaseVal);
-  const theta = Math.acos(clamp(cosTheta, -1, 1));
-  const widthEnvelope = Math.exp(-(theta * theta) / (2 * context.sigmaClamped * context.sigmaClamped));
-  return context.amp * hgShape * widthEnvelope;
+  const hgShape = normalizedHgShape(henyeyGreensteinPhase(g, Math.cos(theta)), henyeyGreensteinPhase(g, 1.0));
+  return context.amp * hgShape * widthEnvelope(theta, context);
 }
 
 function finalizeForwardScatteringFlux(flux: number, clampNonNegative: boolean): number {

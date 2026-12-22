@@ -16,6 +16,7 @@ const forbiddenImports = new Map([
   ["domain", new Set(["application", "infrastructure", "presentation", "composition"])],
   ["infrastructure", new Set(["presentation", "composition"])],
   ["application", new Set(["presentation", "infrastructure", "composition"])],
+  ["presentation", new Set(["composition"])],
 ]);
 // Canvas drawing is a pure projection of domain output: it may not reach into
 // presentation features, application state, infrastructure, or composition.
@@ -89,8 +90,11 @@ function isForbiddenImport(file, target) {
 function addBoundaryViolations(file, source, violations) {
   for (const specifier of importedSpecifiers(source)) {
     const target = resolveImport(file, specifier);
+    if (!target && specifier.startsWith(".")) {
+      violations.push(`${displayPath(file)} imports ${specifier}, which does not exist`);
+    }
     if (target && isForbiddenImport(file, target)) {
-      violations.push(`${displayPath(file)} imports ${displayPath(target)} (${specifier})`);
+      violations.push(`${displayPath(file)} must not import ${displayPath(target)} (${specifier})`);
     }
   }
 }
@@ -153,8 +157,7 @@ addCycleViolations(graph, cycleViolations);
 
 if (boundaryViolations.length || cycleViolations.length) {
   process.stderr.write("Architecture check failed:\n");
-  for (const violation of boundaryViolations.sort())
-    process.stderr.write(`- forbidden import: ${violation}\n`);
+  for (const violation of boundaryViolations.sort()) process.stderr.write(`- import: ${violation}\n`);
   for (const cycle of [...new Set(cycleViolations)].sort())
     process.stderr.write(`- import cycle: ${cycle}\n`);
   process.exitCode = 1;

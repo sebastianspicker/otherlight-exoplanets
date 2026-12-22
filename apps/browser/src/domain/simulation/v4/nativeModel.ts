@@ -13,6 +13,7 @@ import {
 } from "./nativeModelStellar";
 import type { NativeSnapshot } from "./nativeSnapshot";
 import type { EducationScenarioV4 } from "./types";
+import type { FluxComponents } from "../frames";
 
 export { buildNativeSnapshot, orbitStateAt } from "./nativeSnapshot";
 export type { ConservationBaseline, NativeBodyState, NativeSnapshot } from "./nativeSnapshot";
@@ -79,5 +80,20 @@ export function computeFluxBundle(
     mutualOverlapFraction: visibleFractions.mutualOverlapFraction,
     planetStarOccultedFraction: visibleFractions.planetStarOccultedFraction,
     moonStarOccultedFraction: visibleFractions.moonStarOccultedFraction,
+  };
+}
+
+/** Names a flux bundle's parts as the frames publish them. */
+export function fluxComponentsFromBundle(flux: FluxBundle): FluxComponents {
+  return {
+    transitFactor: flux.transitFactor,
+    stellarPreTransit: flux.stellarPreTransit,
+    stellarVariability: flux.stellarVariability,
+    planetPhase: flux.additivePlanetary,
+    moonPhase: flux.additiveLunar,
+    forwardScattering: flux.forwardScattering,
+    ringScattering: flux.ringScattering,
+    refraction: flux.refraction,
+    total: flux.total,
   };
 }

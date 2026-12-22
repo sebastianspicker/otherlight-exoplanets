@@ -435,6 +435,114 @@ final class OtherlightTests: XCTestCase {
     XCTAssertEqual(restored.scenario.detachedBinary, session.scenario.detachedBinary)
   }
 
+  /// Writes a Browser workspace's unknown lesson, phase index and lab mode back unchanged.
+  func testBrowserLabPositionSurvivesARoundTrip() throws {
+    let source = EducationSession()
+    source.selectScenario(id: ScenarioCatalog.detachedBinaryLab.identifier)
+    let written = try OtherlightWorkspaceDocument(
+      workspace: source.workspace(section: .guidedLabs)
+    ).encodedData()
+    var root = try XCTUnwrap(JSONSerialization.jsonObject(with: written) as? [String: Any])
+    var product = try XCTUnwrap(root["productContext"] as? [String: Any])
+    var education = try XCTUnwrap(root["education"] as? [String: Any])
+    var guided = try XCTUnwrap(education["guidedLab"] as? [String: Any])
+    var learning = try XCTUnwrap(guided["learning"] as? [String: Any])
+    product["lesson"] = "binary-eclipse-lab"
+    learning["lessonId"] = "binary-eclipse-lab"
+    learning["stepIndex"] = 2
+    learning["phaseIndex"] = 4
+    guided["learning"] = learning
+    education["guidedLab"] = guided
+    root["education"] = education
+    root["productContext"] = product
+    let document = try OtherlightWorkspaceDocument(
+      data: JSONSerialization.data(withJSONObject: root))
+
+    let session = EducationSession()
+    try session.restore(workspace: document.workspace)
+    XCTAssertEqual(session.selectedLessonID, LessonCatalog.lessons[0].id)
+    // The Mac host always asks for the simulation section when it saves.
+    let saved = session.workspace(section: .simulation)
+    XCTAssertEqual(saved.productContext.mode, .lab)
+    XCTAssertEqual(saved.productContext.lesson, "binary-eclipse-lab")
+    XCTAssertEqual(
+      saved.education.guidedLab?.learning, document.workspace.education.guidedLab?.learning)
+  }
+
+  /// Applies photometry edits to a binary whose lab gates are switched off.
+  func testDisabledBinaryLabStillAppliesParameterEdits() {
+    let session = EducationSession()
+    session.selectScenario(id: ScenarioCatalog.detachedBinaryLab.identifier)
+    session.scenario.binaryLab?.enabled = false
+    session.draftLimbDarkeningU1 = "0.4"
+    session.applyDraft()
+    XCTAssertEqual(session.scenario.detachedBinary?.primary.star.limbDarkeningU1, 0.4)
+  }
+
+  /// Asks before replacing unsaved answers or edits, and not for a clean or saved session.
+  func testOpeningAWorkspaceConfirmsOnlyUnsavedWork() throws {
+    let session = EducationSession()
+    let files = WorkspaceFiles()
+    let folder = ProcessInfo.processInfo.environment["TMPDIR"] ?? NSTemporaryDirectory()
+    let url = URL(fileURLWithPath: folder)
+      .appendingPathComponent("confirm-\(UUID().uuidString).otherlight")
+    try OtherlightWorkspaceDocument(workspace: session.workspace(section: .guidedLabs))
+      .encodedData().write(to: url)
+    defer { try? FileManager.default.removeItem(at: url) }
+    XCTAssertFalse(session.hasUnsavedWork)
+    XCTAssertEqual(files.restore(.success(url), into: session), .guidedLabs)
+    XCTAssertNil(files.pendingDocument)
+
+    session.setGuidedResponse("an answer", for: "kepler-geometry.observe")
+    XCTAssertNil(files.restore(.success(url), into: session))
+    XCTAssertEqual(session.guidedResponse(for: "kepler-geometry.observe"), "an answer")
+    let pending = try XCTUnwrap(files.pendingDocument)
+    XCTAssertEqual(files.replace(with: pending, in: session), .guidedLabs)
+    XCTAssertEqual(session.guidedResponse(for: "kepler-geometry.observe"), "")
+
+    session.draftPlanetRadiusMetres = "1.6e8"
+    XCTAssertTrue(session.hasUnsavedWork)
+    session.applyDraft()
+    XCTAssertFalse(session.hasUnsavedWork)
+
+    session.setGuidedResponse("another", for: "kepler-geometry.observe")
+    session.draftPlanetRadiusMetres = "1.7e8"
+    files.save(session: session, section: .simulation)
+    files.exportFinished(.success(url), session: session)
+    XCTAssertEqual(session.savedAnswers, session.learnerAnswers)
+    XCTAssertNotNil(files.notice)
+  }
+
+  /// Choosing another scenario leaves the lesson, section and hypothesis of an opened file behind.
+  func testSelectingAScenarioDropsWhatBelongedToTheOpenedFile() throws {
+    let session = EducationSession()
+    session.selectScenario(id: "default")
+    session.keptLessonID = "binary-eclipse-lab"
+    session.keptSection = .guidedLabs
+    session.savedAnswers.hypothesis = .primaryEclipseDeepest
+    session.selectScenario(id: "kepler-planet-only")
+    let saved = session.workspace(section: .simulation)
+    XCTAssertEqual(saved.productContext.lesson, session.selectedLessonID)
+    XCTAssertEqual(saved.productContext.mode, .simulation)
+    XCTAssertFalse(session.hasUnsavedWork)
+  }
+
+  /// Draws the body with the larger z, which is nearer to the observer, last.
+  func testSkyBodiesAreDrawnFarToNear() {
+    let points = [
+      SkyPoint(body: "planet", position: .init(x: 0, y: 0, z: 2)),
+      SkyPoint(body: "moon", position: .init(x: 0, y: 0, z: 1)),
+    ]
+    XCTAssertEqual(SkyCanvas.drawOrder(points).map(\.body), ["star", "moon", "planet"])
+    let behind = SkyPoint(body: "planet", position: .init(x: 0, y: 0, z: -1))
+    XCTAssertEqual(
+      SkyCanvas.drawOrder([behind, points[1]]).map(\.body), ["planet", "star", "moon"])
+    let binary = ["starA", "starB"].enumerated().map { index, name in
+      SkyPoint(body: name, position: .init(x: 0, y: 0, z: 1 - Double(index) * 2))
+    }
+    XCTAssertEqual(SkyCanvas.drawOrder(binary).map(\.body), ["starB", "starA"])
+  }
+
   /// Keeps an imported grid outside the editable range when only another field changes.
   func testUnchangedImportedGridResolutionDoesNotBlockApply() {
     let session = EducationSession()

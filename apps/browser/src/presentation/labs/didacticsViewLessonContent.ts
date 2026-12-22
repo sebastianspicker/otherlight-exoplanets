@@ -7,6 +7,7 @@ import {
   getLessonStepPhases,
   LESSON_FAMILY_LABELS,
   LESSON_FOCUS_CONTROL_LABELS,
+  signalText,
 } from "../../domain/education";
 import type { UiRefs } from "../shell/refs";
 import { rebuildIfChanged, setTextIfChanged } from "./didacticsViewRebuild";
@@ -181,7 +182,7 @@ const renderMisconceptionList = (refs: UiRefs, signals: DidacticSignals | undefi
   container.hidden = misconceptions.length === 0;
   renderPlainRows(
     container,
-    misconceptions.map((item) => `[${item.severity}] ${item.message}`),
+    misconceptions.map((item) => `Watch out: ${item.message}`),
   );
 };
 
@@ -215,7 +216,7 @@ const appendCheckRows = (
   container.appendChild(row);
   const detail = document.createElement("div");
   detail.className = "help";
-  detail.textContent = `Observed ${check.observed ?? "n/a"} · Expected ${check.expected ?? "n/a"}`;
+  detail.textContent = `Observed ${signalText(check.observed)} · Expected ${check.expected ?? "not stated"}`;
   container.appendChild(detail);
 };
 
@@ -227,8 +228,7 @@ const renderFormulaList = (refs: UiRefs, signals: DidacticSignals | undefined): 
   rebuildIfChanged(container, formulas, () => {
     for (const formula of formulas) {
       const row = document.createElement("div");
-      const unitText = formula.unit ? ` ${formula.unit}` : "";
-      row.textContent = `${formula.title}: ${formula.latex} = ${formula.value}${unitText}`;
+      row.textContent = `${formula.title} (${formula.relation}): ${signalText(formula.value, formula.unit)}`;
       container.appendChild(row);
     }
   });

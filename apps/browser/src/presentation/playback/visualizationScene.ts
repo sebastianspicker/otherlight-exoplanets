@@ -8,8 +8,7 @@ import type { SimulationFrame } from "../../domain/simulation/frames";
 import type { LightCurveBadge } from "../render/lightCurve/lightCurvePlotTypes";
 import type { SceneDidacticOverlayState, SceneGhostGeometry } from "../render/sky/sceneTypes";
 import {
-  sceneChordContactPoints,
-  sceneChordLines,
+  sceneTransitPaths,
   sceneFeatureBadges,
   sceneMutualOverlapBadges,
   sceneOccultedPatchBadges,
@@ -31,9 +30,9 @@ export function buildSceneDidacticOverlay(args: {
   const planet = step.renderSignals.occulterGeometry.find((item) => item.body === "planet");
   const moon = step.renderSignals.occulterGeometry.find((item) => item.body === "moon");
 
-  const chords = sceneChordLines(params, planet, moon);
-  overlay.lines?.push(...chords.lines);
-  overlay.points?.push(...sceneChordContactPoints(chords));
+  const paths = sceneTransitPaths(params, step, planet, moon);
+  overlay.lines?.push(...paths.lines);
+  overlay.points?.push(...paths.points);
   overlay.badges?.push(...sceneOccultedPatchBadges(params, planet, step.tObsSec));
   overlay.badges?.push(...sceneVisibilityBadges(step));
   overlay.badges?.push(...sceneFeatureBadges(params));

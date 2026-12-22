@@ -21,6 +21,7 @@ import { applyProductLessonSelection, applyProductViewControlState } from "../sh
 import type { BootstrapProfileController } from "../shell/profileSwitch";
 import { syncScenarioSource } from "../scenario/scenarioSource";
 import {
+  adoptSelectedScenarioDefaults,
   applyScenarioParams,
   withScenarioApplyGuard,
   type ScenarioApplyGuard,
@@ -54,6 +55,8 @@ type RestoreWorkspaceArgs = {
   setRestoringHistory: (restoring: boolean) => void;
   syncModeNavigation: () => void;
   syncBinaryUi: () => void;
+  /** Computes lesson signals for the current time; a paused view draws no frame that would do it. */
+  refreshLessonSignals: () => void;
   renderDidacticsSurface: () => void;
   invalidate: () => void;
   setAppStatus: (message: string) => void;
@@ -154,6 +157,12 @@ function snapshotRestoredControls(args: RestoreWorkspaceArgs): () => void {
   };
 }
 
+/** Essential detail always observes along +z (`applyObserverModeContract`). */
+function looksAlongDefaultLine(draft: BrowserScenarioDraft): boolean {
+  const dir = draft.observer?.dir;
+  return !dir || (dir.x === 0 && dir.y === 0 && dir.z > 0);
+}
+
 async function applyRestoredScenario(
   args: RestoreWorkspaceArgs,
   workspace: WorkspaceDocumentV1,
@@ -177,13 +186,10 @@ async function applyRestoredScenario(
   );
 }
 
-/**
- * Restores a workspace document; resolves to whether it carried Guided Lab state, because
- * without it the learner's in-memory responses stay and are still unsaved.
- */
-export async function restoreWorkspace(args: RestoreWorkspaceArgs, text: string): Promise<boolean> {
-  // Parse and convert before changing controls or runtime state so malformed or
-  // unrepresentable files leave the live workspace intact.
+export type ReadWorkspace = { workspace: WorkspaceDocumentV1; draft: BrowserScenarioDraft };
+
+/** Parses and converts a file without touching controls or runtime state. */
+export function readWorkspace(text: string): ReadWorkspace {
   const workspace = parseWorkspaceDocumentJson(text);
   if (workspace.scientific && workspace.scientific.request.startOffsetSec !== 0) {
     throw new Error("This website can restore Scientific workspaces only when startOffsetSec is zero.");
@@ -192,6 +198,17 @@ export async function restoreWorkspace(args: RestoreWorkspaceArgs, text: string)
     workspace.education.scenario,
     SCENARIO_DEFAULTS,
   );
+  return { workspace, draft };
+}
+
+/**
+ * Restores a workspace document; resolves to whether it carried Guided Lab state, because
+ * without it the learner's in-memory responses stay and are still unsaved.
+ */
+export async function restoreWorkspace(
+  args: RestoreWorkspaceArgs,
+  { workspace, draft }: ReadWorkspace,
+): Promise<boolean> {
   await withScenarioApplyGuard(args.applyGuard, args.refs, args.warnEl, async () => {
     const parsed = { state: workspace.productContext, corrections: [] as string[] };
     args.setRestoringHistory(true);
@@ -204,6 +221,11 @@ export async function restoreWorkspace(args: RestoreWorkspaceArgs, text: string)
         syncProductModeVisibility(readProductMode(args.refs.productModeSelect.value));
         syncUiModeVisibility(readUiMode(args.refs.uiModeSelect.value));
         args.syncModeNavigation();
+        if (readUiMode(args.refs.uiModeSelect.value) === "normal" && !looksAlongDefaultLine(draft)) {
+          parsed.corrections.push(
+            "The saved observer direction needs Advanced detail; the default line of sight is used instead.",
+          );
+        }
         await applyRestoredScenario(args, workspace, draft);
       } catch (error) {
         undoControls();
@@ -211,7 +233,9 @@ export async function restoreWorkspace(args: RestoreWorkspaceArgs, text: string)
       }
       // After the scenario apply, so the restored request is pinned to the restored scenario.
       args.profileController.restoreScientificRequest(workspace.scientific?.request);
+      adoptSelectedScenarioDefaults(args.scenarioDeps);
       restoreGuidedLabState(args, workspace.education.guidedLab, parsed.corrections);
+      args.refreshLessonSignals();
       args.syncBinaryUi();
       args.renderDidacticsSurface();
       args.invalidate();

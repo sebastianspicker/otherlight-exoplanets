@@ -23,21 +23,21 @@ const accessibleSummaryElements = (): AccessibleSummaryElements | undefined => {
   return skySummary || lcSummary ? { skySummary, lcSummary } : undefined;
 };
 
+let lastSummary = { content: "", atMs: Number.NEGATIVE_INFINITY };
+
 const accessibleSummaryKey = (
-  ctx: FrameLoopContext,
   params: BrowserScenarioDraft,
   step: SimulationFrame,
   plotMode: string,
   warning: string,
 ): string =>
   [
-    Math.floor(ctx.state.t / 30),
     step.debug?.nOcculters ?? 0,
     plotMode,
     params.star.r,
     params.planet.r,
     params.moon?.r ?? "none",
-    params.binaryStars ? "binary" : "planetary",
+    params.binaryStars?.secondary ? "binary" : "planetary",
     warning,
   ].join(":");
 
@@ -64,8 +64,14 @@ export const updateAccessibleVisualizationSummary = (
   if (!elements) return;
   const warning = ctx.refs.warnVal?.textContent ?? undefined;
   const skyHidden = ctx.refs.skyCanvas?.classList.contains("skyCanvas--hidden") ?? false;
-  const key = `${accessibleSummaryKey(ctx, params, step, plotMode, warning ?? "")}:${skyHidden}`;
+  const content = `${accessibleSummaryKey(params, step, plotMode, warning ?? "")}:${skyHidden}`;
+  const key = `${content}:${Math.floor(ctx.state.t / 30)}`;
   if (hasCurrentAccessibleSummaries(elements, key)) return;
+  // Fast playback passes 30 simulated seconds every frame; while only the time moves on, once a
+  // second is enough for a reader. A paused view always shows its own time.
+  const now = performance.now();
+  if (ctx.state.running && content === lastSummary.content && now - lastSummary.atMs < 1000) return;
+  lastSummary = { content, atMs: now };
   const snapshot = buildVisualizationAccessibleSnapshot({
     params,
     step,

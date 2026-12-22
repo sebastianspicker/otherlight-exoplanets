@@ -66,7 +66,7 @@ export function rossiterMcLaughlinVelocity(args: RossiterMcLaughlinArgs): number
   const sinL = Math.sin(axisPositionAngleRad);
   const v0 = Math.abs(vEqSinI);
   const intensity = (x: number, y: number, mu: number): number =>
-    (law ? intensityNonNegative(mu, law) : 1) * patchFactorAt(x, y, patches, "multiply");
+    (law ? intensityNonNegative(mu, law) : 1) * patchFactorAt(x, y, patches);
   const vLos = (x: number, y: number): number => (vEqSinI * (x * cosL - y * sinL)) / rStar;
   const plain = integrateDiskMidpoint({
     rStar,

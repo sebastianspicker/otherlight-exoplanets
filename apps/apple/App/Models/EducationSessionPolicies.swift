@@ -28,10 +28,17 @@ enum EducationScenarioPolicy {
   }
 }
 
+/// The answers and progress that opening another workspace would replace.
+struct LearnerAnswers: Equatable {
+  var responses: [String: GuidedLabResponse] = [:]
+  var hypothesis: BinaryLabWorkspace.Hypothesis?
+  var passedStepIDs: [String] = []
+}
+
 /// Formats accepted numeric drafts for stable editing and workspace round trips.
 enum EducationDraftPolicy {
   /// Keeps all editable native V4 values as text or toggles until the learner applies a valid draft.
-  struct Values {
+  struct Values: Equatable {
     let planet: String
     let moon: String
     let phase: String
@@ -43,7 +50,7 @@ enum EducationDraftPolicy {
   }
 
   /// Holds one portable phase curve's editable values without exposing unsupported V4 modules.
-  struct PhaseValues {
+  struct PhaseValues: Equatable {
     let enabled: Bool
     let reflectedAmplitude: String
     let thermalAmplitude: String
@@ -97,8 +104,12 @@ enum EducationDraftPolicy {
 /// Projects guided-learning state into durable session and completion identifiers.
 enum GuidedLearningProjection {
   /// Evaluates the selected lesson against an accepted simulation step when one is available.
-  static func lessonReport(lessonID: String, frame: PresentationFrame?) -> LessonReport? {
-    frame.map { LessonEvaluator.report(for: lessonID, step: $0.currentStep) }
+  static func lessonReport(
+    lessonID: String, frame: PresentationFrame?, scenario: EducationScenarioV4
+  ) -> LessonReport? {
+    frame.map {
+      LessonEvaluator.report(for: lessonID, step: $0.currentStep, scenario: scenario)
+    }
   }
 
   /// Clamps restored navigation state to the selected lesson's available phases.

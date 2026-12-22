@@ -148,21 +148,18 @@ export function drawAtmosphereHalo(args: {
   y: number;
   innerRadius: number;
   outerRadius: number;
-  zBody: number;
   innerColor: string;
   outerColor: string;
   alphaScale: number;
 }): void {
-  const { ctx, toPxInto, scratchPoint, pixelsPerUnit, x, y, innerRadius, outerRadius, zBody } = args;
+  const { ctx, toPxInto, scratchPoint, pixelsPerUnit, x, y, innerRadius, outerRadius } = args;
   const p = toPxInto(x, y, scratchPoint);
   const innerPx = toFinitePositiveOr(innerRadius, 1e-6) * pixelsPerUnit;
   const outerPx = toFinitePositiveOr(outerRadius, innerRadius) * pixelsPerUnit;
   if (!(outerPx > innerPx)) return;
 
-  const depthFade = clamp(0.35 + 0.65 * (1 / (1 + Math.abs(zBody) * 0.002)), 0.25, 1);
-
   ctx.save();
-  ctx.globalAlpha = clamp(args.alphaScale * depthFade, 0.08, 0.75);
+  ctx.globalAlpha = clamp(args.alphaScale, 0.08, 0.75);
   const gradient = ctx.createRadialGradient(p.x, p.y, innerPx, p.x, p.y, outerPx);
   gradient.addColorStop(0, args.innerColor);
   gradient.addColorStop(Math.max(0.08, innerPx / outerPx), args.innerColor);
@@ -181,11 +178,11 @@ export function drawRingAnnulus(args: {
   pixelsPerUnit: number;
   x: number;
   y: number;
-  z: number;
   innerRadius: number;
   outerRadius: number;
   inclination: number;
   angle: number;
+  opacity: number;
   color: string;
 }): void {
   const {
@@ -195,11 +192,11 @@ export function drawRingAnnulus(args: {
     pixelsPerUnit,
     x,
     y,
-    z,
     innerRadius,
     outerRadius,
     inclination,
     angle,
+    opacity,
     color,
   } = args;
   const p = toPxInto(x, y, scratchPoint);
@@ -210,19 +207,20 @@ export function drawRingAnnulus(args: {
   const innerRy = innerRx * q;
   // Canvas y points down; physics angles rotate the major axis from +x toward +y (up).
   const ang = Number.isFinite(angle) ? -angle : 0;
-  const shade = clamp(0.25 + 0.7 * (1 / (1 + Math.abs(z) * 0.002)), 0.2, 1);
 
   ctx.save();
   ctx.translate(p.x, p.y);
   ctx.rotate(ang);
-  ctx.globalAlpha = shade;
+  ctx.globalAlpha = clamp(opacity, 0, 1);
   ctx.fillStyle = color;
   ctx.beginPath();
   ctx.ellipse(0, 0, outerRx, outerRy, 0, 0, Math.PI * 2);
   ctx.ellipse(0, 0, innerRx, innerRy, 0, 0, Math.PI * 2, true);
   ctx.fill("evenodd");
 
-  ctx.strokeStyle = "rgba(255,255,255,0.25)";
+  // The edges stay visible for a nearly transparent ring.
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = "rgba(255,255,255,0.45)";
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.ellipse(0, 0, outerRx, outerRy, 0, 0, Math.PI * 2);
@@ -234,6 +232,6 @@ export function drawRingAnnulus(args: {
 }
 
 export function ringColor(body: "planet" | "moon" | "star"): string {
-  if (body === "star") return "rgba(245, 176, 76, 0.28)";
-  return body === "planet" ? "rgba(120, 210, 255, 0.38)" : "rgba(205, 212, 220, 0.32)";
+  if (body === "star") return "#f5b04c";
+  return body === "planet" ? "#3f7f99" : "#7d848c";
 }

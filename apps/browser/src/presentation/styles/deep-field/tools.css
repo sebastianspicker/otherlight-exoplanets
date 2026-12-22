@@ -130,8 +130,9 @@
   background: linear-gradient(90deg, var(--accent-wash), transparent 70%);
 }
 
-.quickControl--dimmed {
-  opacity: 0.5;
+.quickControl--dimmed,
+.quickControl--dimmed :is(span, .help) {
+  color: var(--ink-3);
 }
 
 #quickControlsFieldset > legend,

@@ -68,13 +68,13 @@ function readRunInputs(
   elements: ScienceRunFormElements,
   exactEndOffsetSec: number | undefined,
 ): ScienceRunInputs {
+  const durationSec = (): number => {
+    const hours = inputNumber(elements.durationHours, "Duration", { minimum: 0.01, maximum: 8_760 });
+    // To the millisecond: 4.1 h * 3600 is 14759.999999999998 s, one sample short of the requested end.
+    return Math.round(hours * 3_600_000) / 1_000;
+  };
   return {
-    endOffsetSec:
-      exactEndOffsetSec ??
-      inputNumber(elements.durationHours, "Duration", {
-        minimum: 0.01,
-        maximum: 8_760,
-      }) * 3_600,
+    endOffsetSec: exactEndOffsetSec ?? durationSec(),
     cadenceSec: inputNumber(elements.cadenceSec, "Cadence", {
       minimum: 0.001,
       maximum: 31_557_600,

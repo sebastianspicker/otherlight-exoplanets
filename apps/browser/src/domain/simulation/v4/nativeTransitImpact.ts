@@ -5,10 +5,14 @@ type SampleAt = (trialSec: number) => ProjectedSample | undefined;
 
 export type ClosestApproach = { tSec: number; separation: number };
 
+/** Depth below this share of the separation is rounding: a face-on orbit is never in front of the star. */
+const FRONT_DEPTH_FLOOR = 1e-12;
+
 function frontSkySeparation(sample: ProjectedSample | undefined): number {
   const sky = sample?.sky;
-  if (!sky || !(sky.z > 0)) return Number.POSITIVE_INFINITY;
+  if (!sky) return Number.POSITIVE_INFINITY;
   const separation = Math.hypot(sky.x, sky.y);
+  if (!(sky.z > FRONT_DEPTH_FLOOR * separation)) return Number.POSITIVE_INFINITY;
   return Number.isFinite(separation) ? separation : Number.POSITIVE_INFINITY;
 }
 

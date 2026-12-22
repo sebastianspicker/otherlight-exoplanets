@@ -43,8 +43,8 @@ export type InstrumentNoiseSystematicsParams = {
   photonNoise?: {
     enabled?: boolean;
     /**
-     * Threshold in expected electrons above which a Gaussian approximation may be used
-     * instead of exact Poisson sampling.
+     * Mean electron count from which a continuous normal deviate replaces the Poisson sampler
+     * (default 50). Below it counts are integers: exact Poisson up to a mean of 15, then a rounded normal.
      */
     gaussianApproxMinElectrons?: number;
   };

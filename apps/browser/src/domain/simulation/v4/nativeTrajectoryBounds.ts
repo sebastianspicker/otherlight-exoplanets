@@ -8,9 +8,19 @@ import type { EducationScenarioV4 } from "./types";
 import type { OrbitElements } from "../../model/types";
 import { solveKeplerE } from "../../orbits/kepler";
 
+/** Whether the binary orbit moves any sampled body: not in a general lab whose star B is a massless placeholder. */
+function binaryOrbitMovesBodies(config: EducationScenarioV4): boolean {
+  if (config.mode === "detached-binary-lab" || config.bodies.planets.length === 0) return true;
+  const [starA, starB] = config.bodies.stars;
+  if ((starB.m ?? 0) > 0) return true;
+  return config.bodies.planets.some(
+    (planet) => planet.parentSystem === "circumbinary" || planet.parentStarId !== starA.id,
+  );
+}
+
 function configOrbits(config: EducationScenarioV4): OrbitElements[] {
   return [
-    config.orbits.binary,
+    ...(binaryOrbitMovesBodies(config) ? [config.orbits.binary] : []),
     ...config.bodies.planets.map((p) => p.orbit),
     ...config.bodies.moons.map((m) => m.orbit),
   ];

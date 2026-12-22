@@ -323,7 +323,8 @@ extension SimulationEngine {
 
   /// Validates binary components and reports whether its required model was present.
   ///
-  /// Masses may be zero: as in the Browser, the barycentric split then keeps the primary fixed.
+  /// Masses may be zero: as in the Browser, the barycentric split then keeps the other star fixed,
+  /// or the primary when both are zero.
   private static func validateDetachedBinary(
     _ scenario: EducationScenarioV4, into issues: inout [ValidationIssue]
   ) -> Bool {

@@ -217,5 +217,3 @@ public struct ScientificForwardRequestV5: Codable, Equatable, Sendable {
     }
   }
 }
-
-/// Classifies strict-contract failures separately from unavailable execution lanes.

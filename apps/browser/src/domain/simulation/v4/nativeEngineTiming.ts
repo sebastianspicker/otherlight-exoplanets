@@ -12,7 +12,7 @@ import { tdvRatioFromSkyPlaneSpeeds } from "../../orbits/exomoonTiming";
 import type { Vec3 } from "../../orbits/vec3";
 import { vIsFinite, vLenSq, vNormalizeOrZero, vSub } from "../../orbits/vec3";
 import { orbitTimingKey } from "../orbitTimingKey";
-import { computeTransitReferenceEpochSec, estimateTransitEventWithDiagnostics } from "../transitTimingSolve";
+import { estimateTransitEventWithDiagnostics } from "../transitTimingSolve";
 import { bodySampleAt, eccentricTimeKnots } from "./nativeTrajectoryBounds";
 import type { TransitEventSampler } from "../transitContactIsolation";
 import { closestFrontApproach, type ClosestApproach } from "./nativeTransitImpact";
@@ -26,34 +26,7 @@ function sourceOrbit(body: NativeBodyState): OrbitElements | undefined {
   return "orbit" in src ? (src as PlanetBodyV4 | MoonBodyV4).orbit : undefined;
 }
 
-const transitReferenceEpochCache = new WeakMap<EducationScenarioV4, Map<string, number | undefined>>();
-
-// V4 timing mirrors sim/transitTimingSolve.ts, but works from NativeSnapshot bodies
-// instead of BrowserScenarioDraft kinematics. The cache key includes full orbit fragments
-// because binary-lab and scientific-browser modes can share period/t0 while
-// changing orientation, hierarchy, or execution semantics.
-function cachedTransitReferenceEpochSec(
-  config: EducationScenarioV4,
-  key: string,
-  compute: () => number | undefined,
-): number | undefined {
-  let cache = transitReferenceEpochCache.get(config);
-  if (!cache) {
-    cache = new Map<string, number | undefined>();
-    transitReferenceEpochCache.set(config, cache);
-  }
-  if (cache.has(key)) return cache.get(key);
-  const value = compute();
-  cache.set(key, value);
-  return value;
-}
-
 type RelativeSky = { x: number; y: number; z: number };
-
-type ProjectedSample = {
-  sky: RelativeSky;
-  vSky: RelativeSky;
-};
 
 type TransitEstimate = ReturnType<typeof estimateTransitEventWithDiagnostics>;
 
@@ -71,10 +44,6 @@ type TimingAndObservables = {
   conjunctionActive: boolean;
 };
 
-function usesExactTiming(config: EducationScenarioV4): boolean {
-  return config.runtime?.executionMode === "scientific-browser";
-}
-
 function relativeSky(body: NativeBodyState, starRef: NativeBodyState): RelativeSky {
   return {
     x: body.sky.x - starRef.sky.x,
@@ -83,7 +52,7 @@ function relativeSky(body: NativeBodyState, starRef: NativeBodyState): RelativeS
   };
 }
 
-function skyVelocity(body: NativeBodyState, starRef: NativeBodyState, obs: Vec3): RelativeSky {
+export function skyVelocity(body: NativeBodyState, starRef: NativeBodyState, obs: Vec3): RelativeSky {
   return projectToSky(vSub(body.vAbs, starRef.vAbs), obs);
 }
 
@@ -102,14 +71,6 @@ function isBinaryStarBody(snap: NativeSnapshot, body: NativeBodyState): boolean 
 }
 
 type SampleAt = TransitEventSampler;
-
-function exactSampleAt(
-  config: EducationScenarioV4,
-  obs: Vec3,
-  selectBody: (snap: NativeSnapshot) => NativeBodyState | undefined,
-): SampleAt | undefined {
-  return usesExactTiming(config) ? bodySampleAt(config, obs, selectBody) : undefined;
-}
 
 function planetPeriodSec(
   config: EducationScenarioV4,
@@ -186,54 +147,14 @@ function moonReferenceEpochKey(
   return key;
 }
 
-function planetTransitReferenceEpochSec(
-  config: EducationScenarioV4,
-  snap: NativeSnapshot,
-  starRef: NativeBodyState,
-  planet: NativeBodyState,
-  sampleAt: ((trialSec: number) => ProjectedSample | undefined) | undefined,
-): number | undefined {
-  return cachedTransitReferenceEpochSec(config, planetReferenceEpochKey(config, snap, starRef, planet), () =>
-    computeTransitReferenceEpochSec({
-      rStar: starRef.r,
-      rBody: planet.r,
-      periodSec: planetPeriodSec(config, snap, planet),
-      t0Sec: planetT0Sec(config, snap, planet),
-      sampleAt,
-    }),
-  );
-}
-
-function moonTransitReferenceEpochSec(
-  config: EducationScenarioV4,
-  snap: NativeSnapshot,
-  starRef: NativeBodyState,
-  moon: NativeBodyState,
-  planet: NativeBodyState,
-  sampleAt: ((trialSec: number) => ProjectedSample | undefined) | undefined,
-): number | undefined {
-  // Moon transits recur with the planet's orbital cycle, not the moon's own period.
-  return cachedTransitReferenceEpochSec(
-    config,
-    moonReferenceEpochKey(config, snap, starRef, moon, planet),
-    () =>
-      computeTransitReferenceEpochSec({
-        rStar: starRef.r,
-        rBody: moon.r,
-        periodSec: planetPeriodSec(config, snap, planet),
-        t0Sec: planetT0Sec(config, snap, planet),
-        sampleAt,
-      }),
-  );
-}
-
 function estimatePlanetEvent(
   config: EducationScenarioV4,
   snap: NativeSnapshot,
   starRef: NativeBodyState,
   planet: NativeBodyState,
   tObsSec: number,
-  sampleAt: SampleAt | undefined,
+  sampleAt: SampleAt,
+  transitReferenceEpochSec: number | undefined,
 ): TransitEstimate {
   const sky = relativeSky(planet, starRef);
   return estimateTransitEventWithDiagnostics({
@@ -243,7 +164,7 @@ function estimatePlanetEvent(
     sky,
     vSky: skyVelocity(planet, starRef, snap.observerDir),
     periodSec: planetPeriodSec(config, snap, planet),
-    transitReferenceEpochSec: planetTransitReferenceEpochSec(config, snap, starRef, planet, sampleAt),
+    transitReferenceEpochSec,
     sampleAt,
   });
 }
@@ -255,7 +176,8 @@ function estimateMoonEvent(
   planet: NativeBodyState,
   moon: NativeBodyState | undefined,
   tObsSec: number,
-  sampleAt: SampleAt | undefined,
+  sampleAt: SampleAt,
+  transitReferenceEpochSec: number | undefined,
 ): TransitEstimate | undefined {
   if (!moon) return undefined;
   return estimateTransitEventWithDiagnostics({
@@ -265,7 +187,8 @@ function estimateMoonEvent(
     sky: relativeSky(moon, starRef),
     vSky: skyVelocity(moon, starRef, snap.observerDir),
     periodSec: planetPeriodSec(config, snap, planet),
-    transitReferenceEpochSec: moonTransitReferenceEpochSec(config, snap, starRef, moon, planet, sampleAt),
+    // Moon transits recur with the planet's orbital cycle, not the moon's own period.
+    transitReferenceEpochSec,
     sampleAt,
   });
 }
@@ -306,9 +229,7 @@ function exomoonTimingReferenceSec(
   planetTransitReferenceSec: number | undefined,
 ): number | undefined {
   const rawTRef = config.dynamics?.exomoonTimingShape?.tRef;
-  if (typeof rawTRef === "number" && Number.isFinite(rawTRef)) return rawTRef;
-  if (!usesExactTiming(config)) return planetTransitReferenceSec ?? 0;
-  return planetTransitReferenceSec;
+  return typeof rawTRef === "number" && Number.isFinite(rawTRef) ? rawTRef : planetTransitReferenceSec;
 }
 
 function planetReferenceOrbit(
@@ -324,39 +245,43 @@ function planetReferenceOrbit(
 function planetReferenceSkyVelocity(
   config: EducationScenarioV4,
   snap: NativeSnapshot,
-  starRef: NativeBodyState,
   planet: NativeBodyState,
-  referenceSampleAt: SampleAt,
+  planetTransitReferenceSec: number | undefined,
+  sampleAt: SampleAt,
 ): number | undefined {
-  const rawTRef = config.dynamics?.exomoonTimingShape?.tRef;
-  const explicitTRef = typeof rawTRef === "number" && Number.isFinite(rawTRef);
-  const tRef = exomoonTimingReferenceSec(
-    config,
-    // Cached once per config under its own key, so interactive TTV output keeps its linear semantics.
-    // Skipped entirely when an explicit tRef wins.
-    explicitTRef
-      ? undefined
-      : cachedTransitReferenceEpochSec(
-          config,
-          `tdv:${planetReferenceEpochKey(config, snap, starRef, planet)}`,
-          () =>
-            computeTransitReferenceEpochSec({
-              rStar: starRef.r,
-              rBody: planet.r,
-              periodSec: planetPeriodSec(config, snap, planet),
-              t0Sec: planetT0Sec(config, snap, planet),
-              sampleAt: referenceSampleAt,
-            }),
-        ),
-  );
+  const tRef = exomoonTimingReferenceSec(config, planetTransitReferenceSec);
   if (tRef === undefined) return undefined;
-  const pRelRef = orbitStateAt(planetReferenceOrbit(config, snap, planet), tRef);
-  const projected = projectToSky(pRelRef.v, snap.observerDir);
-  return Math.hypot(projected.x, projected.y);
+  // A circumbinary orbit is authored about the barycentre, but the transit speed is relative to star A.
+  const circumbinary = (planet.source as PlanetBodyV4).parentSystem === "circumbinary";
+  const projected = circumbinary
+    ? sampleAt(tRef)?.vSky
+    : projectToSky(orbitStateAt(planetReferenceOrbit(config, snap, planet), tRef).v, snap.observerDir);
+  return projected ? Math.hypot(projected.x, projected.y) : undefined;
 }
 
-type TransitImpacts = { bPlanet?: number; bMoon?: number };
+/** T14 / T14,ref from the sky-plane speeds; it has a meaning only while the planet is in transit. */
+function transitDurationRatio(args: {
+  relPlanetSky: RelativeSky;
+  contactRadius: number;
+  vPlanetSky: number;
+  vPlanetSkyRef: number | undefined;
+}): number | undefined {
+  const { relPlanetSky, contactRadius, vPlanetSky, vPlanetSkyRef } = args;
+  if (vPlanetSkyRef === undefined || !(relPlanetSky.z > 0)) return undefined;
+  if (!(Math.hypot(relPlanetSky.x, relPlanetSky.y) <= contactRadius)) return undefined;
+  const ratio = tdvRatioFromSkyPlaneSpeeds(vPlanetSkyRef, vPlanetSky);
+  return Number.isFinite(ratio) ? ratio : undefined;
+}
 
+/** Impact parameters and reference transit epochs, all from one closest-approach search per scenario. */
+type TransitImpacts = {
+  bPlanet?: number;
+  bMoon?: number;
+  planetReferenceSec?: number;
+  moonReferenceSec?: number;
+};
+
+// Keyed by full orbit fragments: modes can share a period and epoch while orientation or hierarchy differ.
 const transitImpactCache = new WeakMap<EducationScenarioV4, Map<string, TransitImpacts>>();
 
 // The transit impact parameter is the minimum front-of-star sky separation over one
@@ -400,12 +325,15 @@ function computeTransitImpacts(
 ): TransitImpacts {
   const planetApproach = planetClosestApproach(config, snap, planet);
   if (!planetApproach || !(starRef.r > 0)) return {};
-  const moonApproach = snap.moons[0]
-    ? moonClosestApproach(config, snap, starRef, planet, planetApproach)
-    : undefined;
+  const moon = snap.moons[0];
+  const moonApproach = moon ? moonClosestApproach(config, snap, starRef, planet, planetApproach) : undefined;
+  const transitEpoch = (approach: ClosestApproach | undefined, bodyRadius: number): number | undefined =>
+    approach && approach.separation < starRef.r + bodyRadius ? approach.tSec : undefined;
   return {
     bPlanet: planetApproach.separation / starRef.r,
     bMoon: moonApproach ? moonApproach.separation / starRef.r : undefined,
+    planetReferenceSec: transitEpoch(planetApproach, planet.r),
+    moonReferenceSec: moon ? transitEpoch(moonApproach, moon.r) : undefined,
   };
 }
 
@@ -459,23 +387,46 @@ export function computeTimingAndObservables(
   const planet = planetBody(snap);
   const moon = snap.moons[0];
   const obs = snap.observerDir;
-  const planetSampleAt = exactSampleAt(config, obs, planetBody);
-  const moonSampleAt = exactSampleAt(config, obs, (trialSnap) => trialSnap.moons[0]);
-  // The TDV reference epoch is solved once per config (cached) with trial snapshots; TTV reference
-  // epochs keep the per-mode sampler so interactive output stays linear.
-  const planetReferenceSampleAt = bodySampleAt(config, obs, planetBody);
-  const pEvent = estimatePlanetEvent(config, snap, starRef, planet, tObsSec, planetSampleAt);
-  const mEvent = estimateMoonEvent(config, snap, starRef, planet, moon, tObsSec, moonSampleAt);
+  const planetSampleAt = bodySampleAt(config, obs, planetBody);
+  const moonSampleAt = bodySampleAt(config, obs, (trialSnap) => trialSnap.moons[0]);
+  const impacts = cachedTransitImpacts(config, snap, starRef, planet);
+  const pEvent = estimatePlanetEvent(
+    config,
+    snap,
+    starRef,
+    planet,
+    tObsSec,
+    planetSampleAt,
+    impacts.planetReferenceSec,
+  );
+  const mEvent = estimateMoonEvent(
+    config,
+    snap,
+    starRef,
+    planet,
+    moon,
+    tObsSec,
+    moonSampleAt,
+    impacts.moonReferenceSec,
+  );
   const timing = timingDiagnostics(pEvent, mEvent);
   const planetVSky = skyVelocity(planet, starRef, obs);
   const vPlanetSky = Math.hypot(planetVSky.x, planetVSky.y);
-  const vPlanetSkyRef = planetReferenceSkyVelocity(config, snap, starRef, planet, planetReferenceSampleAt);
-  const tdvRatioRaw =
-    vPlanetSkyRef !== undefined ? tdvRatioFromSkyPlaneSpeeds(vPlanetSkyRef, vPlanetSky) : Number.NaN;
-  const tdvRatio = Number.isFinite(tdvRatioRaw) ? tdvRatioRaw : undefined;
+  const vPlanetSkyRef = planetReferenceSkyVelocity(
+    config,
+    snap,
+    planet,
+    impacts.planetReferenceSec,
+    planetSampleAt,
+  );
   const relPlanetSky = relativeSky(planet, starRef);
   const relMoonSky = moon ? relativeSky(moon, starRef) : undefined;
-  const impacts = cachedTransitImpacts(config, snap, starRef, planet);
+  const tdvRatio = transitDurationRatio({
+    relPlanetSky,
+    contactRadius: starRef.r + planet.r,
+    vPlanetSky,
+    vPlanetSkyRef,
+  });
 
   return {
     timing,

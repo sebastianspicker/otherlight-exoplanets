@@ -8,7 +8,7 @@ type InterpretationEvaluation = { stepId: string };
 
 /**
  * Relative depth tolerance of the Kepler lesson. A central transit of a quadratically
- * limb-darkened star is 18 % (u = 0.35, 0.25) to 26 % (u = 0.55, 0.15) deeper than (Rp/R*)^2.
+ * limb-darkened star is 18 % (u = 0.35, 0.25) to 26 % (u = 0.55, 0.15) deeper than (Rp/R★)².
  */
 export const DEPTH_RELATIVE_TOLERANCE = 0.3;
 const DEPTH_TOLERANCE_PERCENT = `${DEPTH_RELATIVE_TOLERANCE * 100}%`;
@@ -18,7 +18,7 @@ function formatFinite(value: number, digits: number): string {
   return Number.isFinite(value) ? value.toFixed(digits) : "n/a";
 }
 
-/** True when a transit is observed and its depth is within the lesson tolerance of (Rp/R*)^2. */
+/** True when a transit is observed and its depth is within the lesson tolerance of (Rp/R★)². */
 export function depthMatchesGeometry(signals: { depthApprox: number; depthObserved: number }): boolean {
   const { depthApprox, depthObserved } = signals;
   return (
@@ -34,7 +34,7 @@ function interpretKeplerDepth(signals: NumericSignals): DidacticInterpretation {
   if (!(signals.depthObserved > 0)) {
     return {
       headline: "No transit is in progress at this time.",
-      observation: "The physical depth is zero, so there is nothing to compare against (Rp/R*)^2 yet.",
+      observation: "The physical depth is zero, so there is nothing to compare against (Rp/R★)² yet.",
       nextAction: "Jump to mid-transit and read the depth there.",
     };
   }
@@ -43,7 +43,7 @@ function interpretKeplerDepth(signals: NumericSignals): DidacticInterpretation {
         headline: "Geometry and depth now tell the same story.",
         observation: `The physical depth ${signals.depthObserved.toFixed(4)} is within ${DEPTH_TOLERANCE_PERCENT} of the geometric estimate ${signals.depthApprox.toFixed(4)}.`,
         nextAction:
-          "Use ingress and egress to explain why central transits best match the simple radius-ratio formula.",
+          "Explain why limb darkening makes a central transit deeper than (Rp/R★)², and why a chord nearer the limb comes closer to it.",
       }
     : {
         headline: "The depth still disagrees with the simple radius-ratio estimate.",
@@ -61,7 +61,7 @@ function interpretKepler(
     return {
       headline: "There is no front-of-star planet transit geometry yet.",
       observation: "The current observer/orbit geometry does not define a planet impact parameter.",
-      nextAction: "Raise the planet inclination until the planet passes in front of the star.",
+      nextAction: "Bring the planet inclination closer to 90° until the planet passes in front of the star.",
     };
   }
   if (evalResult.stepId !== "kepler-step-1") return interpretKeplerDepth(signals);
@@ -69,12 +69,12 @@ function interpretKepler(
     ? {
         headline: "You reached a near-central transit.",
         observation: `The planet impact parameter is ${signals.bPlanet.toFixed(2)}, so the chord stays close to the stellar center.`,
-        nextAction: "Keep this geometry and now compare the physical depth against (Rp/R*)^2.",
+        nextAction: "Keep this geometry and now compare the physical depth against (Rp/R★)².",
       }
     : {
         headline: "The transit is still too far from central.",
         observation: `The current impact parameter is ${signals.bPlanet.toFixed(2)}, so the chord is still too far from the center.`,
-        nextAction: "Increase planet inclination to push the chord inward.",
+        nextAction: "Bring the planet inclination closer to 90° to move the chord inward.",
       };
 }
 
@@ -89,13 +89,13 @@ function interpretMoonGeometry(signals: NumericSignals): DidacticInterpretation 
   return signals.bMoon < signals.moonContactLimit
     ? {
         headline: "The moon is now in front-of-star geometry.",
-        observation: `The moon impact parameter is ${signals.bMoon.toFixed(2)} < 1 + R_m/R* = ${signals.moonContactLimit.toFixed(2)}, so the moon crosses the stellar disk.`,
+        observation: `The moon impact parameter is ${signals.bMoon.toFixed(2)} < 1 + Rm/R★ = ${signals.moonContactLimit.toFixed(2)}, so the moon crosses the stellar disk.`,
         nextAction:
           "Now separate the moon timing from the planet timing so the moon feature becomes readable.",
       }
     : {
         headline: "The moon is still missing the stellar disk.",
-        observation: `Its closest approach b_moon = ${formatFinite(signals.bMoon, 2)} does not reach 1 + R_m/R* = ${formatFinite(signals.moonContactLimit, 2)}.`,
+        observation: `Its closest approach b = ${formatFinite(signals.bMoon, 2)} does not reach 1 + Rm/R★ = ${formatFinite(signals.moonContactLimit, 2)}.`,
         nextAction:
           "Change the moon inclination or spacing until the moon also crosses in front of the star.",
       };
@@ -130,6 +130,13 @@ function interpretExomoon(
 function interpretBinaryGeometry(signals: NumericSignals): DidacticInterpretation {
   const b = signals.bPlanet;
   const bounds = `|1 - k| = ${formatFinite(signals.totalEclipseLimit, 2)}, 1 + k = ${formatFinite(signals.transitContactLimit, 2)}`;
+  if (!Number.isFinite(b)) {
+    return {
+      headline: "The eclipse geometry is still hidden.",
+      observation: "The combined curve alone does not give the impact parameter.",
+      nextAction: "Commit to a hypothesis, reveal the sky, then classify the eclipse.",
+    };
+  }
   if (!(b < signals.transitContactLimit)) {
     return {
       headline: "The two stars do not overlap on the sky.",
@@ -193,36 +200,20 @@ function interpretLimbDarkening(signals: NumericSignals): DidacticInterpretation
     return {
       headline: "There is no transit chord to read limb darkening from.",
       observation: "The planet does not cross the stellar disk, so the transit bottom has no shape yet.",
-      nextAction: "Raise the planet inclination until the planet passes in front of the star.",
+      nextAction: "Bring the planet inclination closer to 90° until the planet passes in front of the star.",
     };
   }
   return signals.transitCurvatureRatio >= 1.05
     ? {
         headline: "The transit bottom is visibly rounded by limb darkening.",
         observation: `With u1 + u2 = ${signals.limbDarkeningStrength.toFixed(2)}, mid-transit is ${((signals.transitCurvatureRatio - 1) * 100).toFixed(1)}% deeper than a quarter duration later; a uniform disk would give a flat bottom.`,
-        nextAction: "Compare ingress/egress curvature and the mid-transit depth against (Rp/R*)^2.",
+        nextAction: "Compare ingress/egress curvature and the mid-transit depth against (Rp/R★)².",
       }
     : {
         headline: "The transit bottom is still close to flat.",
         observation: `The resolved law has u1 + u2 = ${formatFinite(signals.limbDarkeningStrength, 2)}, so the disk is nearly uniform along this chord.`,
         nextAction:
-          "Switch to expert mode and increase u1/u2 while keeping the planet on a transiting chord.",
-      };
-}
-
-function interpretDefault(signals: NumericSignals): DidacticInterpretation {
-  return signals.rvStar > 0.01
-    ? {
-        headline: "The system now shows a measurable dynamical signal.",
-        observation: `|RV*| is ${signals.rvStar.toFixed(3)} m/s and TDV ratio is ${formatFinite(signals.tdvRatio, 4)}.`,
-        nextAction:
-          "Compare this setup against an unperturbed one to separate timing effects from pure photometry.",
-      }
-    : {
-        headline: "The perturbation is still too subtle.",
-        observation:
-          "The current setup has not yet produced a strong enough RV or timing deviation to teach from clearly.",
-        nextAction: "Increase perturber mass or shorten the relevant orbital timescale in expert mode.",
+          "Set Parameter depth to Advanced and increase u1 and u2 while the planet stays on a transiting chord.",
       };
 }
 
@@ -244,9 +235,7 @@ export function buildInterpretation(
       return interpretBinary(evalResult, signals);
     case "curve-reading-lab":
       return interpretCurveReading(signals);
-    case "limb-darkening-lab":
-      return interpretLimbDarkening(signals);
     default:
-      return interpretDefault(signals);
+      return interpretLimbDarkening(signals);
   }
 }

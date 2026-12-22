@@ -23,7 +23,6 @@
 //
 // Design goals:
 // - bodyPhaseFlux(...) is the primary API.
-// - planetPhaseFlux(...) is a backwards-compatible wrapper.
 // - This file does NOT re-implement phase angle or phase functions; it delegates to dayNightVisibility.ts.
 
 import { clamp01, isFiniteNumber } from "../model/units";
@@ -160,6 +159,28 @@ function shouldUseThermalInertia(
   );
 }
 
+const ORBIT_MEAN_SAMPLES = 48;
+
+/**
+ * Mean phase weight over a circular orbit seen at this inclination. The projected orbit radius
+ * follows from the current position and direction of motion; without a velocity it is edge-on.
+ */
+function orbitMeanPhaseWeight(
+  geometry: BodyPhaseGeometry,
+  model: ThermalPhaseModel,
+  doClamp: boolean,
+): number {
+  const quarter = geometry.vBody ? phaseAlphaWithShift(geometry, Math.PI / 2) : Math.PI / 2;
+  const reach = geometry.vBody ? Math.min(1, Math.hypot(Math.cos(geometry.alpha), Math.cos(quarter))) : 1;
+  let sum = 0;
+  for (let k = 0; k < ORBIT_MEAN_SAMPLES; k += 1) {
+    const cosAlpha = reach * Math.cos((2 * Math.PI * (k + 0.5)) / ORBIT_MEAN_SAMPLES);
+    sum += phaseWeightWithClamp(Math.acos(cosAlpha), model, doClamp);
+  }
+  return sum / ORBIT_MEAN_SAMPLES;
+}
+
+/** One-pole relaxation: it lags and damps the variation around the orbit mean, which it leaves alone. */
 function thermalInertiaFluxTerm(
   params: ThermalFluxTermParams,
   amp: number,
@@ -169,8 +190,11 @@ function thermalInertiaFluxTerm(
   const { lag, gain } = inertiaResponse(period, inertia);
   const off = phaseOffsetOrZero(params.thermOffset);
   const aEff = phaseAlphaWithShift(params.geometry, off + lag);
-  const w = phaseWeightWithClamp(aEff, params.model, params.clamp !== false);
-  const wVar = Number.isFinite(w) ? w * gain : 0;
+  const doClamp = params.clamp !== false;
+  const w = phaseWeightWithClamp(aEff, params.model, doClamp);
+  if (!Number.isFinite(w)) return 0;
+  const mean = gain < 1 ? orbitMeanPhaseWeight(params.geometry, params.model, doClamp) : w;
+  const wVar = mean + gain * (w - mean);
   const wEff = inertia.redistribution + (1 - inertia.redistribution) * wVar;
   const ww = params.clamp === false ? wEff : clamp01(wEff);
   return Number.isFinite(ww) ? amp * ww : 0;

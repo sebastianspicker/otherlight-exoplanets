@@ -343,12 +343,12 @@ normal Browser, Apple, and service operation never fetches that catalog.
 
 ## Build and deployment boundaries
 
-How a change is checked and published. Nothing deploys on push: CI runs on pull
-requests to `main` or `dev`, and Pages and the macOS DMG are started by hand.
+How a change is checked and published. Nothing deploys on push: CI runs on
+pushes and pull requests to `main` or `dev`, and Pages and the macOS DMG are started by hand.
 
 ```mermaid
 flowchart LR
-  pr(["Pull request"]) --> ci["ci.yml<br/>lint, typecheck, python, build"]
+  pr(["Push or pull request"]) --> ci["ci.yml<br/>lint, typecheck, python, build"]
   pr -->|"Apple paths changed"| apple["native-apple.yml<br/>SwiftPM + app tests"]
   manual(["Manual dispatch"]) --> pages["pages.yml<br/>ci:verify, build:pages:site, smoke:pages"]
   manual --> dmg["native-macos-dmg.yml"]
@@ -365,8 +365,8 @@ The Pages site is the only thing a workflow publishes, and it is the
 and keep none of them; the only uploads are Python and Apple benchmark reports.
 Signing and notarizing a
 release DMG are manual steps (see the [runbook](RUNBOOK.md)). `codeql.yml` and
-`security.yml` also run on pushes to `main`/`dev`, and `dependency-audit.yml`
-runs weekly; all three scan and publish nothing.
+`security.yml` run on the same pushes and pull requests, and `codeql.yml` and
+`dependency-audit.yml` run weekly; all three scan and publish nothing.
 
 - `pnpm build` creates the ordinary Browser bundle in `dist/` with the
   loopback-only science allowance.

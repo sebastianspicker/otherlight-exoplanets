@@ -4,6 +4,9 @@ import {
   readValidatedUIIntoParams,
   renderParamValidationErrors,
 } from "./paramValidation";
+import { syncAllEnableStates } from "./enable";
+import { commitLimbDarkeningDefault } from "./params/limbDarkening";
+import { syncPhotometryFormAfterApply } from "./params/photometryLoad";
 import { readUiMode } from "../shell/mode";
 import type { UiRefs } from "../shell/refs";
 import { runWithErrorHandling } from "../shell/runWithErrorHandling";
@@ -140,9 +143,14 @@ export function createBootstrapApplyParams(deps: BootstrapApplyParamsDeps): Boot
         );
       }
       await applyScenarioParams(scenarioDeps, result.params, { syncUi: false, resetNoise });
+      commitLimbDarkeningDefault(refs, result.params.star.photometry?.limbDarkeningModel);
       clearParamValidationUi(paramForm, paramErrorSummary);
       // An edit typed while the runtime rebuilt is not applied yet, so the form stays dirty.
-      if (paramEditCount() === editsAtRead) setParamsDirty(false);
+      if (paramEditCount() === editsAtRead) {
+        setParamsDirty(false);
+        syncPhotometryFormAfterApply(state.params, refs);
+        syncAllEnableStates(refs);
+      }
       syncBinaryUi();
     });
   }

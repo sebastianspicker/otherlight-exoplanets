@@ -76,7 +76,6 @@ export const HARD_INPUT_LIMITS = {
   p2rx: [0, 1e12],
   p2ry: [0, 1e12],
   p2f: [0, 1e6],
-  baselineFlux: [0, 1e9],
   spotLifetime: [0, 1e12],
   spotRotationPeriod: [1, 1e12],
   planetReflAmp: [0, 10],
@@ -93,7 +92,6 @@ export const HARD_INPUT_LIMITS = {
   planetThermalTimescale: [0, 1e12],
   moonThermalTimescale: [0, 1e12],
   cadenceSec: [0, 1e9],
-  exoVelDt: [1e-6, 1e9],
 } as const satisfies Record<string, Limits>;
 
 /**

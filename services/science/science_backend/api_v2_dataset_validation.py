@@ -44,7 +44,7 @@ def parse_dataset_bytes(source: bytes) -> dict[str, Any]:
 
     if len(source) > MAX_DATASET_BYTES:
         raise DatasetTooLargeError(
-            f"dataset upload exceeds the {MAX_DATASET_BYTES}-byte limit"
+            f"JSON body exceeds the {MAX_DATASET_BYTES}-byte limit"
         )
     # Values >= (commas + opening brackets) / 2, so this rejects only bodies the node limit
     # would reject after parsing (commas inside strings aside), before building their objects.
@@ -56,7 +56,7 @@ def parse_dataset_bytes(source: bytes) -> dict[str, Any]:
     try:
         text = source.decode("utf-8", errors="strict")
     except UnicodeDecodeError as error:
-        raise ContractError("dataset body must be valid UTF-8") from error
+        raise ContractError("JSON body must be valid UTF-8") from error
     try:
         value = json.loads(
             text,
@@ -66,9 +66,9 @@ def parse_dataset_bytes(source: bytes) -> dict[str, Any]:
     except ContractError:
         raise
     except (ValueError, RecursionError) as error:
-        raise ContractError("dataset body must be one valid JSON document") from error
+        raise ContractError("JSON body must be one valid JSON document") from error
     if not isinstance(value, dict):
-        raise ContractError("dataset body must be a JSON object")
+        raise ContractError("JSON body must be a JSON object")
     _validate_json_shape(value)
     return value
 

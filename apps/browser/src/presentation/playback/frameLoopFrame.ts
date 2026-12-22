@@ -20,7 +20,7 @@ import { clearFixedComparisonRange, refreshFixedPlotPresentation } from "./frame
 import {
   clearHistorySamples,
   displayFluxFromStep,
-  pushFinitePlotSample,
+  pushPlotSample,
   pushHistorySamples,
 } from "./frameLoopVisualizationHelpers";
 import type { AppSimulationRuntime } from "../../application/runtime/v4Runtime";
@@ -119,7 +119,7 @@ const sampleFramePlot = (
   } catch (noiseErr) {
     warnNoisePipelineOnce(noiseErr);
     const fluxForPlot = displayFluxFromStep(step, ctx.state.displayFluxScale);
-    pushFinitePlotSample(ctx.plot, fluxForPlot, ctx.state.t);
+    pushPlotSample(ctx.plot, fluxForPlot, ctx.state.t);
     pushHistorySamples(ctx.state, step, ctx.state.t, undefined);
     ctx.state.lastPlottedT = ctx.state.t;
     ctx.state.lastPlotMode = modes.plotMode;
@@ -200,7 +200,7 @@ export function frameForContext(ctx: FrameLoopContext, now: number): void {
 
   resetFramePlotIfModeChanged(ctx, modes);
   if (shouldRebuildFixedFramePlot(ctx, modes)) {
-    rebuildFixedPlotSafely(ctx, simulation, params, modes.plotMode);
+    rebuildFixedPlotSafely(ctx, simulation, params, modes.plotMode, step);
   } else if (modes.trackingMode === "fixed") {
     refreshFixedFramePresentation(ctx, simulation, params);
   }
@@ -208,6 +208,8 @@ export function frameForContext(ctx: FrameLoopContext, now: number): void {
   const sample = sampleFramePlot(ctx, { simulation, params, modes, step, dtSim });
   applyDynamicVisualizationForFrame(ctx, simulation, params, modes, step);
   drawFrameSafely(ctx, params, step, modes.plotMode, sample.fluxForPlot);
-  if (sample.shouldSample) ctx.onSampleStep(step, ctx.state.t);
+  // A fixed preview takes no plot samples, but lessons and the transit history still follow the time.
+  if (sample.shouldSample || (modes.trackingMode === "fixed" && dtSim > 0))
+    ctx.onSampleStep(step, ctx.state.t);
   ctx.queueNextFrame();
 }

@@ -34,8 +34,6 @@ export type PlotScale = {
   yRange: number;
   yScale: number;
   yOffset: number;
-  indexScale: number;
-  xIndexOffset: number;
   yOf: (flux: number) => number;
 };
 
@@ -47,28 +45,18 @@ export const resolveFluxRange = (args: {
   visibleStart: number;
   visibleEnd: number;
   sampleCount: number;
-}): { range: FluxRange | null; fluxStats: VisibleFluxStats } => {
+}): FluxRange | null => {
   const { state, opts, overlaySeries, timeInfo, visibleStart, visibleEnd, sampleCount } = args;
-  const useRobustRange = opts.yScaleMode === "robust";
-  const { stats: fluxStats, robustCount } = collectVisibleFlux(
-    state.flux,
-    visibleStart,
-    visibleEnd,
-    useRobustRange,
-  );
+  const { stats: fluxStats, robustCount } = collectVisibleFlux(state.flux, visibleStart, visibleEnd);
   const initialRange = resolveInitialFluxRange(opts, fluxStats, robustCount);
   const rangeWithOverlay = mergeOverlayRange(initialRange, overlaySeries, timeInfo);
-  return {
-    range: rangeWithFallback(rangeWithOverlay, fluxStats, state.flux[visibleStart], sampleCount),
-    fluxStats,
-  };
+  return rangeWithFallback(rangeWithOverlay, fluxStats, state.flux[visibleStart], sampleCount);
 };
 
 export const resolvePlotScale = (
   range: FluxRange,
   opts: ResolvedLightCurvePlotOptions,
   layout: PlotLayout,
-  sampleCount: number,
 ): PlotScale => {
   const span = Math.max(1e-10, range.hi - range.lo);
   const pad = Math.max(1e-10, span * clamp(opts.yPadFrac, 0, 1));
@@ -82,8 +70,6 @@ export const resolvePlotScale = (
     yRange: hi - lo,
     yScale,
     yOffset,
-    indexScale: layout.plotW / Math.max(1, sampleCount - 1),
-    xIndexOffset: layout.marginLeft,
     yOf: (flux: number) => yOffset + flux * yScale,
   };
 };
@@ -94,7 +80,6 @@ const resolveInitialFluxRange = (
   robustCount: number,
 ): FluxRange | null => {
   if (isValidManualRange(opts.manualYRange)) return { lo: opts.manualYRange.lo, hi: opts.manualYRange.hi };
-  if (opts.yScaleMode !== "robust") return rangeFromStats(fluxStats);
 
   const qLo = clamp(opts.yQuantiles.lo, 0, 0.499999);
   const qHi = clamp(opts.yQuantiles.hi, qLo + 1e-6, 1);
@@ -125,10 +110,13 @@ const rangeWithFallback = (
   firstVisibleFlux: number,
   sampleCount: number,
 ): FluxRange | null => {
-  if (range) return range;
+  if (range) return isFlat(range) ? paddedValueRange((range.lo + range.hi) / 2) : range;
   const constantRange = constantFluxRange(fluxStats);
   return constantRange ?? singleSampleRange(firstVisibleFlux, sampleCount);
 };
+
+/** Rounding noise on a constant flux: scaling to it would show structure that is not there. */
+const isFlat = (range: FluxRange): boolean => range.hi - range.lo < 1e-9;
 
 const constantFluxRange = (fluxStats: VisibleFluxStats): FluxRange | null => {
   if (fluxStats.finiteCount < 1 || !Number.isFinite(fluxStats.constantValue)) return null;

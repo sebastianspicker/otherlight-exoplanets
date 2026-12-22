@@ -55,26 +55,20 @@ function allFormulaCards(lessonId: string, numeric: ReturnType<typeof collectNum
     {
       id: "depth-approx",
       title: "Geometric depth approximation",
-      latex:
-        numeric.moonCoveredFraction > 0
-          ? "\\delta_{\\mathrm{geom}} \\approx \\left(\\frac{R_p}{R_*}\\right)^2 + \\left(\\frac{R_m}{R_*}\\right)^2"
-          : "\\delta_{\\mathrm{geom}} \\approx \\left(\\frac{R_p}{R_*}\\right)^2",
+      relation: numeric.moonCoveredFraction > 0 ? "depth ≈ (Rp/R★)² + (Rm/R★)²" : "depth ≈ (Rp/R★)²",
       value: numeric.depthApprox,
-      unit: "1",
     },
     {
       id: "depth-observed",
       title: "Physical transit depth",
-      latex: "\\delta_{\\mathrm{physical}} = 1 - F_{\\mathrm{transit}}",
+      relation: "depth = 1 − transit flux",
       value: numeric.depthObserved,
-      unit: "1",
     },
     {
       id: "impact-parameter",
       title: "Transit impact parameter",
-      latex: "b = \\min_{\\mathrm{transit}} \\frac{\\sqrt{x^2 + y^2}}{R_*}",
+      relation: "b = smallest √(x² + y²) / R★ during the transit",
       value: numeric.bPlanet,
-      unit: "1",
     },
     ...moonFormulaCards(numeric),
     ...binaryFormulaCards(lessonId, numeric),
@@ -87,16 +81,15 @@ function moonFormulaCards(numeric: ReturnType<typeof collectNumericSignals>): Fo
     formulas.push({
       id: "moon-impact-parameter",
       title: "Moon transit impact parameter",
-      latex: "b_m = \\min_{\\mathrm{transit}} \\frac{\\sqrt{x_m^2 + y_m^2}}{R_*}",
+      relation: "b = smallest √(x² + y²) / R★ of the moon",
       value: numeric.bMoon,
-      unit: "1",
     });
   }
   if (Number.isFinite(numeric.moonLeadLagSec)) {
     formulas.push({
       id: "moon-lead-lag",
       title: "Moon lead/lag relative to planet",
-      latex: "\\Delta t_{m-p} = t_{m,center} - t_{p,center}",
+      relation: "Δt = moon centre − planet centre",
       value: numeric.moonLeadLagSec,
       unit: "s",
     });
@@ -113,9 +106,8 @@ function binaryFormulaCards(
     {
       id: "combined-flux-drop",
       title: "Combined binary eclipse depth",
-      latex: "\\delta_{\\mathrm{combined}} = 1 - \\frac{F_{\\mathrm{total}}}{F_{\\mathrm{baseline}}}",
+      relation: "depth = 1 − total flux / baseline flux",
       value: numeric.combinedFluxDrop,
-      unit: "1",
     },
   ];
 }
@@ -123,22 +115,31 @@ function binaryFormulaCards(
 export function computeDidacticSignals(
   system: BrowserScenarioDraft,
   step: StepResult,
+  options: { skyHidden?: boolean } = {},
 ): DidacticSignals | undefined {
   if (!system.didactics?.enabled) return undefined;
 
   const lesson =
     getLessonById(system.didactics.activeLessonId ?? DEFAULT_LESSON_ID) ?? getLessonById(DEFAULT_LESSON_ID)!;
   const state = resolveLearningState(system, toFiniteNumber(step.meta?.t, 0));
-  const numeric = collectNumericSignals(system, step, { binary: lesson.simMode === "binary-lab" });
+  const binary = lesson.simMode === "binary-lab";
+  const collected = collectNumericSignals(system, step, { binary });
+  // The binary lab asks for an inference from the curve alone: b and 1 + k would give the hidden sky away.
+  const skyHidden = binary && options.skyHidden === true;
+  const numeric = skyHidden
+    ? { ...collected, bPlanet: Number.NaN, transitContactLimit: Number.NaN }
+    : collected;
   const evalResult = evaluateChecks(lesson, state.stepIndex, numeric);
   const phase = currentPhase(lesson, state);
-  const bPlanetFinite = Number.isFinite(numeric.bPlanet);
+  const bPlanetFinite = Number.isFinite(collected.bPlanet);
   const checksFailed = !evalResult.allChecksPassed;
   const hintLevels = buildHintLevels({
     checksFailed,
     bPlanetFinite,
     depthApprox: numeric.depthApprox,
     depthObserved: numeric.depthObserved,
+    waitsForReveal:
+      skyHidden && Boolean(lesson.steps[state.stepIndex]?.checks.some(({ signal }) => signal === "bPlanet")),
   });
   const misconceptions = misconceptionSignals(system, bPlanetFinite, numeric);
   const rubricV2 = evaluateRubricV2({

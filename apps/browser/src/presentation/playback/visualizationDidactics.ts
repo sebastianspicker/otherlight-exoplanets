@@ -176,7 +176,8 @@ const correlatedNoiseVariance = (inst: InstrumentConfig): number => {
   return (inst.correlatedNoise.sigmaFlux as number) ** 2;
 };
 
-const readNoiseDenominator = (inst: InstrumentConfig): number => {
+/** Electrons one exposure collects at flux 1; infinite when the electron stage is off. */
+const electronsPerExposure = (inst: InstrumentConfig): number => {
   const throughput = Number.isFinite(inst.throughput) ? (inst.throughput as number) : 1;
   const rate = Number.isFinite(inst.electronsPerUnitFlux) ? (inst.electronsPerUnitFlux as number) : 1e6;
   const exposure = Number.isFinite(inst.exposureSec) ? (inst.exposureSec as number) : 0;
@@ -185,7 +186,18 @@ const readNoiseDenominator = (inst: InstrumentConfig): number => {
 
 const readNoiseVariance = (inst: InstrumentConfig): number => {
   if (!inst.readNoise?.enabled || !Number.isFinite(inst.readNoise.sigmaElectrons)) return 0;
-  return ((inst.readNoise.sigmaElectrons as number) / readNoiseDenominator(inst)) ** 2;
+  return ((inst.readNoise.sigmaElectrons as number) / electronsPerExposure(inst)) ** 2;
+};
+
+/** Poisson variance of the starlight and the sky background, relative to flux 1. */
+const photonNoiseVariance = (inst: InstrumentConfig): number => {
+  if (!inst.photonNoise?.enabled) return 0;
+  const electrons = electronsPerExposure(inst);
+  if (!Number.isFinite(electrons)) return 0;
+  const atmosphere = observerAtmosphere(inst);
+  const sky = atmosphere?.enabled && atmosphere.skyBackground?.enabled ? atmosphere.skyBackground : undefined;
+  const skyRate = Number.isFinite(sky?.electronsPerSec) ? Math.max(0, sky?.electronsPerSec as number) : 0;
+  return (electrons + skyRate * (inst.exposureSec as number)) / electrons ** 2;
 };
 
 const observerAtmosphere = (inst: InstrumentConfig): ObserverAtmosphereConfig | undefined => {
@@ -230,7 +242,11 @@ export function estimateMeasurementSigma(system: BrowserScenarioDraft, tSec: num
   const inst = getInstrumentCfgFromPhotometry(system.star.photometry);
   if (!inst?.enabled) return undefined;
 
-  const sigma2 = correlatedNoiseVariance(inst) + readNoiseVariance(inst) + scintillationVariance(inst, tSec);
+  const sigma2 =
+    correlatedNoiseVariance(inst) +
+    readNoiseVariance(inst) +
+    photonNoiseVariance(inst) +
+    scintillationVariance(inst, tSec);
   return sigma2 > 0 ? Math.sqrt(sigma2) : undefined;
 }
 

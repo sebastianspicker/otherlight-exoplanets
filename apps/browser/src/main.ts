@@ -7,10 +7,11 @@ if (typeof document !== "undefined") {
   renderAppShell(document.getElementById("appShellRoot"));
   // Keep the lifecycle-heavy bootstrap behind the browser guard so Node-based
   // tests can import this entry without creating DOM state.
-  const { initApp } = await import("./composition/bootstrap");
-
-  initApp().catch((err) => {
-    console.error("Fatal: app initialization failed", err);
-    showFatalAppError(err);
-  });
+  // A chunk removed by a newer deploy fails like any other start error.
+  void import("./composition/bootstrap")
+    .then(({ initApp }) => initApp())
+    .catch((err: unknown) => {
+      console.error("Fatal: app initialization failed", err);
+      showFatalAppError(err);
+    });
 }

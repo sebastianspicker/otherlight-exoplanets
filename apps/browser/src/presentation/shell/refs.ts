@@ -115,7 +115,6 @@ export type UiRefs = {
 
   // STAR core
   starR: HTMLInputElement;
-  baselineFlux: HTMLInputElement;
   gridRes: HTMLInputElement;
 
   // Limb darkening UI
@@ -246,11 +245,9 @@ export type UiRefs = {
   // Exomoon timing/shape diagnostics (dynamics hook)
   exoEnabled: HTMLInputElement;
   exoTRef: HTMLInputElement;
-  exoVelDt: HTMLInputElement;
   exoMoonOmegaDot: HTMLInputElement;
   exoMoonIncDot: HTMLInputElement;
   exoMoonOmegaSmallDot: HTMLInputElement;
-  exoImpactYDot: HTMLInputElement;
 
   // Application status, parameter form state, and unsaved-change dialog
   appStatus: HTMLElement | null;

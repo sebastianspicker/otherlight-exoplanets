@@ -61,7 +61,9 @@ export function bisectRoot(args: {
   if (!(Number.isFinite(leftVal) && Number.isFinite(rightVal))) return { iterations: 0, converged: false };
   if (!(leftVal <= 0 ? rightVal >= 0 : rightVal <= 0)) return { iterations: 0, converged: false };
 
-  const tolSec = args.tolSec ?? 1e-6;
+  // Far from the epoch adjacent doubles are further apart than an absolute tolerance.
+  const spacing = 8 * Number.EPSILON * Math.max(Math.abs(leftSec), Math.abs(rightSec));
+  const tolSec = Math.max(args.tolSec ?? 1e-6, spacing);
   const maxIters = args.maxIters ?? 48;
 
   let iterations = 0;

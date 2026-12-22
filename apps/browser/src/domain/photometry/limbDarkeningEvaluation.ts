@@ -82,10 +82,14 @@ function evaluateLimbDarkeningIntensity(mu: number, law: LimbDarkeningLaw): numb
   }
 }
 
+const warnedMessages = new Set<string>();
+
 function emitValidation(mode: LimbDarkeningValidationMode, msg: string): void {
   if (mode === "none") return;
   if (mode === "throw") throw new Error(msg);
-  // mode === "warn"
+  // mode === "warn": the law is checked on every step, the reader needs each message once.
+  if (warnedMessages.has(msg)) return;
+  warnedMessages.add(msg);
   console.warn(msg);
 }
 

@@ -97,8 +97,8 @@ remote deployment mode.
 ## Apple changes
 
 Use Xcode 26.6 and Swift 6.3.3. Package, app-test, and distribution commands are
-in [the Apple guide](apps/apple/README.md). At minimum, run the package test for
-each affected package:
+in [the Apple guide](apps/apple/README.md). At minimum, build each affected
+package:
 
 ```bash
 pnpm native:core:build
@@ -121,11 +121,12 @@ pnpm ci:verify
 The Vitest, pytest and Swift package XCTest suites are maintained privately and
 are not in the public tree, so `pnpm test` only works in a maintainer checkout and CI does
 not run them (it does run the Apple app tests). Describe how you checked
-behaviour in the pull request.
+behaviour in the pull request. The Browser suite needs Node 22.22.2, 24.15, 26 or later
+within those lines, because of its DOM library.
 
-General checks run on every pull request to `main` or `dev`, and native Apple checks on
-those that touch Apple paths; maintainers can also run both manually. Security scans retain their
-push, pull-request and scheduled triggers. Pages deployment requires a manual
+General checks run on every push and pull request to `main` or `dev`, and native Apple
+checks on those that touch Apple paths; maintainers can also run both by hand. The security
+scans run on the same events, and CodeQL and the dependency audit also run weekly. Pages deployment requires a manual
 workflow dispatch from `main`; pull requests never deploy the site.
 
 The GitHub workflows remain the source of truth for CI runner images,

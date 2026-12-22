@@ -49,7 +49,13 @@ def default_cache_root(environ: Mapping[str, str] | None = None) -> Path:
     """Return the absolute science cache root: the environment override, else the package one."""
 
     raw = (os.environ if environ is None else environ).get(CACHE_ROOT_ENV, "")
-    return Path(raw).expanduser().resolve() if raw.strip() else PACKAGE_CACHE_ROOT
+    if not raw.strip():
+        return PACKAGE_CACHE_ROOT
+    root = Path(raw).expanduser()
+    if not root.is_absolute():
+        # Relative to wherever the service was started, the cache would seem to vanish next time.
+        raise ValueError(f"{CACHE_ROOT_ENV} must be an absolute path")
+    return root.resolve()
 
 
 class ArtifactCache:

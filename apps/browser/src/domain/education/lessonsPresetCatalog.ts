@@ -22,7 +22,7 @@ export const PRESET_LESSONS: LessonSpec[] = [
     id: "kepler-geometry",
     title: "Kepler Transit Geometry",
     summary:
-      "Explore the relationship between orbital inclination, impact parameter b, and transit depth delta = (Rp/R*)^2 for a planet-only system.",
+      "Explore the relationship between orbital inclination, impact parameter b, and transit depth (Rp/R★)² for a planet-only system.",
     audience: "bachelor-master-stem",
     family: "transit-geometry",
     simMode: "preset-lab",
@@ -37,9 +37,9 @@ export const PRESET_LESSONS: LessonSpec[] = [
     steps: [
       {
         id: "kepler-step-1",
-        title: "Achieve a near-central transit",
+        title: "Confirm the near-central transit",
         prompt:
-          "Adjust the orbital inclination i so that the transit impact parameter b (the closest sky-plane approach of the planet to the stellar center, in units of R*) stays below 0.2. Recall that b = (a cos i) / R* for a circular orbit.",
+          "The starting system already has a near-central transit: its impact parameter b (the closest sky-plane approach of the planet to the stellar center, in units of R★) is below 0.2. Confirm it with Check step, then change the orbital inclination i, watch b grow, and bring it back below 0.2. Recall that b = a |cos i| / R★ for a circular orbit.",
         checks: [{ id: "b-low", label: "b < 0.2", kind: "range", signal: "bPlanet", max: 0.2 }],
         phases: [
           workedExamplePhase(
@@ -50,7 +50,8 @@ export const PRESET_LESSONS: LessonSpec[] = [
           predictPhase({
             id: "kepler-step-1-predict",
             title: "Predict the chord",
-            prompt: "Predict what will happen to the transit chord if you increase the planet inclination.",
+            prompt:
+              "Predict what will happen to the transit chord if you bring the planet inclination closer to 90°.",
             primaryLabel: "Prediction",
             secondaryLabel: "Why?",
             primaryPlaceholder: "Example: The chord should move closer to the stellar center.",
@@ -91,11 +92,11 @@ export const PRESET_LESSONS: LessonSpec[] = [
       {
         id: "kepler-step-2",
         title: "Verify the geometric depth approximation",
-        prompt: `For a uniform stellar disk and a near-central transit, the depth should satisfy delta_physical ~ (Rp/R*)^2. Limb darkening makes a central transit somewhat deeper, so check that the physical transit depth matches this prediction within ${DEPTH_TOLERANCE_PERCENT}.`,
+        prompt: `For a uniform stellar disk and a near-central transit, the depth equals (Rp/R★)². Limb darkening makes a central transit somewhat deeper, so check that the physical transit depth matches this prediction within ${DEPTH_TOLERANCE_PERCENT}.`,
         checks: [
           {
             id: "depth-approx",
-            label: `delta_physical ~ (Rp/R*)^2  (within ${DEPTH_TOLERANCE_PERCENT})`,
+            label: `depth ≈ (Rp/R★)² (within ${DEPTH_TOLERANCE_PERCENT})`,
             kind: "signal-approx",
             signal: "depthObserved",
             referenceSignal: "depthApprox",
@@ -133,7 +134,7 @@ export const PRESET_LESSONS: LessonSpec[] = [
             id: "kepler-step-2-report",
             title: "Finalize the lesson claim",
             prompt:
-              "Write one compact rule for when (Rp/R*)^2 is a good approximation and when it stops being reliable.",
+              "Write one compact rule for when (Rp/R★)² is a good approximation and when it stops being reliable.",
           }),
         ],
       },
@@ -232,13 +233,13 @@ export const PRESET_LESSONS: LessonSpec[] = [
     steps: [
       {
         id: "exomoon-step-1",
-        title: "Bring the moon into front-of-star geometry",
+        title: "Confirm that the moon crosses the star",
         prompt:
-          "Adjust the moon inclination so that the moon can actually cross the stellar disk. The moon overlaps the star when its closest approach b_moon is below 1 + R_m/R*.",
+          "In the starting system the moon already crosses the stellar disk. Confirm it with Check step, then widen the moon orbit until it misses, and bring it back. The moon overlaps the star when its closest approach b is below 1 + Rm/R★.",
         checks: [
           {
             id: "b-moon-low",
-            label: "b_moon < 1 + R_m/R* (moon overlaps the stellar disk)",
+            label: "b of the moon < 1 + Rm/R★ (it overlaps the stellar disk)",
             kind: "signal-bound",
             signal: "bMoon",
             below: "moonContactLimit",
@@ -280,7 +281,7 @@ export const PRESET_LESSONS: LessonSpec[] = [
             id: "exomoon-step-1-compare",
             title: "Compare moon-on and moon-off",
             prompt:
-              "Use A/B compare with the moon enabled versus disabled and isolate which feature belongs to the moon.",
+              'Under Compare scenarios, choose "Current scenario without its moon" as B and isolate which feature belongs to the moon.',
           }),
           reportPhase({
             id: "exomoon-step-1-report",
@@ -298,7 +299,7 @@ export const PRESET_LESSONS: LessonSpec[] = [
         checks: [
           {
             id: "moon-lead-lag",
-            label: "|Δt_moon-planet| >= 600 s (read during the moon transit)",
+            label: "moon and planet centres at least 600 s apart (read during the moon transit)",
             kind: "distance",
             signal: "moonLeadLagSec",
             target: 0,
@@ -336,7 +337,7 @@ export const PRESET_LESSONS: LessonSpec[] = [
             id: "exomoon-step-2-compare",
             title: "Confirm with A/B compare",
             prompt:
-              "Use A/B compare at the same timestamp and state which morphology feature disappears when the moon is removed.",
+              'Compare with "Current scenario without its moon" at the same time and state which feature of the curve disappears.',
           }),
           reportPhase({
             id: "exomoon-step-2-report",
@@ -351,7 +352,7 @@ export const PRESET_LESSONS: LessonSpec[] = [
     id: "limb-darkening-lab",
     title: "Limb Darkening Lab",
     summary:
-      "Investigate how quadratic limb darkening I(mu)/I(1) = 1 - u1(1-mu) - u2(1-mu)^2 modifies transit ingress/egress shape and apparent depth.",
+      "Investigate how quadratic limb darkening I(μ)/I(1) = 1 − u1(1 − μ) − u2(1 − μ)² modifies transit ingress/egress shape and apparent depth.",
     audience: "bachelor-master-stem",
     family: "stellar-surface",
     simMode: "preset-lab",
@@ -369,18 +370,18 @@ export const PRESET_LESSONS: LessonSpec[] = [
         id: "ld-step-1",
         title: "Apply a strong limb-darkening profile",
         prompt:
-          "Increase u1 and u2 to create a pronounced centre-to-limb brightness variation (u1 + u2 >= 0.7, i.e. the limb at most 30% as bright as the center), while keeping the planet on a transiting chord.",
+          "Set Parameter depth to Advanced (under More experiments & scenario settings) and increase u1 and u2 to create a pronounced centre-to-limb brightness variation (u1 + u2 ≥ 0.7, i.e. the limb at most 30% as bright as the center), while keeping the planet on a transiting chord.",
         checks: [
           {
             id: "ld-strong",
-            label: "u1 + u2 >= 0.7 (limb at most 30% of center brightness)",
+            label: "u1 + u2 ≥ 0.7 (limb at most 30% of center brightness)",
             kind: "range",
             signal: "limbDarkeningStrength",
             min: 0.7,
           },
           {
             id: "transit-on",
-            label: "b < 1 + Rp/R* (planet transits)",
+            label: "b < 1 + Rp/R★ (planet transits)",
             kind: "signal-bound",
             signal: "bPlanet",
             below: "transitContactLimit",
@@ -417,7 +418,7 @@ export const PRESET_LESSONS: LessonSpec[] = [
             id: "ld-step-1-compare",
             title: "Compare uniform and limb-darkened cases",
             prompt:
-              "Use A/B compare between a weak and strong limb-darkening setup and state which part of the curve changes first.",
+              'Under Compare scenarios, choose "Current scenario with a uniformly bright star" as B and state which part of the curve changes first.',
           }),
         ],
       },
@@ -425,11 +426,11 @@ export const PRESET_LESSONS: LessonSpec[] = [
         id: "ld-step-2",
         title: "Compare the transit shape to a uniform disk",
         prompt:
-          "A uniform disk gives a flat transit bottom of depth (Rp/R*)^2. With strong limb darkening the occulted brightness falls toward the limb, so mid-transit is deeper than the bottom a quarter of the duration later (a U shape). Keep the chord central enough that mid-transit is at least 5% deeper, and consider which direction the mid-transit depth shifts from (Rp/R*)^2.",
+          "A uniform disk gives a flat transit bottom of depth (Rp/R★)². With strong limb darkening the occulted brightness falls toward the limb, so mid-transit is deeper than the bottom a quarter of the duration later (a U shape). Keep the chord central enough that mid-transit is at least 5% deeper, and consider which direction the mid-transit depth shifts from (Rp/R★)².",
         checks: [
           {
             id: "ld-curvature",
-            label: "mid-transit depth >= 1.05 x depth at a quarter duration (U-shaped bottom)",
+            label: "mid-transit depth ≥ 1.05 × depth at a quarter duration (U-shaped bottom)",
             kind: "range",
             signal: "transitCurvatureRatio",
             min: 1.05,

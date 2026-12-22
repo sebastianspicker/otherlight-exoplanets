@@ -47,7 +47,7 @@ export function buildVisualizationAccessibleSnapshot(args: {
   const moonVisible = step.renderSignals.visibilityFractions.moon;
   const occulters = step.debug?.nOcculters ?? 0;
   const moonState = params.moon ? `Moon enabled and ${percent(moonVisible)} visible.` : "Moon disabled.";
-  const sceneGeometry = params.binaryStars
+  const sceneGeometry = params.binaryStars?.secondary
     ? `At ${timeSec.toFixed(1)} seconds, ${occulters} ${occulters === 1 ? "stellar disc is" : "stellar discs are"} eclipsing in the detached-binary view. The light curve reports combined flux from two stars.`
     : `At ${timeSec.toFixed(1)} seconds, ${occulters} ${occulters === 1 ? "body is" : "bodies are"} occulting the star. Planet is ${percent(planetVisible)} visible. ${moonState}`;
   return {

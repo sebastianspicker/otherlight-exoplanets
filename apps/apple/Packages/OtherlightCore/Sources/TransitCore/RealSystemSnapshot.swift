@@ -29,6 +29,14 @@ public enum RealSystemSnapshotError: Error, Sendable, Equatable {
 
 /// Converts real-system catalogue units into a native education scenario.
 public enum RealSystemSnapshotImport {
+  /// Reports whether `scenario(from:)` replaces the listed inclination, which would miss the star.
+  public static func isShownEdgeOn(_ system: RealSystemSnapshotDTO.SystemDTO) -> Bool {
+    guard let listed = system.inclinationDeg, listed != 90,
+      let orbit = try? scenario(from: system).planet.orbit
+    else { return false }
+    return orbit.inclinationRadians == .pi / 2
+  }
+
   /// Converts catalog-scale solar, AU, day, and Jupiter-radius values to the engine's SI scenario.
   public static func scenario(from system: RealSystemSnapshotDTO.SystemDTO) throws
     -> EducationScenarioV4
@@ -70,16 +78,29 @@ public enum RealSystemSnapshotImport {
           gravitationalConstant * ($0 * solarMass + planetMass) * periodSeconds
             * periodSeconds / (4 * Double.pi * Double.pi))
       } ?? system.semiMajorAxisAu * au
+    let starRadius = system.starRadiusSolar * solarRadius
+    // The catalogue lists transiting planets only, but a few inclinations come from another paper
+    // than the radii and would miss the star; such a system is shown edge-on.
+    var orbit = KeplerOrbit(
+      semiMajorAxisMetres: semiMajorAxis, periodSeconds: periodSeconds,
+      eccentricity: eccentricity, inclinationRadians: inclinationDeg * .pi / 180)
+    // The impact parameter at transit uses the star-planet distance there, not the semi-major axis.
+    let transitDistance =
+      semiMajorAxis * (1 - eccentricity * eccentricity)
+      / (1 + eccentricity * sin(orbit.argumentOfPeriapsisRadians))
+    if transitDistance / starRadius * abs(cos(orbit.inclinationRadians))
+      >= 1 + planetRadius / starRadius
+    {
+      orbit.inclinationRadians = .pi / 2
+    }
     return EducationScenarioV4(
       identifier: system.id,
       star: .init(
-        radiusMetres: system.starRadiusSolar * solarRadius,
-        massKilograms: (system.starMassSolar ?? 1) * solarMass),
+        radiusMetres: starRadius,
+        massKilograms: (system.starMassSolar ?? 1) * solarMass, limbDarkeningU1: 0.35,
+        limbDarkeningU2: 0.25),
       planet: .init(
         radiusMetres: planetRadius, massKilograms: planetMass,
-        orbit: .init(
-          semiMajorAxisMetres: semiMajorAxis,
-          periodSeconds: periodSeconds, eccentricity: eccentricity,
-          inclinationRadians: inclinationDeg * .pi / 180)))
+        orbit: orbit))
   }
 }

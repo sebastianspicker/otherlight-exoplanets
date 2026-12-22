@@ -5,8 +5,6 @@
 // with union-of-circular-occulters masking.
 //
 // Shared core used to deduplicate:
-// - transitUniform.ts (blocked area only; uniform intensity)
-// - transitLimbDarkened.ts (brightness patches and limb darkening)
 // - transitLimbDarkened.ts (limb-darkening + patches)
 //
 // Scientific conventions:
@@ -33,7 +31,7 @@
 // Dependency policy:
 // - Keep dependency-light to avoid circular imports.
 
-import { clamp, isFiniteNonNegative, isFinitePositive } from "../model/units";
+import { clamp, isFinitePositive } from "../model/units";
 import { clampGridRes, DEFAULT_TRANSIT_GRID_RES, type CircleOcculter } from "./occulterCircle";
 import {
   type OcculterPre as ShapeOcculterPre,
@@ -63,22 +61,6 @@ export type IntegrateDiskMidpointParams = {
    * The integrator returns absolute integrals; normalization is up to the caller.
    */
   intensityAt: IntensityAtFn;
-
-  /**
-   * Optional early-exit threshold for deep eclipses.
-   * If > 0, integration may stop once the remaining flux fraction
-   * (total - blocked) / total falls below this epsilon.
-   *
-   * Default: 0 (disabled).
-   *
-   * Accuracy tradeoff:
-   * - Enabling earlyExitFluxEps changes the numerical result (it is not just a performance optimization),
-   *   because it truncates the integral once the remaining flux fraction is small.
-   * - Use only when small residual flux differences below `earlyExitFluxEps` are acceptable.
-   *
-   * When early-exit triggers, the returned result sets `earlyExit: true` so callers can surface a warning.
-   */
-  earlyExitFluxEps?: number;
 };
 
 export type IntegrateDiskMidpointShapesParams = {
@@ -96,9 +78,6 @@ export type IntegrateDiskMidpointShapesParams = {
 
   /** Local projected intensity I(x,y) up to an arbitrary scale. */
   intensityAt: IntensityAtFn;
-
-  /** Optional early-exit tolerance for deep eclipses. */
-  earlyExitFluxEps?: number;
 };
 
 export type IntegrateDiskMidpointResult = {
@@ -107,9 +86,6 @@ export type IntegrateDiskMidpointResult = {
 
   /** ∫_{disk ∩ union(occulters)} I(x,y) dA */
   blocked: number;
-
-  /** True if early-exit triggered (informational). */
-  earlyExit?: boolean;
 };
 
 type OcculterPre = { dx: number; dy: number; r: number; r2: number };
@@ -128,7 +104,6 @@ type DiskMidpointSetup = {
   ny: number;
   nx: number;
   dy: number;
-  earlyExitFluxEps: number;
 };
 
 type DiskRow = {
@@ -142,7 +117,6 @@ type DiskRow = {
 type DiskSums = {
   total: number;
   blocked: number;
-  earlyExit: boolean;
 };
 
 function safeIntensity(v: unknown): number {
@@ -172,11 +146,7 @@ const requireDiskMidpointInputs = (rStar: number, intensityAt: IntensityAtFn, ca
   }
 };
 
-const diskMidpointSetup = (params: {
-  rStar: number;
-  gridRes: number;
-  earlyExitFluxEps?: number;
-}): DiskMidpointSetup => {
+const diskMidpointSetup = (params: { rStar: number; gridRes: number }): DiskMidpointSetup => {
   const ny = clampGridRes(params.gridRes, DEFAULT_TRANSIT_GRID_RES);
   return {
     rStar: params.rStar,
@@ -184,7 +154,6 @@ const diskMidpointSetup = (params: {
     ny,
     nx: ny,
     dy: (2 * params.rStar) / ny,
-    earlyExitFluxEps: isFiniteNonNegative(params.earlyExitFluxEps) ? params.earlyExitFluxEps : 0,
   };
 };
 
@@ -201,7 +170,7 @@ const cleanDiskSums = (sums: DiskSums): IntegrateDiskMidpointResult => {
   const total = Number.isFinite(sums.total) && sums.total >= 0 ? sums.total : 0;
   const blockedRaw = Number.isFinite(sums.blocked) && sums.blocked >= 0 ? sums.blocked : 0;
   const blocked = clamp(blockedRaw, 0, total);
-  return sums.earlyExit ? { total, blocked, earlyExit: true } : { total, blocked };
+  return { total, blocked };
 };
 
 const rowOcculterGates = (y: number, occ: OcculterPre[]): OcculterRowGate[] | null => {
@@ -226,11 +195,6 @@ const pointBlockedByRowGates = (x: number, y: number, row: OcculterRowGate[] | n
   return false;
 };
 
-const shouldEarlyExit = (sums: DiskSums, earlyExitFluxEps: number): boolean => {
-  if (!(earlyExitFluxEps > 0 && sums.total > 0)) return false;
-  return (sums.total - sums.blocked) / sums.total <= earlyExitFluxEps;
-};
-
 const diskCellContribution = (
   setup: DiskMidpointSetup,
   row: DiskRow,
@@ -243,32 +207,18 @@ const diskCellContribution = (
   return intensity * row.cellArea;
 };
 
-const integrateUnoccultedDisk = (setup: DiskMidpointSetup, intensityAt: IntensityAtFn): number => {
-  let total = 0;
-  for (let iy = 0; iy < setup.ny; iy++) {
-    const row = diskRowAt(setup, iy);
-    if (!row) continue;
-    for (let ix = 0; ix < setup.nx; ix++) {
-      const x = -row.xMaxStar + (ix + 0.5) * row.dxCell;
-      total += diskCellContribution(setup, row, x, intensityAt);
-    }
-  }
-  return total;
-};
-
 const integrateCircularDiskRow = (
   setup: DiskMidpointSetup,
   row: DiskRow,
   gates: OcculterRowGate[] | null,
   intensityAt: IntensityAtFn,
   sums: DiskSums,
-  accumulateTotal: boolean,
 ): void => {
   for (let ix = 0; ix < setup.nx; ix++) {
     const x = -row.xMaxStar + (ix + 0.5) * row.dxCell;
     const dI = diskCellContribution(setup, row, x, intensityAt);
     if (dI === 0) continue;
-    if (accumulateTotal) sums.total += dI;
+    sums.total += dI;
     if (pointBlockedByRowGates(x, row.y, gates)) sums.blocked += dI;
   }
 };
@@ -279,13 +229,12 @@ const integrateShapeDiskRow = (
   occ: ShapeOcculterPre[],
   intensityAt: IntensityAtFn,
   sums: DiskSums,
-  accumulateTotal: boolean,
 ): void => {
   for (let ix = 0; ix < setup.nx; ix++) {
     const x = -row.xMaxStar + (ix + 0.5) * row.dxCell;
     const dI = diskCellContribution(setup, row, x, intensityAt);
     if (dI === 0) continue;
-    if (accumulateTotal) sums.total += dI;
+    sums.total += dI;
     const frac = occ.length > 0 ? pointOccultedFraction(x, row.y, occ) : 0;
     if (frac > 0) sums.blocked += dI * frac;
   }
@@ -299,8 +248,8 @@ const integrateShapeDiskRow = (
  * - For patchy/limb-darkened disk, let intensityAt return your brightness factor.
  */
 // shortcut: cells are point-sampled, so an occulter under ~12 cells across gets a quantized depth
-// (warned as LOW_GRID_RES). A single opaque circle without patches takes the exact overlap or the
-// radial integral (limbDarkenedCircleTransit.ts) instead; upgrade unions, patches and transmissive
+// (warned as LOW_GRID_RES). Opaque circles that do not overlap each other, without patches, take the exact
+// overlap or the radial integral (limbDarkenedCircleTransit.ts) instead; upgrade unions, patches and transmissive
 // occulters to edge supersampling if their small-body depths must be exact at the default grid.
 export function integrateDiskMidpoint(params: IntegrateDiskMidpointParams): IntegrateDiskMidpointResult {
   const { intensityAt } = params;
@@ -309,8 +258,7 @@ export function integrateDiskMidpoint(params: IntegrateDiskMidpointParams): Inte
   const setup = diskMidpointSetup(params);
   const occ = precomputeOcculters(params.occulters);
   const hasOcculters = occ.length > 0;
-  const boundedTotal = setup.earlyExitFluxEps > 0 ? integrateUnoccultedDisk(setup, intensityAt) : undefined;
-  const sums: DiskSums = { total: boundedTotal ?? 0, blocked: 0, earlyExit: false };
+  const sums: DiskSums = { total: 0, blocked: 0 };
 
   for (let iy = 0; iy < setup.ny; iy++) {
     const row = diskRowAt(setup, iy);
@@ -321,10 +269,7 @@ export function integrateDiskMidpoint(params: IntegrateDiskMidpointParams): Inte
       hasOcculters ? rowOcculterGates(row.y, occ) : null,
       intensityAt,
       sums,
-      boundedTotal === undefined,
     );
-    sums.earlyExit ||= shouldEarlyExit(sums, setup.earlyExitFluxEps);
-    if (sums.earlyExit) break;
   }
 
   return cleanDiskSums(sums);
@@ -342,15 +287,12 @@ export function integrateDiskMidpointShapes(
   requireDiskMidpointInputs(rStar, intensityAt, "integrateDiskMidpointShapes");
   const setup = diskMidpointSetup(params);
   const occ = precomputeOcculterShapes(sanitizeOcculterShapes(rStar, params.occulters));
-  const boundedTotal = setup.earlyExitFluxEps > 0 ? integrateUnoccultedDisk(setup, intensityAt) : undefined;
-  const sums: DiskSums = { total: boundedTotal ?? 0, blocked: 0, earlyExit: false };
+  const sums: DiskSums = { total: 0, blocked: 0 };
 
   for (let iy = 0; iy < setup.ny; iy++) {
     const row = diskRowAt(setup, iy);
     if (!row) continue;
-    integrateShapeDiskRow(setup, row, occ, intensityAt, sums, boundedTotal === undefined);
-    sums.earlyExit ||= shouldEarlyExit(sums, setup.earlyExitFluxEps);
-    if (sums.earlyExit) break;
+    integrateShapeDiskRow(setup, row, occ, intensityAt, sums);
   }
 
   return cleanDiskSums(sums);

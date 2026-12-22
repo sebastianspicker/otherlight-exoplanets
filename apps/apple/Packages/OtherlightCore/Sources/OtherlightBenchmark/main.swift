@@ -68,7 +68,7 @@ private enum OtherlightBenchmark {
       print(
         "OtherlightBenchmark memory workload=\(workload.name) "
           + "resident_before_bytes=\(memory.before) resident_after_bytes=\(memory.after) "
-          + "resident_delta_bytes=\(memory.after - memory.before)")
+          + "resident_delta_bytes=\(Int64(memory.after) - Int64(memory.before))")
     }
   }
 

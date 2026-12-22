@@ -181,7 +181,7 @@ function renderGitHubPagesReplay(elements: ScienceWorkspaceElements): void {
   elements.artifactLink.removeAttribute("href");
   elements.result.textContent = "No local scientific result has been accepted in this hosted session.";
   elements.runStatus.textContent =
-    "Fixture/replay only: no V5 execution occurred, and this is not a completed local or scientific run. The prospective local-run inputs above do not affect this fixture. To run locally, start the loopback science service with pnpm science:backend:serve.";
+    "Fixture/replay only: no V5 execution occurred, and this is not a completed local or scientific run. The prospective local-run inputs above do not affect this fixture. A local run needs Otherlight and its science service on your own computer; this hosted page never contacts one.";
   renderScienceContractReplay(elements, replay);
 }
 
@@ -245,14 +245,20 @@ async function refreshScienceCapabilities({
   requests,
 }: ScienceWorkspaceContext): Promise<void> {
   if (args.signal.aborted) return;
-  // startRequest aborts the active request; a running job would be dropped here without a server-side cancel.
-  if (state.getCurrentJobId() !== null) return;
+  // startRequest aborts the active request, which would drop a running job without a server-side
+  // cancel, or the result of a finished one.
+  if (state.getCurrentJobId() !== null || state.hasActiveRequest()) return;
   const signal = state.startRequest();
   state.setReady(false);
   elements.capabilityStatus.textContent = "Checking…";
   elements.runStatus.textContent = "Validating the loopback V5 capability manifest.";
   try {
-    const capabilities = await client.getCapabilities(signal);
+    const capabilities = await withRequestTimeout(
+      signal,
+      SCIENCE_REQUEST_TIMEOUT_MS,
+      "checking its capabilities",
+      (limited) => client.getCapabilities(limited),
+    );
     if (!state.isCurrentRequest(signal)) return;
     const supported = capabilitySupportsAlphaRun(capabilities);
     state.setReady(supported);
@@ -289,7 +295,12 @@ async function cancelAfterBudget(
 ): Promise<void> {
   const limit = `${Math.round(outcome.budgetMs / 1_000)} s ${outcome.phase === "queued" ? "in the queue" : "of running"}`;
   try {
-    const status = await client.cancelJob(jobId, args.signal);
+    const status = await withRequestTimeout(
+      args.signal,
+      SCIENCE_REQUEST_TIMEOUT_MS,
+      `cancelling job ${jobId}`,
+      (limited) => client.cancelJob(jobId, limited),
+    );
     elements.runStatus.textContent = `Scientific job ${jobId} did not finish within ${limit}; it was cancelled (${status.state}).`;
   } catch (error) {
     elements.runStatus.textContent = `Scientific job ${jobId} did not finish within ${limit}; cancelling it failed: ${errorMessage(error)}`;

@@ -10,7 +10,7 @@ import {
   resolveAndValidateLimbDarkeningForStar,
 } from "../../photometry/limbDarkening";
 import { patchFactorAt, sanitizeBrightnessPatches } from "../../photometry/patches";
-import { fluxLimbDarkenedDiskDetailed } from "../../photometry/transitLimbDarkened";
+import { fluxLimbDarkenedDisk } from "../../photometry/transitLimbDarkened";
 import { fluxStarWithTransmissiveOcculters } from "../../photometry/transitTransmission";
 import { integrateCircularSpectralVisibility } from "./nativePhotometrySpectral";
 import type { VisibilityOcculter, VisibilityStar, VisibilityStarSurface } from "./nativePhotometryTypes";
@@ -59,6 +59,13 @@ const occulterOuterRadius = (occulter: VisibilityOcculter): number =>
     occulter.ellipse ? Math.max(occulter.ellipse.rx, occulter.ellipse.ry) : 0,
   );
 
+/** Whether any part of the occulter's sky-plane extent overlaps the stellar disk. */
+export const occulterReachesStar = (star: VisibilityStar, occulter: VisibilityOcculter): boolean =>
+  !(
+    Math.hypot(occulter.sky.x - star.sky.x, occulter.sky.y - star.sky.y) >=
+    star.r + occulterOuterRadius(occulter)
+  );
+
 export function starVisibilityFromOcculters(
   config: EducationScenarioV4,
   star: VisibilityStar,
@@ -66,10 +73,8 @@ export function starVisibilityFromOcculters(
   surface?: VisibilityStarSurface,
 ): number {
   if (!(star.r > 0)) return 1;
-  // Occulters that cannot touch the stellar disk must not push the exact single-circle path onto the grid.
-  const occulters = allOcculters.filter(
-    (o) => !(Math.hypot(o.sky.x - star.sky.x, o.sky.y - star.sky.y) >= star.r + occulterOuterRadius(o)),
-  );
+  // Occulters that cannot touch the stellar disk must not push the exact circle path onto the grid.
+  const occulters = allOcculters.filter((occulter) => occulterReachesStar(star, occulter));
   if (occulters.length === 0) return 1;
   const bandedOcculters = occulters.filter((occulter) => occulter.transmissionByBand);
   if (bandedOcculters.length > 0) {
@@ -91,17 +96,22 @@ export function starVisibilityFromOcculters(
   const allOpaque = occulters.every(
     (occulter, index) => !occulter.transmissionAtRadius && opacities[index] >= 1 - 1e-12,
   );
-  if (allOpaque && !brightnessPatches?.length && occulters.length === 1) {
-    return singleCircleVisibility(star, occulters[0], limbDarkeningLaw);
+  if (allOpaque && !brightnessPatches?.length && areMutuallyDisjoint(occulters)) {
+    return clamp01(
+      occulters.reduce(
+        (visible, occulter) => visible - (1 - singleCircleVisibility(star, occulter, limbDarkeningLaw)),
+        1,
+      ),
+    );
   }
   if (limbDarkeningLaw && allOpaque) {
-    return fluxLimbDarkenedDiskDetailed({
+    return fluxLimbDarkenedDisk({
       rStar: star.r,
       rOcculters: circleOccultersForStar(star, occulters),
       limbDarkeningLaw,
       brightnessPatches,
       gridRes: config.photometry?.gridRes,
-    }).flux;
+    });
   }
   return fluxStarWithTransmissiveOcculters({
     rStar: star.r,
@@ -110,6 +120,13 @@ export function starVisibilityFromOcculters(
     brightnessPatches,
     gridRes: config.photometry?.gridRes,
   });
+}
+
+/** Circles that do not overlap each other block separate parts of the star, so their losses add up. */
+function areMutuallyDisjoint(circles: VisibilityOcculter[]): boolean {
+  return circles.every((a, index) =>
+    circles.slice(index + 1).every((b) => Math.hypot(a.sky.x - b.sky.x, a.sky.y - b.sky.y) >= a.r + b.r),
+  );
 }
 
 /** One opaque circle: the exact overlap on a uniform star, a radial integral on a limb-darkened one. */
@@ -207,8 +224,7 @@ const starVisibilityWithShapeOcculters = (args: {
   const { star, occulters, opacities, limbDarkeningLaw } = args;
   const patches = sanitizeBrightnessPatches(args.brightnessPatches);
   const surfaceIntensity = (x: number, y: number, mu: number): number =>
-    (limbDarkeningLaw ? intensityNonNegative(mu, limbDarkeningLaw) : 1) *
-    patchFactorAt(x, y, patches, "multiply");
+    (limbDarkeningLaw ? intensityNonNegative(mu, limbDarkeningLaw) : 1) * patchFactorAt(x, y, patches);
   const shapes: OcculterShape[] = [];
   const transmissive: ReturnType<typeof transmissiveOccultersForStar> = [];
   occulters.forEach((occulter, index) => {

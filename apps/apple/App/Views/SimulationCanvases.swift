@@ -1,5 +1,6 @@
 // Draws the sky-plane and light-curve canvas representations of simulation snapshots.
 import SwiftUI
+import TransitCore
 import TransitVisualization
 
 /// Draws the projected star and transiting bodies in sky-plane coordinates.
@@ -8,6 +9,19 @@ struct SkyCanvas: View {
   let starRadiusMetres: Double
   let bodyRadiiMetres: [String: Double]
   let zoomMultiplier: Double
+
+  /// Reports whether a body is luminous; a detached binary names each of its stars.
+  private nonisolated static func isStar(_ body: String) -> Bool {
+    body != "planet" && body != "moon"
+  }
+
+  /// Orders bodies from far to near (larger z is nearer), so a nearer body covers a farther one. The
+  /// central star joins them at the origin, so it hides a planet or moon behind it.
+  nonisolated static func drawOrder(_ points: [SkyPoint]) -> [SkyPoint] {
+    let hasStar = points.contains { isStar($0.body) }
+    let star = SkyPoint(body: "star", position: .init(x: 0, y: 0, z: 0))
+    return (hasStar ? points : points + [star]).sorted { $0.position.z < $1.position.z }
+  }
 
   /// Builds the non-interactive Canvas using radii scaled to the stellar disc.
   var body: some View {
@@ -19,27 +33,18 @@ struct SkyCanvas: View {
           Gradient(colors: [SkyInk.starCore, SkyInk.starLimb]),
           center: CGPoint(x: rect.midX, y: rect.midY), startRadius: 0, endRadius: rect.width / 2)
       }
-      // A detached binary draws each star at its own position; otherwise one star sits at the centre.
-      let isStar = { (body: String) in body != "planet" && body != "moon" }
-      if !scene.skyPoints.contains(where: { isStar($0.body) }) {
-        let star = CGRect(
-          x: size.width / 2 - starDiameter / 2,
-          y: size.height / 2 - starDiameter / 2,
-          width: starDiameter,
-          height: starDiameter)
-        // A mild centre-to-limb falloff reads as a luminous disc on the dark plate.
-        context.fill(Path(ellipseIn: star), with: starGradient(star))
-      }
-      for point in scene.skyPoints {
+      for point in Self.drawOrder(scene.skyPoints) {
         let x = size.width * 0.5 + point.position.x / starRadiusMetres * starScreenRadius
         let y = size.height * 0.5 - point.position.y / starRadiusMetres * starScreenRadius
-        let physicalRadius = bodyRadiiMetres[point.body] ?? 0
+        let isStar = Self.isStar(point.body)
+        let physicalRadius = bodyRadiiMetres[point.body] ?? (isStar ? starRadiusMetres : 0)
         let radius = max(4, physicalRadius / starRadiusMetres * starScreenRadius)
         let rect = CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2)
         let body = Path(ellipseIn: rect)
         // Bodies are silhouettes cut from the starlight, outlined so they stay visible off the disc;
-        // binary stars are luminous discs, outlined so an eclipse shows where they overlap.
-        if isStar(point.body) {
+        // stars are luminous discs with a mild centre-to-limb falloff, outlined so a binary eclipse
+        // shows where they overlap.
+        if isStar {
           context.fill(body, with: starGradient(rect))
         } else {
           context.fill(body, with: .color(point.body == "planet" ? DeepField.plate : SkyInk.moon))

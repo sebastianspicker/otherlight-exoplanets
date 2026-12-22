@@ -13,8 +13,6 @@
 import type { BrightnessPatch } from "../model/types";
 import { isFinitePositive } from "../model/units";
 
-export type PatchCombineMode = "multiply" | "max" | "overrideLast";
-
 type PatchPreCircle = {
   kind: "circle";
   x: number;
@@ -58,34 +56,6 @@ function pointInEllipsePatch(x: number, y: number, patch: PatchPreEllipse): bool
 
 function safePatchFactor(value: number): number {
   return Number.isFinite(value) ? Math.max(0, value) : 1;
-}
-
-function overrideLastPatchFactor(x: number, y: number, patches: PatchPre[]): number {
-  let f = 1;
-  for (const patch of patches) {
-    if (pointInPatch(x, y, patch)) f = patch.factor;
-  }
-  return safePatchFactor(f);
-}
-
-function maxPatchFactor(x: number, y: number, patches: PatchPre[]): number {
-  let f = 0;
-  let hit = false;
-  for (const patch of patches) {
-    if (!pointInPatch(x, y, patch)) continue;
-    hit = true;
-    f = Math.max(f, patch.factor);
-  }
-  return hit ? safePatchFactor(f) : 1;
-}
-
-function multiplyPatchFactor(x: number, y: number, patches: PatchPre[]): number {
-  let f = 1;
-  for (const patch of patches) {
-    if (pointInPatch(x, y, patch)) f *= patch.factor;
-    if (f === 0) return 0;
-  }
-  return safePatchFactor(f);
 }
 
 function finitePatchBase(
@@ -148,19 +118,15 @@ export function sanitizeBrightnessPatches(patches: BrightnessPatch[] | undefined
   return out;
 }
 
-/**
- * Brightness factor at (x,y) for a set of patches.
- *
- * Modes:
- * - "multiply": product of all containing patch factors.
- * - "max": maximum factor among containing patches (if none contain, factor = 1).
- * - "overrideLast": last containing patch wins (painter's algorithm).
- */
-export function patchFactorAt(x: number, y: number, patches: PatchPre[], mode: PatchCombineMode): number {
+/** Brightness factor at (x,y): the product of the factors of all patches that contain the point. */
+export function patchFactorAt(x: number, y: number, patches: PatchPre[]): number {
   if (!Number.isFinite(x) || !Number.isFinite(y)) return 1;
   if (!Array.isArray(patches) || patches.length === 0) return 1;
 
-  if (mode === "overrideLast") return overrideLastPatchFactor(x, y, patches);
-  if (mode === "max") return maxPatchFactor(x, y, patches);
-  return multiplyPatchFactor(x, y, patches);
+  let f = 1;
+  for (const patch of patches) {
+    if (pointInPatch(x, y, patch)) f *= patch.factor;
+    if (f === 0) return 0;
+  }
+  return safePatchFactor(f);
 }

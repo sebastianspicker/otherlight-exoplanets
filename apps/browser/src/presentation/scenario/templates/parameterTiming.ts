@@ -37,9 +37,6 @@ export function renderExomoonTimingFieldset(): string {
           <label for="exoTRef"
             >tRef (s, blank = transit epoch) <input id="exoTRef" type="number" step="0.1"
           /></label>
-          <label for="exoVelDt"
-            >velDt (s) <input id="exoVelDt" type="number" min="0.000001" step="0.1" value="2"
-          /></label>
           <label for="exoMoonOmegaDot"
             >moonOmegaDot (rad/s) <input id="exoMoonOmegaDot" type="number" step="0.000001" value="0"
           /></label>
@@ -49,9 +46,6 @@ export function renderExomoonTimingFieldset(): string {
           <label for="exoMoonOmegaSmallDot"
             >moonOmegaSmallDot (rad/s)
             <input id="exoMoonOmegaSmallDot" type="number" step="0.000001" value="0"
-          /></label>
-          <label for="exoImpactYDot"
-            >moonImpactYDot (m/s) <input id="exoImpactYDot" type="number" step="0.000001" value="0"
           /></label>
         </div>
       </fieldset>

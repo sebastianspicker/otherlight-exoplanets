@@ -10,7 +10,9 @@ import type { RenderOcculterGeometry, SimulationFrame } from "../../../domain/si
 import { attachCanvasResizeObserver, ensureHiDPICanvas, type SizeInfo } from "../canvas/canvasUtil";
 import { StarDiskCache } from "./starDisk";
 import { compareDrawables, type Drawable } from "./canvas2dOrbitProjector";
+import { drawOcclusionHint } from "./sceneBodies";
 import { drawStarGeometry } from "./sceneStars";
+import { observerGizmoBottom } from "./observerGizmoInset";
 import {
   drawDidacticOverlay,
   drawEventMarkers,
@@ -269,7 +271,6 @@ export class Canvas2DRenderer {
       x: 0,
       y: 0,
       r: params.star.r,
-      z: 0,
       variant: "primary",
       tSec,
       resolveSecondaryStarParams: this.boundResolveSecondaryStarParams,
@@ -402,23 +403,34 @@ export class Canvas2DRenderer {
       }
       if (item.geometry) this.drawOcculterGeometry(params, item.geometry, params.star.r);
     }
+    for (const { geometry } of drawList) {
+      if (!geometry || geometry.kind === "ring" || geometry.body === "star") continue;
+      drawOcclusionHint({
+        ctx: this.ctx,
+        toPxInto: this.boundToPxInto,
+        scratchPoint: this.scratchPoint0,
+        pixelsPerUnit: this.pixelsPerUnit,
+        geometry,
+        rStar: params.star.r,
+      });
+    }
   }
 
-  private drawDidacticOverlayForFrame(cssW: number): void {
+  private drawDidacticOverlayForFrame({ cssW, cssH }: SizeInfo): void {
+    const showsGizmo = this.debug.enabled !== false && this.debug.showObserverDir !== false;
     drawDidacticOverlay({
       ctx: this.ctx,
       toPxInto: this.boundToPxInto,
       scratchPoint: this.scratchPoint0,
       pixelsPerUnit: this.pixelsPerUnit,
       cssW,
+      badgesTop: showsGizmo ? observerGizmoBottom(cssH) + 8 : 12,
       overlay: this.didacticOverlay,
     });
   }
 
   private drawDebugOverlayForFrame(size: SizeInfo, observerDir: Vec3, step: SimulationFrame): void {
-    drawDebugOverlay(this.ctx, size, this.toOverlayData(step), observerDir, this.debug, {
-      observerDirNormalized: true,
-    });
+    drawDebugOverlay(this.ctx, size, this.toOverlayData(step), observerDir, this.debug);
   }
 
   /** Render one canonical simulation frame. */
@@ -430,7 +442,7 @@ export class Canvas2DRenderer {
     const observerDir = this.resolveFrameObserverDir(params, step);
     this.drawSceneDrawList(this.prepareSceneDrawList(params, step), params, step.tObsSec);
     this.drawEventMarkers(step);
-    this.drawDidacticOverlayForFrame(size.cssW);
+    this.drawDidacticOverlayForFrame(size);
     this.drawDebugOverlayForFrame(size, observerDir, step);
   }
 }

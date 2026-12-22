@@ -5,11 +5,11 @@ import type {
   DidacticResponseStore,
   DidacticSignals,
   LearningState,
-  LessonPhaseSpec,
   LessonSimMode,
   StepTimingDiagnostics,
   BrowserScenarioDraft,
 } from "../../domain/model/types";
+import { comparisonOptions } from "../../application/catalog/comparisonScenarios";
 import {
   advanceLearningState,
   DEFAULT_LESSON_ID,
@@ -27,6 +27,7 @@ import {
   renderDidacticComparisonView,
   renderDidacticSignalsView,
 } from "./didacticsView";
+import { currentResponseKey } from "./didacticsViewNavigation";
 
 export type DidacticsRuntimeState = {
   learning: LearningState;
@@ -85,20 +86,6 @@ function activeLesson(runtime: DidacticsRuntimeState) {
   return getLessonById(runtime.learning.lessonId) ?? getLessonById(DEFAULT_LESSON_ID)!;
 }
 
-function activePhase(runtime: DidacticsRuntimeState): LessonPhaseSpec | undefined {
-  const lesson = activeLesson(runtime);
-  const phases = getLessonStepPhases(lesson, runtime.learning.stepIndex);
-  return phases[Math.max(0, Math.min(runtime.learning.phaseIndex ?? 0, Math.max(phases.length - 1, 0)))];
-}
-
-function currentResponseKey(current: DidacticsRuntimeState): string {
-  const runtime = withNormalizedLearning(current);
-  const lesson = activeLesson(runtime);
-  const step = lesson.steps[runtime.learning.stepIndex] ?? lesson.steps[0];
-  const phase = activePhase(runtime);
-  return `${lesson.id}:${step.id}:${phase?.id ?? "phase-0"}`;
-}
-
 function normalizeLessonForSimMode(system: BrowserScenarioDraft, simMode: LessonSimMode): string {
   const allowed = getLessonsForSimMode(simMode);
   const current = system.didactics?.activeLessonId ?? DEFAULT_LESSON_ID;
@@ -125,6 +112,24 @@ export function syncDidacticsControlsFromParams(
   }
   if (auto) auto.checked = Boolean(system.didactics?.autoAssess ?? true);
   if (refs.didHintLevelSelect) refs.didHintLevelSelect.value = system.didactics?.hintLevel ?? "L1";
+  syncComparisonOptions(system, refs, simMode);
+}
+
+/** Offers what the current scenario can be compared with and keeps a choice that is still offered. */
+function syncComparisonOptions(system: BrowserScenarioDraft, refs: UiRefs, simMode: LessonSimMode): void {
+  const select = refs.didComparePreset;
+  if (!select) return;
+  const previous = select.value;
+  const options = comparisonOptions(system, simMode);
+  select.replaceChildren(
+    ...options.map(({ id, label }) => {
+      const option = document.createElement("option");
+      option.value = id;
+      option.textContent = label;
+      return option;
+    }),
+  );
+  select.value = options.some(({ id }) => id === previous) ? previous : (options[0]?.id ?? "");
 }
 
 export function populateDidacticsControls(refs: UiRefs, simMode: LessonSimMode = "preset-lab"): void {
@@ -138,8 +143,8 @@ export function populateDidacticsControls(refs: UiRefs, simMode: LessonSimMode =
         lesson.simMode === "binary-lab"
           ? "Binary"
           : lesson.recommendedUiMode === "expert"
-            ? "Expert"
-            : "Normal";
+            ? "Advanced"
+            : "Essential";
       opt.textContent = `${lesson.title} [${modeTag}]`;
       lessonSelect.appendChild(opt);
     }
@@ -188,11 +193,28 @@ export function switchDidacticsLesson(
     learning,
     learningByLesson,
     responses: runtime.responses,
-    latestSignals: undefined,
-    latestTiming: undefined,
-    latestComparison: runtime.latestComparison,
-    latestComparisonText: runtime.latestComparisonText,
   };
+}
+
+/**
+ * Moves the learner into newly loaded parameters: the lesson, its progress, the other lessons'
+ * progress, the answers and the lesson settings stay. A lesson the new lab does not offer is stashed
+ * and replaced by that lab's own.
+ */
+export function carryDidacticsRuntime(
+  system: BrowserScenarioDraft,
+  previousSystem: BrowserScenarioDraft,
+  runtime: DidacticsRuntimeState,
+  tSec: number,
+  simMode: LessonSimMode,
+): DidacticsRuntimeState {
+  const { autoAssess, hintLevel } = previousSystem.didactics ?? {};
+  system.didactics = {
+    ...system.didactics,
+    ...(autoAssess === undefined ? {} : { autoAssess }),
+    ...(hintLevel === undefined ? {} : { hintLevel }),
+  };
+  return switchDidacticsLesson(system, runtime, runtime.learning.lessonId, tSec, simMode);
 }
 
 const clampedLessonPhaseIndex = (phaseIndex: number | undefined, phaseCount: number): number =>

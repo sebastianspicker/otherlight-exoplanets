@@ -7,28 +7,6 @@ import { applyCorrelatedNoise } from "./instrumentNoiseCorrelated";
 import { applyDeterministicSystematics } from "./instrumentNoiseTrends";
 import { applyFluxDomainEffects } from "./instrumentNoiseFluxEffects";
 
-export type ResetInstrumentNoiseState = (
-  state: InstrumentNoiseState,
-  opts?: { resetRng?: boolean; seed?: number },
-) => void;
-
-export function maybeResetOnTimeJump(args: {
-  tSec: number;
-  resetOnTimeJump?: boolean | { enabled?: boolean; resetRng?: boolean };
-  state: InstrumentNoiseState;
-  resetState: ResetInstrumentNoiseState;
-}): void {
-  const r = args.resetOnTimeJump;
-  const resetEnabled = typeof r === "boolean" ? r : Boolean(r?.enabled);
-  if (!resetEnabled || typeof args.state.lastT !== "number" || !Number.isFinite(args.state.lastT)) return;
-
-  const rawDt = args.tSec - args.state.lastT;
-  if (!(Number.isFinite(rawDt) && rawDt < 0)) return;
-  args.resetState(args.state, {
-    resetRng: typeof r === "object" ? Boolean(r.resetRng) : false,
-  });
-}
-
 export function updateNoiseMemoryFlags(
   state: InstrumentNoiseState,
   cfg: InstrumentNoiseSystematicsParams,

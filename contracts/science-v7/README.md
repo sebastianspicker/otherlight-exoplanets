@@ -90,13 +90,14 @@ through these APIs, and nothing refreshes from the network. Publication and
 quota checks share a SQLite transaction, including across service connections.
 Retrieval and dependency binding verify content hashes.
 
-The store lives at `.science-cache/research/research-v7.local.sqlite` relative
-to the service working directory. Default limits are 8 MiB per object,
+The store lives at `services/science/.science-cache/research/research-v7.local.sqlite`,
+whatever directory the service starts from, or under the absolute path in
+`OTHERLIGHT_SCIENCE_CACHE`; the service logs the resolved path at startup. Default limits are 8 MiB per object,
 128 MiB of logical stored payload and 4,096 objects. SQLite metadata/journal
 space is additional. Copy a database only while the service is stopped or use
 SQLite's backup facilities. Storage does not supply automatic backup. There is
 no API deletion or expiry: quota recovery is an operator-managed reset of
-`.science-cache/research` with the service stopped, after archiving any inputs
+`research/` in that cache directory with the service stopped, after archiving any inputs
 that must be retained.
 
 `GET /v3/capabilities` advertises `input-foundation`, no supported jobs and no

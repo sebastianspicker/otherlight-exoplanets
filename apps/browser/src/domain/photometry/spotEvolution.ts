@@ -151,7 +151,7 @@ export function spottedDiskFluxFactor(args: {
     rStar: args.rStar,
     occulters: [],
     gridRes,
-    intensityAt: ({ x, y, mu }) => intensity(mu) * patchFactorAt(x, y, patches, "multiply"),
+    intensityAt: ({ x, y, mu }) => intensity(mu) * patchFactorAt(x, y, patches),
   }).total;
   return Number.isFinite(patched) ? Math.max(0, patched / unpatched) : 1;
 }

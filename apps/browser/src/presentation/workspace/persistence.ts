@@ -6,7 +6,11 @@ import type { BinaryLabConfigV4 } from "../../domain/simulation/v4/types";
 import { readBootstrapRuntimeMode } from "../../application/runtime/runtimeArgs";
 import { readUiMode, syncUiModeVisibility } from "../shell/mode";
 import { readProductMode, syncProductModeVisibility } from "../shell/productMode";
-import { parseProductViewState } from "../../application/productViewState";
+import {
+  parseProductViewState,
+  type ProductViewState,
+  type ProductViewStateParseResult,
+} from "../../application/productViewState";
 import type { UiRefs } from "../shell/refs";
 import {
   encodeWorkspaceDocument,
@@ -20,7 +24,13 @@ import {
 } from "../shell/productNavigation";
 import type { BootstrapProfileController } from "../shell/profileSwitch";
 import { runWithErrorHandling } from "../shell/runWithErrorHandling";
-import { restoreWorkspace, workspaceProductControls, type WorkspaceSettingsState } from "./workspaceRestore";
+import {
+  readWorkspace,
+  restoreWorkspace,
+  workspaceProductControls,
+  type ReadWorkspace,
+  type WorkspaceSettingsState,
+} from "./workspaceRestore";
 import { responseText, wireUnloadGuard } from "./unloadGuard";
 import {
   isBinaryModeActive,
@@ -48,6 +58,7 @@ type BootstrapPersistenceArgs = {
   setRestoringHistory: (restoring: boolean) => void;
   syncModeNavigation: () => void;
   syncBinaryUi: () => void;
+  refreshLessonSignals: () => void;
   renderDidacticsSurface: () => void;
   invalidate: () => void;
   applyActive: () => Promise<void>;
@@ -107,10 +118,8 @@ function workspaceEducationScenario(refs: UiRefs, state: PersistenceState) {
   return { ...scenario, binaryLab };
 }
 
-function saveWorkspace(args: BootstrapPersistenceArgs): void {
-  const { refs, state } = args;
-  const { scientific, omitted } = scientificWorkspaceRequest(args);
-  const productContext = readProductViewStateFromControls({
+function readCurrentProductView({ refs, fallbackLesson }: BootstrapPersistenceArgs): ProductViewState {
+  return readProductViewStateFromControls({
     productProfileSelect: refs.productProfileSelect,
     productModeSelect: refs.productModeSelect,
     uiModeSelect: refs.uiModeSelect,
@@ -119,8 +128,14 @@ function saveWorkspace(args: BootstrapPersistenceArgs): void {
     presetSelect: refs.presetSelect,
     realSystemSelect: refs.realSystemSelect,
     lessonSelect: refs.didLessonSelect,
-    fallbackLesson: args.fallbackLesson,
+    fallbackLesson,
   });
+}
+
+function saveWorkspace(args: BootstrapPersistenceArgs): void {
+  const { refs, state } = args;
+  const { scientific, omitted } = scientificWorkspaceRequest(args);
+  const productContext = readCurrentProductView(args);
   const workspaceDocument: WorkspaceDocumentV1 = {
     schemaVersion: "workspace-v1",
     productContext: omitted === undefined ? productContext : { ...productContext, profile: "education" },
@@ -148,22 +163,93 @@ function saveWorkspace(args: BootstrapPersistenceArgs): void {
   );
 }
 
+/** Runs one step of opening a file; a failure replaces the status line's earlier success. */
+async function openingWorkspace<T>(args: BootstrapPersistenceArgs, step: () => Promise<T>): Promise<T> {
+  try {
+    return await step();
+  } catch (error) {
+    // The reason goes next to the control.
+    args.setAppStatus("The workspace file could not be opened. The current workspace is unchanged.");
+    throw error;
+  }
+}
+
+/** Reads and checks a file before anything is asked or replaced, so a damaged one costs no edits. */
+async function readWorkspaceFile(file: File): Promise<ReadWorkspace> {
+  if (file.size > MAX_WORKSPACE_FILE_BYTES) {
+    throw new Error("Workspace files larger than 8 MiB are not supported.");
+  }
+  return readWorkspace(await file.text());
+}
+
+/** The part of a shared context that decides which parameters are loaded. */
+const scenarioContext = ({ mode, lab, source, scenario }: ProductViewState): string =>
+  JSON.stringify([mode, mode === "lab" ? lab : "", source, scenario]);
+
+/**
+ * Follows Back and Forward. The URL names a scenario, never the edits applied to it, so the
+ * parameters are reloaded only when the entry names another scenario; otherwise just the changed
+ * controls follow. An anchor such as the skip link changes nothing.
+ */
 function restoreBrowserHistory(args: BootstrapPersistenceArgs): void {
   const parsed = parseProductViewState(new URLSearchParams(window.location.search));
+  const current = readCurrentProductView(args);
+  if (scenarioContext(current) !== scenarioContext(parsed.state)) {
+    // If the learner keeps their unapplied edits, the address must keep naming this scenario.
+    if (args.hasUnappliedEdits()) args.writeProductHistory("replace");
+    args.requestContextChange(() => restoreHistoryEntry(args, parsed, true));
+    return;
+  }
+  const { profile, ui, runtime, lesson } = parsed.state;
+  const unchanged =
+    current.profile === profile &&
+    current.ui === ui &&
+    current.runtime === runtime &&
+    current.lesson === lesson;
+  if (unchanged) return;
+  if (current.ui === ui || !args.hasUnappliedEdits()) {
+    restoreHistoryEntry(args, parsed, false);
+    return;
+  }
+  // Another parameter depth hides the form that holds the unapplied edits. The address names this view
+  // while the learner decides, and the restored one after they discard.
+  args.writeProductHistory("replace");
+  args.requestContextChange(() => restoreHistoryEntry(args, parsed, false, true));
+}
+
+function restoreHistoryEntry(
+  args: BootstrapPersistenceArgs,
+  parsed: ProductViewStateParseResult,
+  reloadScenario: boolean,
+  rewriteAddress = reloadScenario,
+): void {
+  const { refs } = args;
   args.setRestoringHistory(true);
   runWithErrorHandling(
     async () => {
       try {
-        applyProductViewControlState(workspaceProductControls(args.refs), parsed);
+        const before = readCurrentProductView(args);
+        applyProductViewControlState(workspaceProductControls(refs), parsed);
         args.profileController.syncFromControl();
-        syncProductModeVisibility(readProductMode(args.refs.productModeSelect.value));
-        syncUiModeVisibility(readUiMode(args.refs.uiModeSelect.value));
+        syncProductModeVisibility(readProductMode(refs.productModeSelect.value));
+        syncUiModeVisibility(readUiMode(refs.uiModeSelect.value));
         args.syncModeNavigation();
-        await args.applyActive();
-        // The apply reloaded the form, so edits made before Back/Forward no longer exist.
-        args.setParamsDirty(false);
-        if (applyProductLessonSelection(args.refs.didLessonSelect, parsed.state.lesson, parsed.corrections)) {
-          args.refs.didLessonSelect?.dispatchEvent(new Event("change", { bubbles: true }));
+        if (reloadScenario) {
+          await args.applyActive();
+          // The apply reloaded the form, so edits made before Back/Forward no longer exist.
+          args.setParamsDirty(false);
+        } else {
+          // These selects apply their own change to the parameters that are already loaded.
+          if (before.ui !== parsed.state.ui) refs.uiModeSelect.dispatchEvent(new Event("change"));
+          if (before.runtime !== parsed.state.runtime)
+            refs.runtimeModeSelect?.dispatchEvent(new Event("change"));
+        }
+        const previousLesson = refs.didLessonSelect?.value;
+        if (
+          applyProductLessonSelection(refs.didLessonSelect, parsed.state.lesson, parsed.corrections) &&
+          refs.didLessonSelect?.value !== previousLesson
+        ) {
+          refs.didLessonSelect?.dispatchEvent(new Event("change", { bubbles: true }));
         }
         args.setAppStatus(
           parsed.corrections.length > 0
@@ -172,7 +258,7 @@ function restoreBrowserHistory(args: BootstrapPersistenceArgs): void {
         );
       } finally {
         args.setRestoringHistory(false);
-        if (parsed.corrections.length > 0) args.writeProductHistory("replace");
+        if (rewriteAddress || parsed.corrections.length > 0) args.writeProductHistory("replace");
       }
     },
     { statusEl: args.warnEl, errorPrefix: "Could not restore shared context: " },
@@ -235,27 +321,21 @@ export function wireBootstrapPersistence(args: BootstrapPersistenceArgs): void {
       const file = workspaceFileInput.files?.[0];
       workspaceFileInput.value = "";
       if (!file) return;
-      const unsavedText = unloadGuard.hasUnsavedResponses()
-        ? responseText(args.state.didacticsRuntime.responses)
-        : undefined;
-      if (unsavedText !== undefined && !confirmReplacingResponses()) return;
-      // Restoring reloads the form, so unapplied edits need the same confirmation as a preset change.
-      args.requestContextChange(() =>
-        runWithErrorHandling(
-          async () => {
-            if (file.size > MAX_WORKSPACE_FILE_BYTES) {
-              throw new Error("Workspace files larger than 8 MiB are not supported.");
-            }
-            if (!(await restoreWorkspace(reportingArgs, await file.text()))) return;
-            // A file without Guided Lab progress keeps the unsaved answers, so they stay unsaved.
-            if (unsavedText !== responseText(args.state.didacticsRuntime.responses)) unloadGuard.markSaved();
-          },
-          {
-            statusEl: errorTarget(),
-            errorPrefix: "Workspace import failed: ",
-          },
-        ),
-      );
+      const importErrors = { statusEl: errorTarget(), errorPrefix: "Workspace import failed: " };
+      const restore = async (read: ReadWorkspace, unsavedText: string | undefined): Promise<void> => {
+        if (!(await openingWorkspace(reportingArgs, () => restoreWorkspace(reportingArgs, read)))) return;
+        // A file without Guided Lab progress keeps the unsaved answers, so they stay unsaved.
+        if (unsavedText !== responseText(args.state.didacticsRuntime.responses)) unloadGuard.markSaved();
+      };
+      runWithErrorHandling(async () => {
+        const read = await openingWorkspace(reportingArgs, () => readWorkspaceFile(file));
+        const unsavedText = unloadGuard.hasUnsavedResponses()
+          ? responseText(args.state.didacticsRuntime.responses)
+          : undefined;
+        if (unsavedText !== undefined && !confirmReplacingResponses()) return;
+        // Restoring reloads the form, so unapplied edits need the same confirmation as a preset change.
+        args.requestContextChange(() => runWithErrorHandling(() => restore(read, unsavedText), importErrors));
+      }, importErrors);
     },
     listenerOptions,
   );

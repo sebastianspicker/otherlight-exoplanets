@@ -117,7 +117,7 @@ export function renderScientificDatasetWorkspace(
           that service stops. V6 does not run jobs or create artifacts.
         </p>
         <dl id="scienceDatasetCapabilities" class="science-scope-list science-dataset-capabilities" aria-label="V6 dataset capability details">
-          <div><dt>Availability</dt><dd id="scienceDatasetCapabilityStatus" role="status" aria-live="polite">Not checked</dd></div>
+          <div><dt>Availability</dt><dd><span id="scienceDatasetCapabilityStatus" role="status" aria-live="polite">Not checked</span></dd></div>
           <div><dt>Persistence</dt><dd id="scienceDatasetPersistence">Process memory only</dd></div>
           <div><dt>Admission limits</dt><dd id="scienceDatasetLimits">Check the local backend for limits.</dd></div>
         </dl>

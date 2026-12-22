@@ -2,9 +2,19 @@
  * Draws light-curve series and their tick layout.
  */
 import { figureInk } from "../canvas/figureInk";
-import { drawDenseFiniteTimeSeries, drawDenseIndexSeries } from "./lightCurvePlotSeriesDense";
-import type { DrawSeriesArgs } from "./lightCurvePlotSeriesTypes";
-export type { DrawSeriesArgs } from "./lightCurvePlotSeriesTypes";
+
+export type DrawSeriesArgs = {
+  ctx: CanvasRenderingContext2D;
+  fluxValues: number[];
+  timeValues: number[];
+  visibleStart: number;
+  n: number;
+  yOffset: number;
+  yScale: number;
+  xTimeOffset: number;
+  timeScale: number;
+  plotW: number;
+};
 
 /** Tick values from the first nice tick up to `hi`, by index so a float step does not drift. */
 export function computeTickValues(lo: number, hi: number, maxTicks: number): number[] {
@@ -32,41 +42,41 @@ function computeTickLayout(lo: number, hi: number, maxTicks: number): { start: n
   return { start, step: niceStep };
 }
 
-export function formatTickValue(v: number, range: number): string {
-  if (!Number.isFinite(v)) return "";
-  const fixedDigits = fixedDigitsForRange(range);
-  if (fixedDigits !== null) return v.toFixed(fixedDigits);
-
-  const absV = Math.abs(v);
+/** Labels of one axis in one notation: plain decimals, or powers of ten once they would be too long. */
+export function formatTickValues(values: readonly number[], range: number): string[] {
+  const largest = Math.max(...values.map(Math.abs));
+  if (largest < EXPONENTIAL_FROM) {
+    const digits = fixedDigitsForRange(range);
+    return values.map((value) => value.toFixed(digits));
+  }
   // Enough mantissa digits that ticks one step apart (at least range/10) still read differently.
-  if (usesExponentialTick(absV))
-    return v.toExponential(Math.min(15, Math.max(1, Math.ceil(Math.log10(absV / range)) + 1)));
-  const broadFixedDigits = broadFixedDigitsForRange(range);
-  return v.toFixed(broadFixedDigits);
+  const digits = Math.min(15, Math.max(1, Math.ceil(Math.log10(largest / range)) + 1));
+  return values.map((value) => (value === 0 ? "0" : value.toExponential(digits)));
 }
 
-function fixedDigitsForRange(range: number): number | null {
+const EXPONENTIAL_FROM = 1e7;
+
+function fixedDigitsForRange(range: number): number {
   // Ticks are at least range/12 apart (step >= roughStep / 1.5, at most 8 ticks), so print that many decimals.
   if (range < 0.001) return Math.min(15, Math.max(6, Math.ceil(-Math.log10(range / 12)) || 6));
   if (range < 0.01) return 5;
   if (range < 0.1) return 4;
   if (range < 1) return 3;
-  return null;
-}
-
-function usesExponentialTick(absV: number): boolean {
-  return absV >= 1e4 || (absV > 0 && absV < 0.01);
-}
-
-function broadFixedDigitsForRange(range: number): number {
   if (range < 10) return 2;
   if (range < 100) return 1;
   return 0;
 }
 
+/** Strokes the trace; a non-finite flux marks a data gap, which the line must not bridge. */
 export function drawLightCurveSeries(args: DrawSeriesArgs): void {
   setupSeriesStroke(args.ctx);
-  drawSeriesPath(args);
+  const end = args.visibleStart + args.n;
+  let runStart = args.visibleStart;
+  for (let index = args.visibleStart; index <= end; index++) {
+    if (index < end && Number.isFinite(args.fluxValues[index])) continue;
+    if (index > runStart) drawContinuousRun({ ...args, visibleStart: runStart, n: index - runStart });
+    runStart = index + 1;
+  }
   args.ctx.stroke();
 }
 
@@ -77,108 +87,29 @@ function setupSeriesStroke(ctx: CanvasRenderingContext2D): void {
   ctx.lineJoin = "round";
 }
 
-function drawSeriesPath(args: DrawSeriesArgs): void {
-  if (!args.haveTime) {
-    drawIndexSeries(args);
-    return;
-  }
-  if (args.allFiniteTime) {
-    drawFiniteTimeSeries(args);
-    return;
-  }
-  drawMixedTimeSeries(args);
+/** Adds a dot for a sample between two gaps; a path of one point paints nothing. */
+export function addLoneSample(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+  ctx.moveTo(x + 1, y);
+  ctx.arc(x, y, 1, 0, 2 * Math.PI);
 }
 
-function drawIndexSeries(args: DrawSeriesArgs): void {
-  if (shouldDrawDenseSeries(args)) {
-    drawDenseIndexSeries(args);
+function drawContinuousRun(args: DrawSeriesArgs): void {
+  const { ctx, fluxValues, timeValues, visibleStart, n, xTimeOffset, timeScale, yOffset, yScale } = args;
+  const xAt = (offset: number): number => xTimeOffset + timeValues[visibleStart + offset] * timeScale;
+  if (n === 1) {
+    addLoneSample(ctx, xAt(0), yOffset + fluxValues[visibleStart] * yScale);
     return;
   }
-  drawDecimatedIndexSeries(args);
-}
-
-function drawFiniteTimeSeries(args: DrawSeriesArgs): void {
-  if (shouldDrawDenseSeries(args)) {
-    drawDenseFiniteTimeSeries(args);
+  ctx.moveTo(xAt(0), yOffset + fluxValues[visibleStart] * yScale);
+  if (n <= args.plotW * 2) {
+    for (let i = 1; i < n; i++) ctx.lineTo(xAt(i), yOffset + fluxValues[visibleStart + i] * yScale);
     return;
   }
-  drawDecimatedFiniteTimeSeries(args);
-}
-
-function drawMixedTimeSeries(args: DrawSeriesArgs): void {
-  if (shouldDrawDenseSeries(args)) {
-    drawDenseMixedTimeSeries(args);
-    return;
-  }
-  drawDecimatedMixedTimeSeries(args);
-}
-
-function shouldDrawDenseSeries(args: DrawSeriesArgs): boolean {
-  return args.n <= args.plotW * 2;
-}
-
-function drawDecimatedIndexSeries(args: DrawSeriesArgs): void {
-  const { ctx, fluxValues, visibleStart, xIndexOffset, indexScale, yOffset, yScale } = args;
-  ctx.moveTo(xIndexOffset, yOffset + fluxValues[visibleStart] * yScale);
-
+  // More samples than pixels: keep the extremes of each chunk, so a one-sample dip stays visible.
   forEachChunk(args, (start, limit) => {
     const chunk = collectChunkExtrema(args, start, limit);
-    if (!chunk) return;
-    const x = xIndexOffset + Math.floor((start + limit) / 2) * indexScale;
-    drawChunkExtrema(ctx, x, chunk, yOffset, yScale);
+    if (chunk) drawChunkExtrema(ctx, xAt(Math.floor((start + limit - 1) / 2)), chunk, yOffset, yScale);
   });
-}
-
-function drawDecimatedFiniteTimeSeries(args: DrawSeriesArgs): void {
-  const { ctx, fluxValues, timeValues, visibleStart, xTimeOffset, timeScale, yOffset, yScale } = args;
-  ctx.moveTo(xTimeOffset + timeValues[visibleStart] * timeScale, yOffset + fluxValues[visibleStart] * yScale);
-
-  forEachChunk(args, (start, limit) => {
-    const chunk = collectChunkExtrema(args, start, limit);
-    if (!chunk) return;
-    const chunkMidIndex = visibleStart + Math.floor((start + limit) / 2);
-    const x = xTimeOffset + timeValues[chunkMidIndex] * timeScale;
-    drawChunkExtrema(ctx, x, chunk, yOffset, yScale);
-  });
-}
-
-function drawDenseMixedTimeSeries(args: DrawSeriesArgs): void {
-  const { ctx, fluxValues, timeValues, visibleStart, n, xIndexOffset, indexScale, yOffset, yScale } = args;
-  moveToFirstMixedPoint(args);
-  for (let i = 1; i < n; i++) {
-    const index = visibleStart + i;
-    const tt = timeValues[index];
-    const x = Number.isFinite(tt) ? args.xTimeOffset + tt * args.timeScale : xIndexOffset + i * indexScale;
-    ctx.lineTo(x, yOffset + fluxValues[index] * yScale);
-  }
-}
-
-function drawDecimatedMixedTimeSeries(args: DrawSeriesArgs): void {
-  const { ctx, yOffset, yScale } = args;
-  moveToFirstMixedPoint(args);
-
-  forEachChunk(args, (start, limit) => {
-    const chunk = collectChunkExtrema(args, start, limit);
-    if (!chunk) return;
-    const x = mixedChunkX(args, Math.floor((start + limit) / 2));
-    drawChunkExtrema(ctx, x, chunk, yOffset, yScale);
-  });
-}
-
-function moveToFirstMixedPoint(args: DrawSeriesArgs): void {
-  const { ctx, fluxValues, timeValues, visibleStart, xIndexOffset, xTimeOffset, timeScale, yOffset, yScale } =
-    args;
-  const firstTime = timeValues[visibleStart];
-  const firstX = Number.isFinite(firstTime) ? xTimeOffset + firstTime * timeScale : xIndexOffset;
-  ctx.moveTo(firstX, yOffset + fluxValues[visibleStart] * yScale);
-}
-
-function mixedChunkX(args: DrawSeriesArgs, chunkMid: number): number {
-  const chunkMidIndex = args.visibleStart + chunkMid;
-  const tt = args.timeValues[chunkMidIndex];
-  return Number.isFinite(tt)
-    ? args.xTimeOffset + tt * args.timeScale
-    : args.xIndexOffset + chunkMid * args.indexScale;
 }
 
 type ChunkExtrema = {

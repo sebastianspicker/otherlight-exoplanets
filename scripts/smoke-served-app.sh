@@ -6,7 +6,7 @@ set -euo pipefail
 host="${SMOKE_HOST:-127.0.0.1}"
 port="${SMOKE_PORT:-4173}"
 base_url="http://${host}:${port}"
-tmp_dir="$(mktemp -d)"
+tmp_dir="$(mktemp -d "${TMPDIR:-/tmp}/otherlight-smoke.XXXXXX")"
 server_pid=""
 
 cleanup() {

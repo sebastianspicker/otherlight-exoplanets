@@ -1,6 +1,6 @@
 /**
- * Cross-checks physics claims against source owners and bibliography
- * entries so public model status cannot drift from executable evidence.
+ * Cross-checks the model registry against its source owners, the bibliography and the status table.
+ * It checks that these agree, not that a claim is true or tested.
  */
 
 import { access, readFile, readdir } from "node:fs/promises";
@@ -97,6 +97,19 @@ for (const formulaOwner of await sourceFiles("apps/browser/src/domain/orbits")) 
 for (const formulaOwner of await sourceFiles("apps/browser/src/domain/photometry")) {
   if (!owners.has(formulaOwner)) errors.push(`photometry source is not registered: ${formulaOwner}`);
 }
+
+const statusTable = await readFile(resolve(root, "docs/physics/model-status.md"), "utf8");
+const tableStatus = new Map(
+  [...statusTable.matchAll(/^\| `([^`]+)`\s*\| ([a-z-]+)\s*\|/gm)].map((row) => [row[1], row[2]]),
+);
+for (const model of registry.models ?? []) {
+  if (tableStatus.get(model.id) !== model.status)
+    errors.push(`${model.id}: docs/physics/model-status.md says ${tableStatus.get(model.id) ?? "nothing"}`);
+  tableStatus.delete(model.id);
+}
+for (const id of tableStatus.keys()) errors.push(`docs/physics/model-status.md lists unknown model ${id}`);
+const cited = new Set((registry.models ?? []).flatMap((model) => model.references ?? []));
+for (const id of bibliographyIds) if (!cited.has(id)) errors.push(`bibliography entry is never cited: ${id}`);
 
 if (errors.length > 0) {
   for (const error of errors) process.stderr.write(`physics-registry: ${error}\n`);

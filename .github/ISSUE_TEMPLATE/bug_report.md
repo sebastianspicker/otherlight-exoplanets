@@ -33,6 +33,7 @@ makes the issue much easier to reproduce.
 - OS:
 - Node (`node -v`):
 - pnpm (`pnpm -v`):
+- Python (`python3 --version`), for Scientific problems:
 - Browser:
 - Native app version/build, if applicable:
 - Apple platform/device and OS, if applicable:
@@ -46,7 +47,7 @@ makes the issue much easier to reproduce.
 - Preset:
 - Key parameter changes:
 - Timestamp/range where issue is visible:
-- Scientific capability/job status, if applicable:
+- Scientific status message, with its request id if it shows one:
 
 ## Verification evidence
 
@@ -57,6 +58,8 @@ makes the issue much easier to reproduce.
 
 ## Logs / screenshots
 
-Attach redacted console output, stack traces, screenshots, or short recordings.
+Attach redacted console output, stack traces, screenshots, or short recordings. For
+Scientific problems, add the output of the terminal where the science service runs. A
+saved workspace file lets us start from your exact state; it contains your lesson answers.
 Please leave out tokens, private paths, unpublished data, and personal
 information.

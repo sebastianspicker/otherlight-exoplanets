@@ -203,23 +203,6 @@
         }
       },
       {
-        "id": "baselineFlux",
-        "path": "star.photometry.baselineFlux",
-        "ui": {
-          "kind": "slider",
-          "min": 0.5,
-          "max": 2,
-          "step": 0.0001,
-          "unit": "stellar"
-        },
-        "override": {
-          "enabled": true,
-          "min": 0,
-          "max": 1000000000,
-          "step": 0.001
-        }
-      },
-      {
         "id": "gridRes",
         "path": "star.photometry.gridRes",
         "ui": { "kind": "slider", "min": 60, "max": 1024, "step": 1, "unit": "px" },
@@ -364,7 +347,7 @@
       {
         "id": "moonPeriod",
         "path": "moon.orbitAroundPlanet.period",
-        "ui": { "kind": "slider", "min": 200, "max": 10000, "step": 10, "unit": "s" },
+        "ui": { "kind": "slider", "min": 200, "max": 200000, "step": 10, "unit": "s" },
         "override": { "enabled": true, "min": 0.001, "max": 1e15, "step": 1 }
       },
       {
@@ -372,12 +355,6 @@
         "path": "moon.m",
         "ui": { "kind": "slider", "min": 0, "max": 1e27, "step": 1e23, "unit": "kg" },
         "override": { "enabled": true, "min": 0, "max": 1e30, "step": 1e23 }
-      },
-      {
-        "id": "exoVelDt",
-        "path": "dynamics.exomoonTimingShape.velDt",
-        "ui": { "kind": "slider", "min": 0.1, "max": 50, "step": 0.1, "unit": "s" },
-        "override": { "enabled": true, "min": 1e-9, "max": 10000, "step": 0.01 }
       },
       {
         "id": "exoMoonOmegaDot",
@@ -402,18 +379,6 @@
           "unit": "rad/s"
         },
         "override": { "enabled": true, "min": -1, "max": 1, "step": 1e-8 }
-      },
-      {
-        "id": "exoImpactYDot",
-        "path": "dynamics.exomoonTimingShape.moonImpactYDot",
-        "ui": {
-          "kind": "slider",
-          "min": -0.1,
-          "max": 0.1,
-          "step": 0.001,
-          "unit": "m/s"
-        },
-        "override": { "enabled": true, "min": -100, "max": 100, "step": 0.0001 }
       }
     ]
   }

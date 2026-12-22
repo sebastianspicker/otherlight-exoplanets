@@ -161,9 +161,7 @@ export function syncExoEnabled(r: UiRefs): void {
   const en = r.exoEnabled.checked;
 
   setDisabled(r.exoTRef, !en);
-  setDisabled(r.exoVelDt, !en);
   setDisabled(r.exoMoonOmegaDot, !en);
   setDisabled(r.exoMoonIncDot, !en);
   setDisabled(r.exoMoonOmegaSmallDot, !en);
-  setDisabled(r.exoImpactYDot, !en);
 }

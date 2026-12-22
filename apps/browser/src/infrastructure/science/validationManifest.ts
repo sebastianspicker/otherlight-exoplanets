@@ -21,7 +21,7 @@ import {
   type UnknownRecord,
 } from "./validationPrimitives";
 
-/** CODATA-2018 G, fixed by the run-manifest schema. */
+/** CODATA 2022 G (unchanged since 2018), fixed by the run-manifest schema. */
 const GRAVITATIONAL_CONSTANT_M3_KG_S2 = 6.6743e-11;
 
 export function assertCapabilityManifest(value: unknown): asserts value is CapabilityManifest {

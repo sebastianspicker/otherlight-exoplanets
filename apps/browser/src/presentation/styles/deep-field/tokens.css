@@ -47,8 +47,8 @@
   --plate-rule: rgb(160 176 214 / 14%);
   --focus: var(--accent-strong);
 
-  /* Type */
-  --font-serif: "STIX Two Text", "STIX Two", georgia, serif;
+  /* Type. The serif subset lacks relation and arrow signs; the maths fonts supply them. */
+  --font-serif: "STIX Two Text", "STIX Two", "STIX Two Math", "Cambria Math", georgia, serif;
   --font-sans: "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "Atkinson Hyperlegible Mono", ui-monospace, "SF Mono", menlo, consolas, monospace;
   --t-2xs: 11px;
@@ -276,7 +276,7 @@ code {
 
 [data-tooltip]::after {
   position: absolute;
-  bottom: calc(100% + 8px);
+  bottom: 100%;
   left: 0;
   z-index: 10;
   width: max-content;
@@ -300,4 +300,14 @@ code {
 [data-tooltip]:hover::after,
 [data-tooltip]:focus-within::after {
   opacity: 1;
+}
+
+/* Touching the control, so the pointer can move onto the text to read or magnify it. */
+[data-tooltip]:hover::after {
+  pointer-events: auto;
+}
+
+:root[data-tooltips-dismissed] [data-tooltip]::after {
+  opacity: 0;
+  pointer-events: none;
 }

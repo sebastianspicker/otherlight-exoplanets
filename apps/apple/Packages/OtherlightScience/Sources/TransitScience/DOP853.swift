@@ -4,7 +4,8 @@
 // from SciPy v1.18.0's scipy/integrate/_ivp/dop853_coefficients.py and rk.py:
 // https://github.com/scipy/scipy/blob/v1.18.0/scipy/integrate/_ivp/dop853_coefficients.py
 // https://github.com/scipy/scipy/blob/v1.18.0/scipy/integrate/_ivp/rk.py
-// SciPy is distributed under the BSD 3-Clause license.  This is a Swift port,
+// SciPy is distributed under the BSD 3-Clause license; its text is in
+// THIRD_PARTY_NOTICES.md at the repository root.  This is a Swift port,
 // not a claim of numerical equivalence or independent scientific validation.
 
 import Foundation

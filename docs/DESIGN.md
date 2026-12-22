@@ -29,7 +29,7 @@ together.
 | Surface 2/3 | `#131824` | Default buttons, active segments, tooltips (`#1a2030`)  |
 | Plate       | `#03050a` | The sky canvas, the deepest surface                     |
 | Ink         | `#e9ecf2` | Text, trace A (dashed), the Start button                |
-| Ink 2 / 3   | `#b4bccb` | Supporting copy / labels and units (`#8e97aa`, ≥ 6:1)   |
+| Ink 2 / 3   | `#b4bccb` | Supporting copy / labels and units (`#8e97aa`, ≥ 5.5:1) |
 | Rules       | 10–30 % α | Hairlines between regions; fields use `#5b6580` (≥ 3:1) |
 | Accent      | `#8ab4ff` | "Your change": trace B, current phase, focus, primary   |
 | Starlight   | `#f4cf8a` | Brand mark and the Scientific / model-boundary marker   |

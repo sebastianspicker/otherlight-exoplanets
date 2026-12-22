@@ -26,13 +26,13 @@ python -m pip install -e './services/science[dev]'
 
 The dependency sets are intentionally separate:
 
-| Extra        | Packages                      | Purpose                    |
-| ------------ | ----------------------------- | -------------------------- |
-| `integrator` | SciPy                         | DOP853 forward integration |
-| `service`    | FastAPI, Uvicorn              | HTTP transport             |
-| `artifacts`  | PyArrow                       | Arrow IPC artifacts        |
-| `test`       | pytest, HTTPX2, Ruff, Pyright | Local checks               |
-| `dev`        | All of the above              | Development environment    |
+| Extra        | Packages                              | Purpose                    |
+| ------------ | ------------------------------------- | -------------------------- |
+| `integrator` | SciPy, NumPy                          | DOP853 forward integration |
+| `service`    | FastAPI, Uvicorn                      | HTTP transport             |
+| `artifacts`  | PyArrow                               | Arrow IPC artifacts        |
+| `test`       | pytest, HTTPX2, Ruff, Pyright, Lizard | Local checks               |
+| `dev`        | All of the above                      | Development environment    |
 
 To install only the HTTP execution dependencies:
 
@@ -127,8 +127,9 @@ Arrow publication plus the run manifest; the public Python `run_forward` functio
 still returns full positions, velocities, and photocentre values.
 
 The Browser Scientific workspace polls a submitted job every 250 ms for the first
-5 s and every 1 s afterwards. It allows each job 105 s (the 60 s wall-time limit
-plus a 45 s margin for artifact writing) from its first `running` status, and
+5 s and every 1 s afterwards. It allows each job 105 s from its first `running`
+status: the service's own 60 s limit, which includes writing the artifact, plus a
+45 s margin for a busy computer. It allows
 8 x 105 s = 840 s while it is `queued`, so the overall bound is 945 s. When the
 budget runs out it cancels the job through `DELETE /v1/jobs/{id}` and says so in
 the run status.

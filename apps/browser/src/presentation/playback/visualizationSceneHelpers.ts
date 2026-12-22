@@ -11,12 +11,6 @@ import { evolveBrightnessPatches } from "../../domain/photometry/spotEvolution";
 type ScenePoint = NonNullable<SceneDidacticOverlayState["points"]>[number];
 type SceneLine = NonNullable<SceneDidacticOverlayState["lines"]>[number];
 
-type SceneChordLines = {
-  lines: SceneLine[];
-  planetChord?: SceneLine;
-  moonChord?: SceneLine;
-};
-
 function detectOccultedPatchLabel(
   params: BrowserScenarioDraft,
   center: { x: number; y: number },
@@ -64,46 +58,84 @@ function occultingRadius(geometry: RenderOcculterGeometry): number {
   return geometry.outerRadius;
 }
 
-function bodyChordLine(
-  geometry: RenderOcculterGeometry | undefined,
-  rStar: number,
-  label: string,
-  color: string,
-): SceneLine | undefined {
-  if (!geometry || !Number.isFinite(rStar) || rStar <= 0) return undefined;
-  const y = geometry.center.y;
-  if (!Number.isFinite(y) || Math.abs(y) >= rStar) return undefined;
-  const x = Math.sqrt(Math.max(0, rStar * rStar - y * y));
-  return { x1: -x, y1: y, x2: x, y2: y, color, label, dashed: true };
-}
+type SkyVelocity = { x: number; y: number };
+type TransitPath = { chord?: SceneLine; contacts: ScenePoint[] };
 
-export function sceneChordLines(
-  params: BrowserScenarioDraft,
-  planet: RenderOcculterGeometry | undefined,
-  moon: RenderOcculterGeometry | undefined,
-): SceneChordLines {
-  const planetChord = bodyChordLine(planet, params.star.r, "planet chord", "#8ecae6");
-  const moonChord = bodyChordLine(moon, params.star.r, "moon chord", "#adb5bd");
+/** Half length of the line at distance `offset` from the centre inside a circle of radius `r`. */
+const halfChord = (r: number, offset: number): number | undefined =>
+  Math.abs(offset) < r ? Math.sqrt(r * r - offset * offset) : undefined;
+
+/**
+ * The straight path of a body across the star, along its current direction of motion. It is shown
+ * only near the transit: further out the curved orbit leaves the tangent. The contact marks sit on
+ * the limb where the body's edge first and last touches it.
+ */
+function transitPath(
+  geometry: RenderOcculterGeometry | undefined,
+  velocity: SkyVelocity | undefined,
+  rStar: number,
+  style: { chordLabel: string; contactLabel: string; color: string },
+): TransitPath {
+  const none: TransitPath = { contacts: [] };
+  if (!geometry || !velocity || !(rStar > 0) || !(geometry.center.z > 0)) return none;
+  const { x, y } = geometry.center;
+  const speed = Math.hypot(velocity.x, velocity.y);
+  const contactRadius = rStar + occultingRadius(geometry);
+  if (!(speed > 0) || !(Math.hypot(x, y) <= 2 * contactRadius)) return none;
+  const u = { x: velocity.x / speed, y: velocity.y / speed };
+  const along = x * u.x + y * u.y;
+  const foot = { x: x - along * u.x, y: y - along * u.y };
+  const offset = Math.hypot(foot.x, foot.y);
+  const { chordLabel, contactLabel, color } = style;
+
+  const inside = halfChord(rStar, offset);
+  const chord: SceneLine | undefined =
+    inside === undefined
+      ? undefined
+      : {
+          x1: foot.x - inside * u.x,
+          y1: foot.y - inside * u.y,
+          x2: foot.x + inside * u.x,
+          y2: foot.y + inside * u.y,
+          color,
+          label: chordLabel,
+          dashed: true,
+        };
+  const reach = halfChord(contactRadius, offset);
+  if (reach === undefined) return { chord, contacts: [] };
+  const limb = rStar / contactRadius;
   return {
-    lines: [planetChord, moonChord].filter((line): line is SceneLine => Boolean(line)),
-    planetChord,
-    moonChord,
+    chord,
+    contacts: [
+      { x: limb * (foot.x - reach * u.x), y: limb * (foot.y - reach * u.y), color, label: contactLabel },
+      { x: limb * (foot.x + reach * u.x), y: limb * (foot.y + reach * u.y), color },
+    ],
   };
 }
 
-function contactPointsForChord(chord: SceneLine | undefined, label: string, color: string): ScenePoint[] {
-  if (!chord) return [];
-  return [
-    { x: chord.x1, y: chord.y1, color, label },
-    { x: chord.x2, y: chord.y2, color },
+export function sceneTransitPaths(
+  params: BrowserScenarioDraft,
+  step: SimulationFrame,
+  planet: RenderOcculterGeometry | undefined,
+  moon: RenderOcculterGeometry | undefined,
+): { lines: SceneLine[]; points: ScenePoint[] } {
+  const frames = step.renderSignals.orbitFrames;
+  const paths = [
+    transitPath(planet, frames.planetSkyVelocity, params.star.r, {
+      chordLabel: "planet chord",
+      contactLabel: "P contact",
+      color: "#8ecae6",
+    }),
+    transitPath(moon, frames.moonSkyVelocity, params.star.r, {
+      chordLabel: "moon chord",
+      contactLabel: "M contact",
+      color: "#adb5bd",
+    }),
   ];
-}
-
-export function sceneChordContactPoints(chords: SceneChordLines): ScenePoint[] {
-  return [
-    ...contactPointsForChord(chords.planetChord, "P contact", "#8ecae6"),
-    ...contactPointsForChord(chords.moonChord, "M contact", "#adb5bd"),
-  ];
+  return {
+    lines: paths.flatMap((path) => (path.chord ? [path.chord] : [])),
+    points: paths.flatMap((path) => path.contacts),
+  };
 }
 
 export function sceneOccultedPatchBadges(

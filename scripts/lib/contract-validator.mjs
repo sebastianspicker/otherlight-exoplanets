@@ -1,5 +1,6 @@
 /* global URL */
 /** Validates contract documents against the repository's supported schema subset. */
+import { assertSupportedSchema } from "./contract-schema-keywords.mjs";
 import {
   validateArray,
   validateCombinators,
@@ -20,6 +21,7 @@ export class ContractValidator {
       if (!object(schema) || schema.$schema !== draft || typeof schema.$id !== "string")
         throw new Error(`${name} must declare Draft 2020-12 and a $id.`);
       this.refs(schema, schema.$id, name);
+      assertSupportedSchema(schema, name);
     }
   }
 

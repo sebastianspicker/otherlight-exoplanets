@@ -12,7 +12,9 @@ export function solveTransitEventExact(args: ExactTransitSolveArgs): TransitEven
   const contactRadius = rStar + rBody;
   const center = findTransitCenter({ linear, tObsSec, rSum: contactRadius, periodSec, sampleAt });
   if (center.centerSec === undefined) {
-    return fallback(linear, center.validityFlags, center.iterations);
+    // The estimate only seeds the search. Without a front-side crossing within half a period there is no
+    // event: a moon that crosses on one orbit can miss the star on the next.
+    return { ...fallback(linear, center.validityFlags, center.iterations), event: undefined };
   }
 
   const seedSec = center.observedContact < 0 ? tObsSec : center.centerSec;

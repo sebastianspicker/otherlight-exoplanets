@@ -11,5 +11,6 @@ struct OtherlightMacApp: App {
     }
     .defaultSize(width: 1_280, height: 800)
     .windowResizability(.contentMinSize)
+    .commands { WorkspaceCommands() }
   }
 }

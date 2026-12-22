@@ -5,10 +5,12 @@ import TransitCore
 
 /// Loads the optional bundled catalog without making session startup depend on it.
 enum BundledRealSystems {
-  /// Lists selectable catalog entries while treating an unavailable bundle as empty.
-  static var labels: [(String, String)] {
-    snapshot?.systems.map { ($0.id, $0.label) } ?? []
-  }
+  /// Lists selectable catalog entries while treating an unavailable bundle as empty. An entry whose
+  /// listed inclination would miss the star says that it is shown edge-on.
+  static let labels: [(String, String)] =
+    snapshot?.systems.map {
+      ($0.id, RealSystemSnapshotImport.isShownEdgeOn($0) ? "\($0.label), shown edge-on" : $0.label)
+    } ?? []
 
   /// Imports one selected bundled entry or reports why it cannot be used.
   static func scenario(id: String) throws -> EducationScenarioV4 {

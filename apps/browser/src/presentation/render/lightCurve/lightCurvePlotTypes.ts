@@ -2,17 +2,14 @@
  * Defines the light-curve plot options, samples, and overlay types.
  */
 export type LightCurvePlotOptions = {
-  xMode?: "index" | "time";
-  yScaleMode?: "robust" | "minmax";
   yQuantiles?: { lo: number; hi: number };
   yPadFrac?: number;
   manualYRange?: { lo: number; hi: number };
   showUnityBaseline?: boolean;
-  showMeanLine?: boolean;
   title?: string;
   trackingMode?: "fixed" | "dynamic" | "live";
-  dynamicWindowSec?: number;
-  dynamicWindowSamples?: number;
+  /** Samples the live view shows; a time window would hold very different counts at each speed. */
+  liveWindowSamples?: number;
 };
 
 export type ResolvedLightCurvePlotOptions = Omit<Required<LightCurvePlotOptions>, "manualYRange"> & {
@@ -20,7 +17,7 @@ export type ResolvedLightCurvePlotOptions = Omit<Required<LightCurvePlotOptions>
 };
 
 export type LightCurveSample = {
-  t?: number;
+  t: number;
   flux: number;
 };
 
@@ -81,9 +78,4 @@ export type LightCurveHistoryState = {
   flux: number[];
   t: number[];
   startIndex: number;
-  finiteTimeCount: number;
-  earliestFiniteTime: number;
-  earliestFiniteTimeIndex: number;
-  latestFiniteTime: number;
-  latestFiniteTimeIndex: number;
 };

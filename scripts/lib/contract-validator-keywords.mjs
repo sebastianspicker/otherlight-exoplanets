@@ -245,7 +245,7 @@ function validateDateTime(validator, schema, value, location) {
   return valid || validator.fail(location, "is not a date-time");
 }
 
-export function matchesType(type, value) {
+function matchesType(type, value) {
   switch (type) {
     case "object":
       return object(value);

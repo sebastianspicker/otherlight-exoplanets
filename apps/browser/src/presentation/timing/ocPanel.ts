@@ -14,7 +14,7 @@ import {
 } from "./ocPlot";
 import {
   formatTransitHistorySummary,
-  resetTransitHistoryState,
+  clearTransitHistoryState,
   type TransitHistoryState,
 } from "../../application/runtime/transitHistory";
 import type { BrowserScenarioDraft } from "../../domain/model/types";
@@ -45,6 +45,8 @@ type BootstrapOcPanelDeps = {
   state: BootstrapOcPanelState;
   warnEl: HTMLElement | null | undefined;
   getSuccessMessage: () => string;
+  setStatus: (message: string) => void;
+  getTimeSec: () => number;
   signal?: AbortSignal;
 };
 
@@ -52,7 +54,7 @@ export function createBootstrapOcPanelController(deps: BootstrapOcPanelDeps): {
   renderOcPanel: () => void;
   wireOcControls: () => void;
 } {
-  const { refs, state, warnEl, getSuccessMessage, signal } = deps;
+  const { refs, state, warnEl, getSuccessMessage, setStatus, getTimeSec, signal } = deps;
   const {
     ocBodySelect,
     ocCanvas,
@@ -171,7 +173,7 @@ export function createBootstrapOcPanelController(deps: BootstrapOcPanelDeps): {
         if (state.transitHistory.planet.events.length > 0 || state.transitHistory.moon.events.length > 0) {
           clearedHistory = cloneHistory(state.transitHistory);
         }
-        state.transitHistory = resetTransitHistoryState(state.transitHistory);
+        state.transitHistory = clearTransitHistoryState(state.transitHistory, getTimeSec());
         postClearHistory = state.transitHistory;
         if (timingHistoryVal) {
           timingHistoryVal.textContent = formatTransitHistorySummary(state.transitHistory);
@@ -194,6 +196,9 @@ export function createBootstrapOcPanelController(deps: BootstrapOcPanelDeps): {
         if (timingHistoryVal)
           timingHistoryVal.textContent = formatTransitHistorySummary(state.transitHistory);
         renderOcPanel();
+        // The button that had the focus is gone; Clear is its neighbour and the opposite action.
+        ocClearBtn?.focus();
+        setStatus("O-C history restored.");
       },
       listenerOptions,
     );

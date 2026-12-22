@@ -1,5 +1,7 @@
 /** Resolves the projected oblate silhouette of a planet or moon for photometry and rendering. */
+import { clamp01 } from "../../model/units";
 import type { BrowserRenderSignals } from "../frames";
+import type { VisibilityRing } from "./nativePhotometryTypes";
 import type { NativeBodyState } from "./nativeSnapshot";
 import type { EducationScenarioV4 } from "./types";
 
@@ -44,7 +46,18 @@ export const oblateSilhouetteForBody = (
   return { rx: re, ry: re * (1 - f), angle: finiteAngleOrZero(body.source.shape?.angle) };
 };
 
-/** Appends the render occulter of a body: an ellipse for an oblate silhouette, else its circle. */
+// Ring radii are metres in the body frame, the same unit as sky-plane coordinates; a fully
+// transparent ring is dropped so the circle-only fast paths still apply. Only planet rings block light.
+export const visibilityRingForBody = (body: NativeBodyState): VisibilityRing | undefined => {
+  const rings = body.kind === "planet" ? body.source.rings : undefined;
+  if (!rings) return undefined;
+  const opacity = Number.isFinite(rings.opacity) ? clamp01(rings.opacity as number) : 1;
+  const rInner = Number.isFinite(rings.innerRadius) ? Math.max(0, rings.innerRadius) : 0;
+  if (!(opacity > 0 && Number.isFinite(rings.outerRadius) && rings.outerRadius > rInner)) return undefined;
+  return { rInner, rOuter: rings.outerRadius, inc: rings.inclination, angle: rings.positionAngle, opacity };
+};
+
+/** Appends the render occulters of a body: its silhouette (ellipse or circle), then its ring. */
 export const appendBodyOcculter = (
   out: BrowserRenderSignals["occulterGeometry"],
   config: EducationScenarioV4,
@@ -56,4 +69,16 @@ export const appendBodyOcculter = (
   const silhouette = oblateSilhouetteForBody(config, body);
   if (silhouette) out.push({ body: label, kind: "ellipse", center, ...silhouette });
   else out.push({ body: label, kind: "circle", center, radius: body.r });
+  const ring = visibilityRingForBody(body);
+  if (!ring) return;
+  out.push({
+    body: label,
+    kind: "ring",
+    center,
+    innerRadius: ring.rInner,
+    outerRadius: ring.rOuter,
+    inclination: ring.inc ?? 0,
+    angle: ring.angle ?? 0,
+    opacity: ring.opacity,
+  });
 };

@@ -65,6 +65,8 @@ const updateDetrendHistory = (
     (sample) =>
       Number.isFinite(sample.tSec) &&
       Number.isFinite(sample.flux) &&
+      // After a jump back in time the later samples are not history yet.
+      sample.tSec <= args.tSec &&
       args.tSec - sample.tSec <= args.windowSec,
   );
   history.push({ tSec: args.tSec, flux: args.flux });

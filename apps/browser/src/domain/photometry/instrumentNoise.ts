@@ -33,7 +33,6 @@ import { applyElectronNoise } from "./instrumentNoiseElectronNoise";
 import {
   clampMeasuredFlux,
   finiteNoiseOutputOrFallback,
-  maybeResetOnTimeJump,
   measuredFluxBeforeElectronNoise,
   updateNoiseMemoryFlags,
 } from "./instrumentNoiseRuntime";
@@ -99,12 +98,6 @@ export function applyInstrumentNoiseAndSystematics(args: {
   dtSec?: number; // if omitted we infer from state.lastT
   cfg?: InstrumentNoiseSystematicsParams;
   state: InstrumentNoiseState;
-  /**
-   * Optional: reset state if the time axis jumps (e.g. reset/seek).
-   * - true: reset on backward time jumps (t < lastT).
-   * - object: can also request RNG reset for reproducible restarts.
-   */
-  resetOnTimeJump?: boolean | { enabled?: boolean; resetRng?: boolean };
 }): number {
   const cfg = args.cfg;
   // Contract: no cfg or disabled => strict no-op, no state mutation.
@@ -116,12 +109,6 @@ export function applyInstrumentNoiseAndSystematics(args: {
   if (!Number.isFinite(fluxIn) || !Number.isFinite(t)) return fluxIn;
 
   const state = args.state;
-  maybeResetOnTimeJump({
-    tSec: t,
-    resetOnTimeJump: args.resetOnTimeJump,
-    state,
-    resetState: resetInstrumentNoiseState,
-  });
 
   const correlatedEnabled = Boolean(cfg.correlatedNoise?.enabled);
   const tempEnabled = Boolean(cfg.trends?.enabled && cfg.trends.temperature?.enabled);

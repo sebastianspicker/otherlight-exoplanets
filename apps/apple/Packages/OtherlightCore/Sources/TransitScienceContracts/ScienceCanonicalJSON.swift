@@ -30,7 +30,7 @@ public enum ScienceCanonicalJSON {
     "[\(vector.values.map(number).joined(separator: ","))]"
   }
   /// Escapes a string using JSON serialization so control characters retain JSON semantics.
-  private static func string(_ value: String) -> String {
+  static func string(_ value: String) -> String {
     var rendered = "\""
     for scalar in value.unicodeScalars {
       switch scalar.value {
@@ -48,7 +48,7 @@ public enum ScienceCanonicalJSON {
     return rendered + "\""
   }
   /// Formats finite doubles without locale effects or noncanonical exponential zeroes.
-  private static func number(_ value: Double) -> String {
+  static func number(_ value: Double) -> String {
     precondition(value.isFinite)
     if value == 0 { return "0" }
     let absolute = abs(value)

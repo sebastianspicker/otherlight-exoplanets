@@ -179,9 +179,8 @@ struct OtherlightWorkspacePayload: Codable, Equatable, Sendable {
 extension GuidedLabWorkspace {
   /// Keeps persisted guided-lab constraints explicit and independently checkable.
   fileprivate var isValid: Bool {
-    guard LessonCatalog.lessons.contains(where: { $0.id == learning.lessonID }) else {
-      return false
-    }
+    // The Browser has lessons this app lacks; their ids are kept and written back.
+    guard ProductContext.isStableIdentifier(learning.lessonID) else { return false }
     guard learning.stepIndex >= 0, (learning.phaseIndex ?? 0) >= 0 else { return false }
     guard learning.passedStepIDs.allSatisfy(ProductContext.isStableIdentifier),
       Set(learning.passedStepIDs).count == learning.passedStepIDs.count

@@ -35,10 +35,6 @@ function appShellInnerHtml(baseUrl = import.meta.env.BASE_URL): string {
         <div data-product-profile="education">
           ${renderObservatoryHeading()}
           <div class="mainGrid">
-            <nav class="workspace-jumps" aria-label="Workspace sections">
-              <a href="#simulationEvidence">View figures</a>
-              <a href="#modelControls">Adjust model</a>
-            </nav>
             <div id="simulationEvidence" class="mainLeft" tabindex="-1">
               ${renderVisualizationTemplate()}
             </div>

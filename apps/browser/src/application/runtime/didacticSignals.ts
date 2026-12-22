@@ -25,6 +25,7 @@ function didacticStepFromFrame(frame: SimulationFrame): StepResult {
 export function currentDidacticSignals(
   params: BrowserScenarioDraft,
   frame: SimulationFrame,
+  options: { skyHidden?: boolean } = {},
 ): DidacticSignals | undefined {
-  return computeDidacticSignals(params, didacticStepFromFrame(frame));
+  return computeDidacticSignals(params, didacticStepFromFrame(frame), options);
 }

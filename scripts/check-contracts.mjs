@@ -6,6 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { ContractValidator } from "./lib/contract-validator.mjs";
+import { checkNativeProvenance } from "./lib/native-provenance.mjs";
 import { validateScienceV6Semantics } from "./lib/v6-semantics.mjs";
 import { runV4ContractCases } from "./lib/v4-contract-cases.mjs";
 import { runV5ContractCases } from "./lib/v5-contract-cases.mjs";
@@ -63,6 +64,7 @@ async function main() {
   runV5ContractCases(corpus);
   runV6ContractCases(corpus);
   runV7ContractCases(corpus);
+  await checkNativeProvenance(root);
   process.stdout.write(
     `Validated ${corpus.schemaCount} Draft 2020-12 schemas and ${corpus.documentCount} contract JSON files.\n`,
   );

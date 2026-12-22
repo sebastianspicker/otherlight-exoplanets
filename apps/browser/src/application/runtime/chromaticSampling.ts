@@ -2,8 +2,13 @@
 import { cloneParams } from "../../domain/model/clone";
 import type { BrowserScenarioDraft } from "../../domain/model/types";
 import { resolveWeightedPhotometryBands } from "../../domain/simulation/v4/nativePhotometry";
-import { createSimulationV4, type EducationScenarioV4 } from "../../domain/simulation/v4";
+import {
+  createSimulationV4,
+  sampleFluxComponents,
+  type EducationScenarioV4,
+} from "../../domain/simulation/v4";
 import { toPreviewScenarioV4 } from "../browserScenarioAdapter";
+import { displayFluxValueForConfig } from "../../domain/simulation/v4/binaryBaseline";
 export type BandConfiguration = { label: string; configuration: EducationScenarioV4 };
 export type BandSamples = { label: string; samples: Array<{ t: number; flux: number }> };
 type BandVariantSystem = { label: string; system: BrowserScenarioDraft };
@@ -67,17 +72,15 @@ export function buildBandConfigurations(system: BrowserScenarioDraft): BandConfi
 export function createBandSamplingService(configurations: BandConfiguration[]) {
   const bands = configurations.map(({ label, configuration }) => ({
     label,
+    configuration,
     runtime: createSimulationV4(configuration, {}),
   }));
   return (times: number[]): BandSamples[] =>
-    bands.map(({ label, runtime }) => ({
+    bands.map(({ label, configuration, runtime }) => ({
       label,
-      samples: times.map((t) => {
-        const step = runtime.step(t);
-        const flux = Number.isFinite(step.debug?.displayFluxValue)
-          ? (step.debug!.displayFluxValue as number)
-          : step.flux.total;
-        return { t, flux };
-      }),
+      samples: times.map((t) => ({
+        t,
+        flux: displayFluxValueForConfig(configuration, sampleFluxComponents(runtime, t).total),
+      })),
     }));
 }

@@ -10,19 +10,21 @@ type BootstrapViewControlDeps = {
   refs: UiRefs;
   renderer: Canvas2DRenderer;
   plot: LightCurvePlot;
+  /** Requests a repaint; a paused view draws no frame of its own. */
+  invalidate: () => void;
   signal?: AbortSignal;
 };
 
 type ListenerOptions = AddEventListenerOptions | undefined;
 
 export function wireBootstrapViewControls(deps: BootstrapViewControlDeps): void {
-  const { refs, renderer, plot, signal } = deps;
+  const { refs, renderer, plot, invalidate, signal } = deps;
   const listenerOptions = signal ? { signal } : undefined;
 
   wireTimeSpeedControls(refs, listenerOptions);
   wirePlotTrackingMode(refs, plot, listenerOptions);
   wireManualZoomControls(refs, renderer, listenerOptions);
-  wireZoomButtons(refs, renderer, listenerOptions);
+  wireZoomButtons(refs, renderer, invalidate, listenerOptions);
   wireAutoFitControl(refs, renderer, listenerOptions);
 }
 
@@ -37,8 +39,8 @@ function syncZoomReadout(refs: UiRefs, renderer: Canvas2DRenderer): void {
 }
 
 function applyZoomMultiplier(refs: UiRefs, renderer: Canvas2DRenderer, next: number): void {
+  // The multiplier scales the current fit; refitting here would jump to the bodies' present extent.
   renderer.setZoomMultiplier(next);
-  renderer.invalidateSceneScale();
   syncZoomReadout(refs, renderer);
 }
 
@@ -99,29 +101,30 @@ function wireManualZoomControls(
   }
 }
 
-function wireZoomButtons(refs: UiRefs, renderer: Canvas2DRenderer, listenerOptions: ListenerOptions): void {
+function wireZoomButtons(
+  refs: UiRefs,
+  renderer: Canvas2DRenderer,
+  invalidate: () => void,
+  listenerOptions: ListenerOptions,
+): void {
+  const zoomTo = (next: () => number) => (): void => {
+    if (!refs.viewZoomEnabled?.checked) return;
+    applyZoomMultiplier(refs, renderer, next());
+    invalidate();
+  };
   refs.btnZoomOut?.addEventListener(
     "click",
-    () => {
-      if (!refs.viewZoomEnabled?.checked) return;
-      applyZoomMultiplier(refs, renderer, renderer.getZoomMultiplier() / 1.5);
-    },
+    zoomTo(() => renderer.getZoomMultiplier() / 1.5),
     listenerOptions,
   );
   refs.btnZoomIn?.addEventListener(
     "click",
-    () => {
-      if (!refs.viewZoomEnabled?.checked) return;
-      applyZoomMultiplier(refs, renderer, renderer.getZoomMultiplier() * 1.5);
-    },
+    zoomTo(() => renderer.getZoomMultiplier() * 1.5),
     listenerOptions,
   );
   refs.btnZoomReset?.addEventListener(
     "click",
-    () => {
-      if (!refs.viewZoomEnabled?.checked) return;
-      applyZoomMultiplier(refs, renderer, 1);
-    },
+    zoomTo(() => 1),
     listenerOptions,
   );
 }

@@ -49,6 +49,10 @@ final class EducationSession {
   var draftMoonPhaseReflectedModel: PhaseCurve.ReflectedModel
   var draftMoonPhaseThermalModel: PhaseCurve.ThermalModel
   var draftValidationErrors: [DraftField: String] = [:]
+  /// The draft text as of the last reset or accepted Apply.
+  var appliedDraft: EducationDraftPolicy.Values
+  /// The answers as of the last saved or opened workspace.
+  var savedAnswers = LearnerAnswers()
   var sampleCount = 160
   var frame: PresentationFrame?
   var displayState: DisplayState = .loading
@@ -78,6 +82,10 @@ final class EducationSession {
   var preservedPassedStepIDs: [String]?
   var preservedLearningStepIndex = 0
   var preservedLearningPhaseIndex: Int?
+  /// A restored lesson id this app lacks, and the restored product mode. Both are written back on
+  /// save until the learner navigates.
+  var keptLessonID: String?
+  var keptSection: WorkspaceSection?
   var simulationTimeSeconds: Double
   var hasStarted = false
   var seriesRevision = 0
@@ -95,6 +103,7 @@ final class EducationSession {
   /// Seeds editable text and playback time from the default scenario without starting work.
   init() {
     let draft = EducationDraftPolicy.values(for: ScenarioCatalog.default)
+    appliedDraft = draft
     draftPlanetRadiusMetres = draft.planet
     draftMoonRadiusMetres = draft.moon
     draftMoonPhaseRadians = draft.phase

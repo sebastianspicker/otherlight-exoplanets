@@ -58,10 +58,19 @@ public enum AccessibleSummary {
   public static func scene(_ snapshot: SceneSnapshot) -> String {
     let bodies = snapshot.skyPoints.map(\.body).joined(separator: ", ")
     return
-      "Time \(snapshot.timeSeconds) seconds. Bodies: \(bodies). Flux \(String(format: "%.6f", snapshot.flux))."
+      "Time \(String(format: "%.0f", snapshot.timeSeconds)) seconds. Bodies: \(bodies). Flux \(String(format: "%.6f", snapshot.flux))."
   }
-  /// Summarizes the number of light-curve samples for assistive technologies.
+  /// Summarizes the light curve's samples, time span and depth for assistive technologies.
   public static func plot(_ snapshot: PlotSnapshot) -> String {
-    "Light curve with \(snapshot.points.count) samples."
+    let count = "Light curve with \(snapshot.points.count) samples"
+    let times = snapshot.points.map(\.timeSeconds)
+    let fluxes = snapshot.points.map(\.flux)
+    guard let start = times.min(), let end = times.max(), let low = fluxes.min(),
+      let high = fluxes.max(), high > 0
+    else { return "\(count)." }
+    return count
+      + String(
+        format: " from %.0f to %.0f seconds, depth %.2f per cent.", start, end,
+        (high - low) / high * 100)
   }
 }

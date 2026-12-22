@@ -50,7 +50,7 @@ export function wireBootstrapProfile(args: BootstrapProfileArgs): BootstrapProfi
     args.setStatus(
       profile === "scientific"
         ? isGitHubPages
-          ? "Scientific workspace selected. V5 jobs are unavailable on GitHub Pages; run the local loopback service to use them."
+          ? "Scientific workspace selected. V5 jobs are unavailable on GitHub Pages; they need Otherlight and its science service on your own computer."
           : "Scientific workspace selected. V4 education execution is paused; check the local V5 backend."
         : "Education workspace selected. Interactive V4 preview is ready.",
     );

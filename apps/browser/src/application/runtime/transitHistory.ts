@@ -24,6 +24,8 @@ export type TransitHistoryState = {
   maxEvents: number;
   planet: TransitHistorySeries;
   moon: TransitHistorySeries;
+  /** Transits centred up to here were cleared by hand; later frames of the same transit must not add them again. */
+  clearedUpToSec?: number;
 };
 
 function emptySeries(): TransitHistorySeries {
@@ -68,7 +70,15 @@ function recomputeOcStats(series: TransitHistorySeries): void {
 
 const SHOWN_EVENT_FIELDS = ["centerSec", "ocSec", "durationSec", "ingressSec", "egressSec"] as const;
 
-function appendOrUpdateEvent(args: {
+/** Smaller changes are rounding of the event solver, which differs a little from frame to frame. */
+const SHOWN_CHANGE_SEC = 1e-3;
+
+const movedVisibly = (before: number | undefined, after: number | undefined): boolean =>
+  before === undefined || after === undefined
+    ? before !== after
+    : Math.abs(after - before) > SHOWN_CHANGE_SEC;
+
+type EventCandidate = {
   series: TransitHistorySeries;
   maxEvents: number;
   tNowSec: number;
@@ -79,18 +89,27 @@ function appendOrUpdateEvent(args: {
   ingressSec?: number;
   egressSec?: number;
   exact: boolean;
-}): boolean {
+  clearedUpToSec?: number;
+};
+
+/** A straight-line extrapolation is only a transit while the body is inside its own chord. */
+function isInsideChord({ tNowSec, ingressSec = Infinity, egressSec = -Infinity }: EventCandidate): boolean {
+  return tNowSec >= ingressSec && tNowSec <= egressSec;
+}
+
+/** The centre of an event that has happened by now and was not cleared by hand. */
+function recordableCentreSec(args: EventCandidate): number | undefined {
   const centerSec = finiteOrUndefined(args.centerSec);
-  if (centerSec === undefined) return false;
-  if (centerSec > args.tNowSec + 1e-9) return false;
-  // A straight-line extrapolation is only a transit while the body is inside its own chord.
+  if (centerSec === undefined || centerSec <= (args.clearedUpToSec ?? -Infinity)) return undefined;
+  if (centerSec > args.tNowSec + 1e-9) return undefined;
   // shortcut: a frame step longer than half the chord (max speed, dropped frames) can skip a
   // linear-mode transit; keep the nearest post-egress estimate if fast playback needs it.
-  if (
-    !args.exact &&
-    !(args.tNowSec >= (args.ingressSec ?? Infinity) && args.tNowSec <= (args.egressSec ?? -Infinity))
-  )
-    return false;
+  return args.exact || isInsideChord(args) ? centerSec : undefined;
+}
+
+function appendOrUpdateEvent(args: EventCandidate): boolean {
+  const centerSec = recordableCentreSec(args);
+  if (centerSec === undefined) return false;
 
   const window = dedupeWindowSec(args.periodSec);
   const idx = args.series.events.findIndex((e) => Math.abs(e.centerSec - centerSec) <= window);
@@ -105,10 +124,11 @@ function appendOrUpdateEvent(args: {
 
   if (idx >= 0) {
     const previous = args.series.events[idx]!;
+    // Re-render only when a shown value moved (linear-mode estimates do inside the chord).
+    if (!SHOWN_EVENT_FIELDS.some((key) => movedVisibly(previous[key], row[key]))) return false;
     args.series.events[idx] = row;
     recomputeOcStats(args.series);
-    // Re-render only when a shown value moved (linear-mode estimates do inside the chord).
-    return SHOWN_EVENT_FIELDS.some((key) => previous[key] !== row[key]);
+    return true;
   }
 
   args.series.events.push(row);
@@ -132,6 +152,11 @@ export function resetTransitHistoryState(state: TransitHistoryState): TransitHis
   return createTransitHistoryState(state.maxEvents);
 }
 
+/** An empty history that also ignores the transits up to now, for the learner's own "Clear history". */
+export function clearTransitHistoryState(state: TransitHistoryState, nowSec: number): TransitHistoryState {
+  return { ...createTransitHistoryState(state.maxEvents), clearedUpToSec: nowSec };
+}
+
 export function updateTransitHistoryFromStep(args: {
   state: TransitHistoryState;
   step: SimulationFrame;
@@ -140,6 +165,8 @@ export function updateTransitHistoryFromStep(args: {
 }): boolean {
   const { state, step, system, tNowSec } = args;
   const timing = step.timing;
+  // Going back before the cleared stretch starts it again.
+  if (state.clearedUpToSec !== undefined && tNowSec < state.clearedUpToSec) delete state.clearedUpToSec;
   if (!timing) return false;
 
   let changed = false;
@@ -155,6 +182,7 @@ export function updateTransitHistoryFromStep(args: {
       ingressSec: timing.planetIngressSec,
       egressSec: timing.planetEgressSec,
       exact: step.debug?.eventTimingSolvePlanet?.status === "exact",
+      clearedUpToSec: state.clearedUpToSec,
     }) || changed;
 
   changed =
@@ -169,6 +197,7 @@ export function updateTransitHistoryFromStep(args: {
       ingressSec: timing.moonIngressSec,
       egressSec: timing.moonEgressSec,
       exact: step.debug?.eventTimingSolveMoon?.status === "exact",
+      clearedUpToSec: state.clearedUpToSec,
     }) || changed;
 
   return changed;

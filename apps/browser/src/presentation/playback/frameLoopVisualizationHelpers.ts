@@ -3,7 +3,7 @@
  */
 import type { FixedPreviewKey, FixedPreviewPresentation } from "./fixedPreviewCache";
 import type { ChromaticOverlay } from "./chromaticOverlay";
-import type { SimulationFrame } from "../../domain/simulation/frames";
+import type { FluxComponents, SimulationFrame } from "../../domain/simulation/frames";
 import type { Canvas2DRenderer } from "../render/sky/canvas2d";
 import type { LightCurvePlot } from "../render/lightCurve/lightCurvePlot";
 import type {
@@ -123,10 +123,9 @@ export function resolveDisplayFlux(
   return fallback;
 }
 
-export function pushFinitePlotSample(plot: LightCurvePlot, flux: number, tSec: number): boolean {
-  if (!Number.isFinite(flux)) return false;
+/** Adds a sample; a non-finite flux reaches the plot as an observing gap. */
+export function pushPlotSample(plot: LightCurvePlot, flux: number, tSec: number): void {
   plot.push(flux, tSec);
-  return true;
 }
 
 export function displayFluxFromStep(step: SimulationFrame, displayFluxScale: number): number {
@@ -148,17 +147,16 @@ function pushMeasuredHistorySample(
   tSec: number,
   measuredFlux: number | undefined,
 ): void {
-  if (Number.isFinite(measuredFlux)) {
-    pushHistoryPoint(state.measuredHistory, { t: tSec, flux: measuredFlux as number });
-  }
+  // Undefined means "not sampled"; NaN is an observing gap and stays in the history as one.
+  if (measuredFlux !== undefined) pushHistoryPoint(state.measuredHistory, { t: tSec, flux: measuredFlux });
 }
 
 function pushComponentHistorySamples(
   state: FrameLoopVisualizationState,
-  components: SimulationFrame["renderSignals"]["fluxComponents"],
+  components: FluxComponents,
   tSec: number,
 ): void {
-  const [baseline, transit, scatter] = componentFluxes(components);
+  const [baseline, transit, scatter] = componentFluxes(components, state.displayFluxScale);
   pushHistoryPoint(state.componentBaselineHistory, { t: tSec, flux: baseline });
   pushHistoryPoint(state.componentTransitHistory, { t: tSec, flux: transit });
   pushHistoryPoint(state.componentScatterHistory, { t: tSec, flux: scatter });

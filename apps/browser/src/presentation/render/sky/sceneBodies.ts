@@ -2,129 +2,67 @@
  * Draws bodies and their occlusion hints.
  */
 import { PLATE_INK } from "../canvas/figureInk";
-import { clamp, toFinitePositiveOr } from "../../../domain/model/units";
+import { toFinitePositiveOr } from "../../../domain/model/units";
+import type { RenderOcculterGeometry } from "../../../domain/simulation/frames";
 
 import type { ScratchPoint, ToPxInto } from "./sceneTypes";
 
-function drawBodyDisk(args: {
+type SilhouetteGeometry = Extract<RenderOcculterGeometry, { kind: "circle" | "ellipse" }>;
+
+type BodyDrawArgs = {
   ctx: CanvasRenderingContext2D;
   toPxInto: ToPxInto;
   scratchPoint: ScratchPoint;
   pixelsPerUnit: number;
-  x: number;
-  y: number;
-  r: number;
-  z: number;
-  baseColor: string;
-  opaque?: boolean;
-}): void {
-  const { ctx, toPxInto, scratchPoint, pixelsPerUnit, x, y, r, z, baseColor } = args;
-  const p = toPxInto(x, y, scratchPoint);
-  const rr = toFinitePositiveOr(r, 1e-6) * pixelsPerUnit;
-  const shade = clamp(0.35 + 0.65 * (1 / (1 + Math.abs(z) * 0.002)), 0.25, 1);
-
-  ctx.save();
-  ctx.globalAlpha = args.opaque ? 1 : shade;
-  ctx.beginPath();
-  ctx.arc(p.x, p.y, rr, 0, Math.PI * 2);
-  ctx.fillStyle = baseColor;
-  ctx.fill();
-  ctx.restore();
-}
-
-export function drawBodyWithOcclusionHint(args: {
-  ctx: CanvasRenderingContext2D;
-  toPxInto: ToPxInto;
-  scratchPoint: ScratchPoint;
-  pixelsPerUnit: number;
-  x: number;
-  y: number;
-  rBody: number;
-  zBody: number;
+  geometry: SilhouetteGeometry;
   rStar: number;
-  baseColor: string;
-}): void {
-  const { ctx, toPxInto, scratchPoint, pixelsPerUnit, x, y, rBody, zBody, rStar, baseColor } = args;
+};
 
-  const transitSilhouette = zBody >= 0 && Math.hypot(x, y) < rStar + rBody;
-  drawBodyDisk({
-    ctx,
-    toPxInto,
-    scratchPoint,
-    pixelsPerUnit,
-    x,
-    y,
-    r: rBody,
-    z: zBody,
-    baseColor: transitSilhouette ? PLATE_INK.sky : baseColor,
-    opaque: transitSilhouette,
-  });
+const semiAxes = (geometry: SilhouetteGeometry): { rx: number; ry: number; angle: number } =>
+  geometry.kind === "circle" ? { rx: geometry.radius, ry: geometry.radius, angle: 0 } : geometry;
 
-  const behindStarPlane = zBody < 0;
-  const centerInsideStarDisk = Math.hypot(x, y) < toFinitePositiveOr(rStar, 1);
-  if (!(behindStarPlane && centerInsideStarDisk)) return;
-
-  const p = toPxInto(x, y, scratchPoint);
-  const radiusPx = toFinitePositiveOr(rBody, 1e-6) * pixelsPerUnit;
-
-  ctx.save();
-  ctx.globalAlpha = 0.6;
-  ctx.strokeStyle = "rgba(255,255,255,0.70)";
-  ctx.lineWidth = 1;
-  ctx.setLineDash([4, 4]);
-  ctx.beginPath();
-  ctx.arc(p.x, p.y, radiusPx, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.restore();
-}
-
-export function drawEllipseBodyWithOcclusionHint(args: {
-  ctx: CanvasRenderingContext2D;
-  toPxInto: ToPxInto;
-  scratchPoint: ScratchPoint;
-  pixelsPerUnit: number;
-  x: number;
-  y: number;
-  rx: number;
-  ry: number;
-  angle: number;
-  zBody: number;
-  rStar: number;
-  baseColor: string;
-}): void {
-  const { ctx, toPxInto, scratchPoint, pixelsPerUnit, x, y, rx, ry, angle, zBody, rStar, baseColor } = args;
-  const p = toPxInto(x, y, scratchPoint);
+/** Adds the body outline to the current path. */
+function traceSilhouette(args: BodyDrawArgs): void {
+  const { ctx, toPxInto, scratchPoint, pixelsPerUnit, geometry } = args;
+  const { rx, ry, angle } = semiAxes(geometry);
+  const p = toPxInto(geometry.center.x, geometry.center.y, scratchPoint);
   const rxPx = toFinitePositiveOr(rx, 1e-6) * pixelsPerUnit;
   const ryPx = toFinitePositiveOr(ry, 1e-6) * pixelsPerUnit;
   // Canvas y points down; physics angles rotate the rx axis from +x toward +y (up).
-  const ang = Number.isFinite(angle) ? -angle : 0;
-  const shade = clamp(0.35 + 0.65 * (1 / (1 + Math.abs(zBody) * 0.002)), 0.25, 1);
-
-  ctx.save();
-  const transitSilhouette = zBody >= 0 && Math.hypot(x, y) < rStar + Math.max(rx, ry);
-  ctx.globalAlpha = transitSilhouette ? 1 : shade;
+  const rotation = Number.isFinite(angle) ? -angle : 0;
   ctx.beginPath();
-  ctx.ellipse(p.x, p.y, rxPx, ryPx, ang, 0, Math.PI * 2);
-  ctx.fillStyle = transitSilhouette ? PLATE_INK.sky : baseColor;
+  ctx.ellipse(p.x, p.y, rxPx, ryPx, rotation, 0, Math.PI * 2);
+}
+
+/** Fills the body: a dark silhouette while it covers the star, otherwise its own colour. */
+export function drawBody(args: BodyDrawArgs): void {
+  const { ctx, geometry, rStar } = args;
+  const { x, y, z } = geometry.center;
+  const { rx, ry } = semiAxes(geometry);
+  const transitSilhouette = z >= 0 && Math.hypot(x, y) < rStar + Math.max(rx, ry);
+  ctx.save();
+  traceSilhouette(args);
+  ctx.fillStyle = transitSilhouette ? PLATE_INK.sky : bodyColor(geometry.body);
   ctx.fill();
   ctx.restore();
+}
 
-  const behindStarPlane = zBody < 0;
-  const centerInsideStarDisk = Math.hypot(x, y) < toFinitePositiveOr(rStar, 1);
-  if (!(behindStarPlane && centerInsideStarDisk)) return;
-
+/** Dashed outline of a body hidden behind the star; drawn after the star, which would cover it. */
+export function drawOcclusionHint(args: BodyDrawArgs): void {
+  const { ctx, geometry, rStar } = args;
+  const { x, y, z } = geometry.center;
+  if (!(z < 0 && Math.hypot(x, y) < toFinitePositiveOr(rStar, 1))) return;
   ctx.save();
   ctx.globalAlpha = 0.6;
-  ctx.strokeStyle = "rgba(255,255,255,0.70)";
+  ctx.strokeStyle = PLATE_INK.sky;
   ctx.lineWidth = 1;
   ctx.setLineDash([4, 4]);
-  ctx.beginPath();
-  ctx.ellipse(p.x, p.y, rxPx, ryPx, ang, 0, Math.PI * 2);
+  traceSilhouette(args);
   ctx.stroke();
   ctx.restore();
 }
 
-export function bodyColor(body: "planet" | "moon" | "star"): string {
+function bodyColor(body: "planet" | "moon" | "star"): string {
   if (body === "star") return "#f5b04c";
   return body === "planet" ? "#4cc9f0" : "#b8c0cc";
 }

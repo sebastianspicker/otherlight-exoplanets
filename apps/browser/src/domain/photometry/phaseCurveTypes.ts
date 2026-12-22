@@ -6,10 +6,9 @@ import type { ReflectedPhaseModel, ThermalPhaseModel } from "./dayNightVisibilit
 /**
  * Phase-curve configuration (phenomenological).
  *
- * All flux amplitudes are in stellar baseline units (dimensionless):
- * - reflAmp: reflected-light amplitude knob (no automatic radius/albedo scaling).
- * - thermAmp: thermal emission amplitude knob (no automatic radius/temperature scaling).
- * - constant: additive constant floor in stellar units.
+ * With `physicalScaling` (the default) reflAmp is an albedo-like factor times (R_body / r)^2, and
+ * thermAmp and constant are flux ratios times (R_body / R_star)^2. Without it all three are plain
+ * stellar flux units.
  *
  * Backwards-compatibility:
  * - Fields mirror coretypes.PhaseCurveParams to keep JSON presets stable.

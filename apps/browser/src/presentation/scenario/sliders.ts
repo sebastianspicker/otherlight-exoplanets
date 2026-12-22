@@ -81,7 +81,9 @@ function createSliderRow(range: NumericInputRange): { row: HTMLDivElement; slide
   const name = document.createElement("div");
   name.className = "name";
   const meta = getParamUiMeta(range.input);
-  name.textContent = meta.unit ? `${meta.label} (${meta.unit})` : meta.label;
+  // Template labels already end in their unit, overridden ones do not.
+  const label = meta.label.replace(/\s*[[(][^\])]*[\])]\s*$/, "");
+  name.textContent = meta.unit ? `${label} (${meta.unit})` : meta.label;
 
   const slider = document.createElement("input");
   slider.type = "range";

@@ -142,6 +142,8 @@ export function wireBootstrapLightCurveActions(deps: BootstrapLightCurveActionDe
         summaryEl.textContent = `${summary.sampleCount} restored light-curve samples. The active series is ${plotMode?.value === "measured" ? "measured" : "physical"} flux.`;
       }
       setStatus("Light-curve history restored.");
+      // The undo button has just been hidden with the focus on it.
+      clearButton.focus();
       invalidate();
     },
     options,
@@ -155,8 +157,9 @@ export function wireBootstrapLightCurveActions(deps: BootstrapLightCurveActionDe
         setStatus("No light-curve samples are available to export.");
         return;
       }
-      downloadCsv(plot.buildCsv());
-      setStatus(`${snapshot.sampleCount} light-curve samples exported as CSV.`);
+      const series = plotMode?.value === "measured" ? "measured" : "physical";
+      downloadCsv(plot.buildCsv(), series);
+      setStatus(`${snapshot.sampleCount} samples of the ${series} flux exported as CSV.`);
     },
     options,
   );
@@ -172,7 +175,7 @@ function takeOverlayHistories(state: OverlayHistories): OverlayHistories {
   return taken;
 }
 
-function downloadCsv(csv: string): void {
+function downloadCsv(csv: string, series: "measured" | "physical"): void {
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-  downloadBlob(blob, "transit-light-curve.csv");
+  downloadBlob(blob, `transit-light-curve-${series}.csv`);
 }

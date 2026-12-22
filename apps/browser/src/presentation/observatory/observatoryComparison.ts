@@ -1,8 +1,9 @@
 /** Prepares a single-variable Education comparison without mutating accepted authoring state. */
 import { cloneParams } from "../../domain/model/clone";
+import { setPlanetRadius } from "../../domain/model/planetRadius";
 import { compareScenariosAtTime, interpretDidacticComparison } from "../../domain/education";
 import { toPreviewScenarioV4 } from "../../application/browserScenarioAdapter";
-import { createSimulationV4 } from "../../domain/simulation/v4";
+import { createSimulationV4, sampleFluxComponents } from "../../domain/simulation/v4";
 import { displayFluxValueForConfig } from "../../domain/simulation/v4/binaryBaseline";
 import type { BrowserScenarioDraft } from "../../domain/model/types";
 
@@ -18,7 +19,7 @@ export function readComparisonRadiusKm(text: string, minKm: number, maxKm: numbe
 
 export function prepareRadiusComparison(params: BrowserScenarioDraft, radiusKm: number, timeSec: number) {
   const alternate = cloneParams(params);
-  alternate.planet.r = radiusKm * 1000;
+  setPlanetRadius(alternate, radiusKm * 1000);
   const comparison = compareScenariosAtTime(params, alternate, timeSec);
   const visual = comparison.visual;
   const configs = [params, alternate].map((draft) => toPreviewScenarioV4(draft));
@@ -33,7 +34,10 @@ export function prepareRadiusComparison(params: BrowserScenarioDraft, radiusKm: 
       id: `radius-${index === 0 ? "a" : "b"}`,
       samples: Array.from({ length: 256 }, (_, sample) => {
         const t = timeSec - halfWindow + (2 * halfWindow * sample) / 255;
-        return { t, flux: displayFluxValueForConfig(configs[index], runtimes[index].step(t).flux.total) };
+        return {
+          t,
+          flux: displayFluxValueForConfig(configs[index], sampleFluxComponents(runtimes[index], t).total),
+        };
       }),
       label: `${index === 0 ? "A" : "B"} · ${((index === 0 ? params.planet.r : alternate.planet.r) / 1000).toLocaleString("en-US")} km`,
       color: index === 0 ? "#9ddcff" : "#f3cf87",

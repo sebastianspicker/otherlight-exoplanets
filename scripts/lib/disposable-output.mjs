@@ -4,7 +4,7 @@ import { lstat } from "node:fs/promises";
 import path from "node:path";
 
 /** Repository-relative directories that only ever hold generated demo output. */
-export const DISPOSABLE_DEMO_OUTPUTS = Object.freeze(["pages-dist", "dist/demo"]);
+const DISPOSABLE_DEMO_OUTPUTS = Object.freeze(["pages-dist", "dist/demo"]);
 
 /**
  * Resolves `requested` against the repository root and returns it only when it

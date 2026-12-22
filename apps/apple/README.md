@@ -175,9 +175,10 @@ outputs. Move existing outputs aside before a new attempt.
 
 The macOS target uses App Sandbox with user-selected read/write file access. The
 release verifier rejects a signed app that carries an outbound-network
-entitlement. The privacy manifest declares no collected data, no accessed API
-categories, no tracking, and no tracking domains; [PRIVACY.md](PRIVACY.md) holds
-the full data-handling policy.
+entitlement. The privacy manifest declares no collected data, no tracking, and no
+tracking domains, and one accessed API category: `UserDefaults` (reason
+`CA92.1`), which the app uses to remember the selected workspace section.
+[PRIVACY.md](PRIVACY.md) holds the full data-handling policy.
 
 ## Runtime work and retained memory
 

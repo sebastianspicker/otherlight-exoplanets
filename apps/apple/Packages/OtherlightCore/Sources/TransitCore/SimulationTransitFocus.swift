@@ -35,6 +35,15 @@ extension SimulationEngine {
     return scenario.epochSeconds + refined
   }
 
+  /// Returns the transiting body's closest front-of-star approach in stellar radii, or nil when it
+  /// does not overlap the star.
+  public static func impactParameter(for scenario: EducationScenarioV4) -> Double? {
+    let centre = estimatedTransitCentreSeconds(for: scenario)
+    let separation = frontSeparation(of: scenario)(centre - scenario.epochSeconds)
+    guard separation < contactDistance(of: scenario) else { return nil }
+    return separation / scenario.star.radiusMetres
+  }
+
   /// Sky-plane separation of the transiting body from the occulted star; infinite while behind it.
   private static func frontSeparation(of scenario: EducationScenarioV4) -> (Double) -> Double {
     if let binary = scenario.detachedBinary {

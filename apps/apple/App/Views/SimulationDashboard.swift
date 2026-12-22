@@ -77,9 +77,10 @@ struct DetachedBinaryLabView: View {
         if let frame = session.frame {
           adaptivePlots(frame: frame)
           SimulationFrameSummary(
-            frame: frame, isRunning: session.isRunning, includesScene: session.isBinaryLabSkyVisible)
-            .equatable()
-            .accessibilityIdentifier("detached-binary-figure-summary")
+            frame: frame, isRunning: session.isRunning, includesScene: session.isBinaryLabSkyVisible
+          )
+          .equatable()
+          .accessibilityIdentifier("detached-binary-figure-summary")
         } else if case .loading = session.displayState {
           ProgressView("Calculating the detached-binary Education preview…")
             .frame(maxWidth: .infinity, minHeight: 360)
@@ -295,7 +296,8 @@ private struct SimulationFrameSummary: View, Equatable {
   /// Combines scene, light-curve, and timing values into one spoken summary.
   private var accessibilitySummary: String {
     (includesScene ? "Sky view. \(AccessibleSummary.scene(frame.scene)) " : "")
-      + "Light-curve marker: time \(frame.scene.timeSeconds) seconds, normalized flux "
+      + "Light-curve marker: time \(String(format: "%.0f", frame.scene.timeSeconds)) seconds, "
+      + "normalized flux "
       + "\(String(format: "%.6f", frame.scene.flux)). "
       + AccessibleSummary.plot(frame.plot)
       + (timingSummary.map { " \($0)" } ?? "")
@@ -334,6 +336,14 @@ private struct TimingHistoryControls: View {
     #endif
   }
 
+  /// Counts what was recorded and says how to go on after a clear.
+  private var historyStatus: String {
+    let counts =
+      "\(session.selectedTransitEventCount) \(session.selectedTransitBody.rawValue) events · \(session.lightCurveHistory.samples.count) accepted frames"
+    return session.transitEventHistory.isHeldByClear(for: session.selectedTransitBody)
+      ? counts + ". Cleared transits are recorded again after Jump to Transit or Reset." : counts
+  }
+
   /// Preserves the desktop grid while allowing aligned metrics on ample horizontal space.
   private var regularHistoryControls: some View {
     let residuals = session.selectedTransitResidualSummary
@@ -350,10 +360,8 @@ private struct TimingHistoryControls: View {
           }
         }
         .frame(maxWidth: 240)
-        Text(
-          "\(session.selectedTransitEventCount) \(session.selectedTransitBody.rawValue) events · \(session.lightCurveHistory.samples.count) accepted frames"
-        )
-        .foregroundStyle(DeepField.ink2)
+        Text(historyStatus)
+          .foregroundStyle(DeepField.ink2)
       }
       GridRow {
         Text("Latest O-C")
@@ -396,10 +404,8 @@ private struct TimingHistoryControls: View {
           }
         }
         .pickerStyle(.segmented)
-        Text(
-          "\(session.selectedTransitEventCount) \(session.selectedTransitBody.rawValue) events · \(session.lightCurveHistory.samples.count) accepted frames"
-        )
-        .foregroundStyle(DeepField.ink2)
+        Text(historyStatus)
+          .foregroundStyle(DeepField.ink2)
         LabeledContent(
           "Latest O-C", value: formatted(residuals.latest))
         LabeledContent("RMS O-C", value: formatted(residuals.rms))

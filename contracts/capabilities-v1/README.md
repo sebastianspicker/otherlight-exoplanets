@@ -3,7 +3,8 @@
 The registry is the release truth for website-to-Apple parity. Every capability
 has website, macOS, iPhone, and iPad entries. A capability is `available` only
 when its platform entry names automated evidence; work in progress stays
-`experimental`, and intentionally absent behavior is `unavailable` with a reason.
+`experimental`, and intentionally absent behavior is `unavailable` with a reason. The
+schema enforces the evidence and the reason.
 
 `available` means an implemented, evidenced code path. An entry with
 `availability: capability-gated` additionally requires a successful runtime

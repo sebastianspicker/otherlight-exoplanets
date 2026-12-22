@@ -57,7 +57,8 @@ function hasTransmissionConfigured(params: BrowserScenarioDraft): boolean {
   return Boolean(photometry?.atmosphereTransmission?.enabled || photometry?.atmosphereRT?.enabled);
 }
 
-function activeSpectralSampleCount(params: BrowserScenarioDraft, gridRes: number): number {
+/** Wavelengths the transit solver evaluates per step, before any limit. */
+function configuredSpectralSampleCount(params: BrowserScenarioDraft): number {
   const photometry = params.star.photometry;
   if (!hasTransmissionConfigured(params)) return 1;
 
@@ -68,8 +69,16 @@ function activeSpectralSampleCount(params: BrowserScenarioDraft, gridRes: number
     bandpassSamples > 0
       ? bandpassSamples
       : positiveSpectralSampleCount(photometry?.atmosphereTransmission?.lambdaNm);
-  if (configuredSamples === 0) return 1;
-  return Math.min(configuredSamples, maxSpectralSamplesForGrid(gridRes));
+  return Math.max(1, configuredSamples);
+}
+
+/** The wavelength count and its limit when a scenario asks for more than one step can hold. */
+export function spectralSampleExcess(
+  params: BrowserScenarioDraft,
+): { count: number; max: number } | undefined {
+  const count = configuredSpectralSampleCount(params);
+  const max = maxSpectralSamplesForGrid(params.star.photometry?.gridRes);
+  return count > max ? { count, max } : undefined;
 }
 
 // Spot evolution integrates the patched disk once more per step (the unpatched integral is cached).
@@ -82,7 +91,7 @@ function spotPassCount(params: BrowserScenarioDraft): number {
 
 function estimateTransitPointEvaluations(params: BrowserScenarioDraft): number {
   const gridRes = normalizeTransitGridResolution(params.star.photometry?.gridRes, DEFAULT_TRANSIT_GRID_RES);
-  return gridRes * gridRes * (activeSpectralSampleCount(params, gridRes) + spotPassCount(params));
+  return gridRes * gridRes * (configuredSpectralSampleCount(params) + spotPassCount(params));
 }
 
 function maxSmearingSubsamplesForWork(workPerStep: number): number {

@@ -81,6 +81,9 @@ export type FrameLoopControllerApi = {
   invalidate: () => void;
 };
 
+/** What a plot sample needs of a step: a full frame, or only its flux. */
+export type SampledFlux = Pick<SimulationFrame, "tObsSec" | "debug"> & { flux: { total: number } };
+
 export type SampleFluxForPlot = (
   simulation: AppSimulationRuntime,
   params: BrowserScenarioDraft,
@@ -88,7 +91,7 @@ export type SampleFluxForPlot = (
   tSec: number,
   dtSec: number,
   noiseState?: NoiseState["noiseState"],
-  stepAtTime?: SimulationFrame,
+  stepAtTime?: SampledFlux,
 ) => number;
 
 export type FrameLoopContext = FrameLoopDeps & {

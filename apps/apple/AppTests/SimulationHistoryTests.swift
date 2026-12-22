@@ -26,6 +26,33 @@ final class SimulationHistoryTests: XCTestCase {
     XCTAssertTrue(history.samples.isEmpty)
   }
 
+  /// Evicts the oldest recording, not the smallest time: playback wraps to earlier times.
+  func testFullCurveKeepsNewlyRecordedEarlierSample() {
+    var history = LightCurveHistory()
+    for time in 1_000..<3_000 { history.append(timeSeconds: Double(time), flux: 1) }
+    history.append(timeSeconds: 1, flux: 0.99)
+    XCTAssertEqual(history.samples.count, 2_000)
+    XCTAssertEqual(history.samples.first?.timeSeconds, 1)
+    XCTAssertEqual(history.samples.dropFirst().first?.timeSeconds, 1_001)
+  }
+
+  /// Keeps cleared timing history cleared while playback wraps to an earlier time.
+  func testPlaybackWrapBelowTheClearFloorKeepsHistoryEmpty() {
+    var timing = TransitEventHistory()
+    /// Builds a raw planet transit event centred at `center` seconds.
+    func event(_ center: Double) -> TransitEvent {
+      .init(body: .planet, centerSeconds: center, observedFlux: 0.99, series: .raw)
+    }
+    timing.append(event(100), currentTimeSeconds: 150)
+    timing.clear()
+    XCTAssertFalse(TransitEventHistory().isHeldByClear(for: .planet))
+    timing.append(event(40), currentTimeSeconds: 50)
+    XCTAssertTrue(timing.events.isEmpty)
+    XCTAssertTrue(timing.isHeldByClear(for: .planet), "the view says how to record again")
+    timing.liftClearFloor()
+    XCTAssertFalse(timing.isHeldByClear(for: .planet))
+  }
+
   /// A re-solved moon centre about 1 ms away replaces its event instead of adding one (audit V-32).
   func testNearlyEqualCentresAreOneEvent() {
     var history = TransitEventHistory()
@@ -53,22 +80,22 @@ final class SimulationHistoryTests: XCTestCase {
         ), currentTimeSeconds: 200)
     }
     history.append(
-      .init(body: .planet, centerSeconds: 120, observedFlux: 0.98, series: .detrended),
+      .init(body: .planet, centerSeconds: 120, observedFlux: 0.98, series: .raw),
       currentTimeSeconds: 200)
     history.append(
-      .init(body: .moon, centerSeconds: .infinity, observedFlux: 1, series: .fit),
+      .init(body: .moon, centerSeconds: .infinity, observedFlux: 1, series: .raw),
       currentTimeSeconds: 200)
     history.append(
-      .init(body: .moon, centerSeconds: 150, observedFlux: 1, series: .fit), currentTimeSeconds: 200
+      .init(body: .moon, centerSeconds: 150, observedFlux: 1, series: .raw), currentTimeSeconds: 200
     )
     XCTAssertEqual(history.events[.planet]?.count, 4)
-    XCTAssertEqual(history.events[.planet]?[2].series, .detrended)
+    XCTAssertEqual(history.events[.planet]?[2].observedFlux, 0.98)
     XCTAssertEqual(history.ephemeris(for: .planet)?.periodSeconds ?? .nan, 10, accuracy: 1e-10)
     XCTAssertEqual(
       history.residualSummaryMilliseconds(for: .planet).latest ?? .nan, 0, accuracy: 1e-8)
     XCTAssertEqual(history.residualSummaryMilliseconds(for: .planet).rms ?? .nan, 0, accuracy: 1e-8)
     XCTAssertTrue(history.csv.contains("center_s,oc_ms"))
-    XCTAssertTrue(history.csv.contains("moon,0,150.0,,fit,1.0"))
+    XCTAssertTrue(history.csv.contains("moon,0,150.0,,raw,1.0"))
     history.clear()
     history.undoClear()
     XCTAssertEqual(history.events[.planet]?.count, 4)
@@ -125,8 +152,10 @@ final class SimulationHistoryTests: XCTestCase {
     timing.append(event(.planet, 100), currentTimeSeconds: 150)
     XCTAssertNil(timing.events[.planet], "a second clear must keep the planet's floor")
 
+    timing.liftClearFloor()
     timing.append(event(.planet, 40), currentTimeSeconds: 50)
-    XCTAssertEqual(timing.events[.planet]?.map(\.centerSeconds), [40], "a rewind records transits again")
+    XCTAssertEqual(
+      timing.events[.planet]?.map(\.centerSeconds), [40], "a rewind records transits again")
   }
 
   /// Throttles summary refreshes only while playing, so a paused Jump updates the caption.
@@ -146,7 +175,8 @@ final class SimulationHistoryTests: XCTestCase {
     let radii = SkyBodyRadii.metres(for: scenario)
     for point in points { XCTAssertNotNil(radii[point.body], point.body) }
     XCTAssertEqual(radii[binary.secondary.identifier], binary.secondary.star.radiusMetres)
-    XCTAssertEqual(SkyBodyRadii.metres(for: ScenarioCatalog.default)["planet"],
+    XCTAssertEqual(
+      SkyBodyRadii.metres(for: ScenarioCatalog.default)["planet"],
       ScenarioCatalog.default.planet.radiusMetres)
   }
 
@@ -154,9 +184,6 @@ final class SimulationHistoryTests: XCTestCase {
   func testExportFormatsHaveDistinctDefaultFilenames() {
     XCTAssertEqual(ExportFormat.csv.defaultFilename, "transit-light-curve.csv")
     XCTAssertEqual(Set(ExportFormat.allCases.map(\.defaultFilename)).count, 3)
-    for format in ExportFormat.allCases {
-      XCTAssertTrue(format.defaultFilename.hasSuffix(".\(format.filenameExtension)"))
-    }
   }
 
   /// Fits O-C over transit epochs, as the Browser does, when recorded events skip epochs.
@@ -179,14 +206,10 @@ final class SimulationHistoryTests: XCTestCase {
     XCTAssertTrue(history.csv.contains("moon,2,121.0,"))
   }
 
-  /// Ensures playback policy honors pause, wrapping, and explicit clamp semantics.
-  func testPlaybackSpeedCanPauseWrapOrClamp() {
+  /// Ensures playback policy honors pause and wrapping.
+  func testPlaybackSpeedCanPauseOrWrap() {
     let policy = PlaybackClockPolicy(scenario: ScenarioCatalog.default)
     XCTAssertEqual(policy.advancedTime(from: 1, elapsedSeconds: 0.1, speed: .paused), 1)
-    XCTAssertEqual(
-      policy.advancedTime(
-        from: policy.bounds.upperBound, elapsedSeconds: 0.25, speed: .fourX, wrap: false),
-      policy.bounds.upperBound)
     XCTAssertLessThan(
       policy.advancedTime(from: policy.bounds.upperBound, elapsedSeconds: 0.25, speed: .oneX),
       policy.bounds.upperBound)

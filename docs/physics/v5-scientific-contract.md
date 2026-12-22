@@ -33,9 +33,15 @@ a numeric `epochJdTdb`. Sample offsets are seconds from that epoch. The observer
 line-of-sight vector is unit length, and radial velocity is positive for
 recession. The service does not convert UTC, BJD, or orbital elements.
 
+The Browser and the Apple app write the same system in frames that differ by a fixed
+rotation. Their radial velocities are equal, but the state vectors, and so the request
+hashes, are not: compare results between the two, not hashes.
+
 Requests use strict fields and must satisfy finite positive body mass and radius,
 barycentric position and velocity residuals, non-overlapping initial bodies,
-finite tolerances, and a representable increasing sample grid.
+finite tolerances, and a representable increasing sample grid. The grid starts at
+the start offset and holds every whole cadence step up to the end offset, so the
+last sample lies before the end when the duration is not a multiple of the cadence.
 
 ## Execution and output
 

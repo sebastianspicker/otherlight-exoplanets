@@ -72,7 +72,8 @@ const observerAtmosphereTransmission = (
 };
 
 const extinctionTransmission = (atmosphere: AtmosphereConfig, airmass: number): number => {
-  const coefficient = Math.max(0, toFiniteNumber(atmosphere.airmass?.extinctionCoeff, 0));
+  if (!atmosphere.airmass?.enabled) return 1;
+  const coefficient = Math.max(0, toFiniteNumber(atmosphere.airmass.extinctionCoeff, 0));
   return coefficient > 0 ? Math.exp(-coefficient * airmass) : 1;
 };
 

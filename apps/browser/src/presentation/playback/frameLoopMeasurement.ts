@@ -8,6 +8,7 @@ import { smearedFluxAt } from "../../domain/photometry/smearing";
 import { readClampSmearedFlux } from "../scenario/inputs";
 import { getInstrumentCfgFromPhotometry, type NoiseState } from "../../application/runtime/noise";
 import type { AppSimulationRuntime } from "../../application/runtime/v4Runtime";
+import { sampleFluxComponents } from "../../domain/simulation/v4";
 
 const shouldSmearMeasuredFlux = (
   cadenceSec: number | undefined,
@@ -17,7 +18,7 @@ const shouldSmearMeasuredFlux = (
 };
 
 const simulationFluxSampler = (simulation: AppSimulationRuntime): ((tSec: number) => number) => {
-  return (sampleTimeSec) => simulation.step(sampleTimeSec).flux.total;
+  return (sampleTimeSec) => sampleFluxComponents(simulation, sampleTimeSec).total;
 };
 
 const smearedMeasuredFlux = (args: {

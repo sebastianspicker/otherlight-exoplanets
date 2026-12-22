@@ -12,6 +12,7 @@ import type {
 } from "../render/lightCurve/lightCurvePlotTypes";
 import { createInstrumentNoiseState } from "../../domain/photometry/instrumentNoise";
 import { getInstrumentCfgFromPhotometry, type NoiseState } from "../../application/runtime/noise";
+import { nextTransitStep } from "../../application/runtime/lessonEventTiming";
 import type { AppSimulationRuntime } from "../../application/runtime/v4Runtime";
 import {
   buildGapWindowOverlays,
@@ -28,10 +29,13 @@ import {
 import { buildEpochGhosts } from "./frameLoopDynamicVisualization";
 import {
   buildVisualizationSetters,
-  displayFluxFromStep,
   type FrameLoopVisualizationState,
-  pushFinitePlotSample,
+  pushPlotSample,
 } from "./frameLoopVisualizationHelpers";
+import type { FluxComponents } from "../../domain/simulation/frames";
+import { sampleFluxComponents } from "../../domain/simulation/v4";
+import { displayFluxValueForConfig } from "../../domain/simulation/v4/binaryBaseline";
+import type { SampledFlux } from "./frameLoopControllerTypes";
 
 export function clearFixedComparisonRange(state: FrameLoopVisualizationState, plot: LightCurvePlot): void {
   state.fixedPlotYRange = undefined;
@@ -44,8 +48,9 @@ function deriveFixedPlotWindow(
   params: BrowserScenarioDraft,
 ): { startSec: number; endSec: number } {
   const timing = step0.timing;
+  const centreSec = finiteOr(timing?.planetTransitCenterSec, step0.tObsSec);
   const durationSec = fixedPlotDurationSec(timing);
-  const eventExtentSec = fixedPlotEventExtentSec(timing);
+  const eventExtentSec = fixedPlotEventExtentSec(timing, centreSec);
   const cadenceSec = finitePositive(params.star.photometry?.cadenceSec) ?? 60;
   const halfWindowSec = Math.max(
     FIXED_PLOT_MIN_HALF_WINDOW_SEC,
@@ -53,15 +58,15 @@ function deriveFixedPlotWindow(
     durationSec * 6,
     eventExtentSec + durationSec * 2,
   );
-  return { startSec: -halfWindowSec, endSec: halfWindowSec };
+  return { startSec: centreSec - halfWindowSec, endSec: centreSec + halfWindowSec };
 }
 
 function finitePositiveOrZero(value: unknown): number {
   return finitePositive(value) ?? 0;
 }
 
-function finiteNumberOrZero(value: unknown): number {
-  return typeof value === "number" && Number.isFinite(value) ? value : 0;
+function finiteOr(value: number | undefined, fallback: number): number {
+  return Number.isFinite(value) ? (value as number) : fallback;
 }
 
 function fixedPlotDurationSec(timing: SimulationFrame["timing"]): number {
@@ -71,17 +76,21 @@ function fixedPlotDurationSec(timing: SimulationFrame["timing"]): number {
   );
 }
 
-function absTimingOffsetSec(value: unknown): number {
-  return Math.abs(finiteNumberOrZero(value));
+/** Largest distance of a contact from the window centre. */
+function fixedPlotEventExtentSec(timing: SimulationFrame["timing"], centreSec: number): number {
+  const contacts = [
+    timing?.planetIngressSec,
+    timing?.planetEgressSec,
+    timing?.moonIngressSec,
+    timing?.moonEgressSec,
+  ];
+  return Math.max(...contacts.map((contactSec) => Math.abs(finiteOr(contactSec, centreSec) - centreSec)));
 }
 
-function fixedPlotEventExtentSec(timing: SimulationFrame["timing"]): number {
-  return Math.max(
-    absTimingOffsetSec(timing?.planetIngressSec),
-    absTimingOffsetSec(timing?.planetEgressSec),
-    absTimingOffsetSec(timing?.moonIngressSec),
-    absTimingOffsetSec(timing?.moonEgressSec),
-  );
+/** The frame the preview is built around: the current one, or a later one while the planet is behind the star. */
+function previewAnchorStep(simulation: AppSimulationRuntime, current: SimulationFrame): SimulationFrame {
+  if (current.timing?.planetTransitCenterSec !== undefined) return current;
+  return nextTransitStep(simulation, current) ?? current;
 }
 
 export function rebuildFixedPlot(args: {
@@ -98,7 +107,7 @@ export function rebuildFixedPlot(args: {
     tSec: number,
     dtSec: number,
     noiseState?: NoiseState["noiseState"],
-    stepAtTime?: SimulationFrame,
+    stepAtTime?: SampledFlux,
   ) => number;
   step0?: SimulationFrame;
   clampSmearedFlux?: boolean;
@@ -110,7 +119,7 @@ export function rebuildFixedPlot(args: {
     clearFixedComparisonRange(state, plot);
   }
 
-  const anchorStep = step0 ?? simulation.step(0);
+  const anchorStep = previewAnchorStep(simulation, step0 ?? simulation.step(0));
   const focusedSamples = state.comparisonCurveSeries?.find((series) => series.id === "radius-a")?.samples;
   const { startSec, endSec } = focusedSamples?.length
     ? { startSec: focusedSamples[0].t, endSec: focusedSamples[focusedSamples.length - 1].t }
@@ -121,27 +130,23 @@ export function rebuildFixedPlot(args: {
   const previewSamples: Array<{ flux: number; tSec: number }> = [];
   const physicalPreview: LightCurveOverlayPoint[] = [];
   const measuredPreview: LightCurveOverlayPoint[] = [];
-  const stepPreview: Array<{ t: number; step: SimulationFrame }> = [];
+  const componentPreview: Array<{ t: number; components: FluxComponents }> = [];
   const times: number[] = [];
   let lo = Number.POSITIVE_INFINITY;
   let hi = Number.NEGATIVE_INFINITY;
 
+  const config = simulation.getConfig();
   plot.clear();
   for (let i = 0; i < sampleCount; i++) {
     const frac = sampleCount === 1 ? 0 : i / (sampleCount - 1);
     const tSec = startSec + frac * spanSec;
     const dtSec = i === 0 ? 0 : spanSec / Math.max(1, sampleCount - 1);
-    const sampledStep = simulation.step(tSec);
-    const physicalFlux = displayFluxFromStep(sampledStep, state.displayFluxScale);
-    const measuredFlux = sampleFluxForPlot(
-      simulation,
-      params,
-      "measured",
-      tSec,
-      dtSec,
-      previewNoiseState,
-      sampledStep,
-    );
+    const components = sampleFluxComponents(simulation, tSec);
+    const physicalFlux = displayFluxValueForConfig(config, components.total);
+    const measuredFlux = sampleFluxForPlot(simulation, params, "measured", tSec, dtSec, previewNoiseState, {
+      tObsSec: tSec,
+      flux: components,
+    });
     const fluxForPlot = plotMode === "measured" ? measuredFlux : physicalFlux;
     if (Number.isFinite(fluxForPlot)) {
       lo = Math.min(lo, fluxForPlot);
@@ -149,12 +154,13 @@ export function rebuildFixedPlot(args: {
     }
     previewSamples.push({ flux: fluxForPlot, tSec });
     physicalPreview.push({ t: tSec, flux: physicalFlux });
-    if (Number.isFinite(measuredFlux)) measuredPreview.push({ t: tSec, flux: measuredFlux });
-    stepPreview.push({ t: tSec, step: sampledStep });
+    measuredPreview.push({ t: tSec, flux: measuredFlux });
+    componentPreview.push({ t: tSec, components });
     times.push(tSec);
   }
 
-  if (!state.fixedPlotYRange && Number.isFinite(lo) && Number.isFinite(hi)) {
+  // A constant preview keeps the automatic range: scaling to rounding noise would show false structure.
+  if (!state.fixedPlotYRange && hi - lo > 1e-9) {
     const span = Math.max(1e-6, hi - lo);
     const pad = Math.max(1e-6, span * 0.02);
     state.fixedPlotYRange = { lo: lo - pad, hi: hi + pad };
@@ -162,7 +168,7 @@ export function rebuildFixedPlot(args: {
   }
 
   plot.setOptions({ manualYRange: state.fixedPlotYRange });
-  for (const sample of previewSamples) pushFinitePlotSample(plot, sample.flux, sample.tSec);
+  for (const sample of previewSamples) pushPlotSample(plot, sample.flux, sample.tSec);
 
   const overlaySeries: LightCurveOverlaySeries[] = [];
   overlaySeries.push(
@@ -190,7 +196,7 @@ export function rebuildFixedPlot(args: {
           ]
         : []),
   );
-  overlaySeries.push(...componentOverlaySeriesFromSamples(stepPreview));
+  overlaySeries.push(...componentOverlaySeriesFromSamples(componentPreview, state.displayFluxScale));
   state.fixedPreviewPresentation = { anchorStep, times, overlaySeries };
   if (state.chromaticOverlay) state.chromaticOverlay.compose(overlaySeries, times, true);
   refreshFixedPlotPresentation({ simulation, params, state, plot, renderer });

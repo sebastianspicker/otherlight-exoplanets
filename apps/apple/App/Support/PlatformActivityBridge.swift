@@ -68,13 +68,4 @@ import SwiftUI
       onWindowChange?(window)
     }
   }
-#else
-  /// iOS relies on scenePhase, so no extra platform activity observer is required.
-  @MainActor
-  struct PlatformActivityBridge: View {
-    let onChange: @MainActor @Sendable (Bool) -> Void
-
-    /// Supplies an inert view while preserving one cross-platform call site.
-    var body: some View { EmptyView() }
-  }
 #endif

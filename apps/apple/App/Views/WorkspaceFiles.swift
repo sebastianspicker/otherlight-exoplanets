@@ -11,6 +11,9 @@ final class WorkspaceFiles {
   var showsExporter = false
   var errorMessage: String?
   var notice: String?
+  /// A parsed workspace waiting for the learner to agree to replacing unsaved work.
+  var pendingDocument: OtherlightWorkspaceDocument?
+  private var exportedState: (answers: LearnerAnswers, omitsEdits: Bool)?
 
   /// Presents the workspace importer.
   func open() { showsImporter = true }
@@ -19,14 +22,29 @@ final class WorkspaceFiles {
   func save(session: EducationSession, section: WorkspaceSection) {
     do {
       document = try OtherlightWorkspaceDocument(workspace: session.workspace(section: section))
+      exportedState = (session.learnerAnswers, session.hasUnappliedDrafts)
       showsExporter = true
     } catch {
       errorMessage = error.localizedDescription
     }
   }
 
-  /// Restores a security-scoped workspace file, keeping the current state on failure; returns the
-  /// section the restored workspace asks for, or nil when nothing was restored.
+  /// Marks the answers as saved after a successful export and says when edits were left out.
+  func exportFinished(_ result: Result<URL, Error>, session: EducationSession) {
+    switch result {
+    case .success:
+      guard let exportedState else { return }
+      session.savedAnswers = exportedState.answers
+      if exportedState.omitsEdits {
+        notice = "The saved file does not include parameter edits that were not applied."
+      }
+    case .failure(let error): errorMessage = error.localizedDescription
+    }
+  }
+
+  /// Reads a security-scoped workspace file and restores it, or holds it for confirmation when
+  /// that would discard unsaved work; returns the section the restored workspace asks for, or nil
+  /// when nothing was restored.
   func restore(_ result: Result<URL, Error>, into session: EducationSession) -> WorkspaceSection? {
     do {
       let url = try result.get()
@@ -35,6 +53,22 @@ final class WorkspaceFiles {
       // Mapped, so an oversized file is rejected by size without being read into memory.
       let document = try OtherlightWorkspaceDocument(
         data: Data(contentsOf: url, options: .mappedIfSafe))
+      guard session.hasUnsavedWork else { return replace(with: document, in: session) }
+      // A file that cannot be restored is rejected before the learner is asked.
+      try document.workspace.validateForEducationSession()
+      pendingDocument = document
+    } catch {
+      errorMessage = error.localizedDescription
+    }
+    return nil
+  }
+
+  /// Restores a parsed document, keeping the current state on failure.
+  func replace(with document: OtherlightWorkspaceDocument, in session: EducationSession)
+    -> WorkspaceSection?
+  {
+    pendingDocument = nil
+    do {
       notice = try session.restore(workspace: document.workspace)
       return document.workspace.productContext.mode == .lab ? .guidedLabs : .simulation
     } catch {
@@ -64,6 +98,10 @@ private struct WorkspaceFilePresentation: ViewModifier {
   /// Wraps the host content with the shared file panels and alerts.
   func body(content: Content) -> some View {
     content
+      // A file opened from Files or Finder takes the same path as the importer.
+      .onOpenURL { url in
+        if let section = files.restore(.success(url), into: session) { onRestore(section) }
+      }
       .fileImporter(
         isPresented: $files.showsImporter,
         allowedContentTypes: [
@@ -79,7 +117,7 @@ private struct WorkspaceFilePresentation: ViewModifier {
         contentType: .otherlightWorkspace,
         defaultFilename: "otherlight-workspace.otherlight"
       ) { result in
-        if case .failure(let error) = result { files.errorMessage = error.localizedDescription }
+        files.exportFinished(result, session: session)
       }
       .alert(
         "Workspace file could not be used",
@@ -91,7 +129,19 @@ private struct WorkspaceFilePresentation: ViewModifier {
         Text(files.errorMessage ?? "The current workspace was not changed.")
       }
       .alert(
-        "Workspace restored with a change",
+        "Replace your answers and unapplied edits?",
+        isPresented: Binding(
+          get: { files.pendingDocument != nil },
+          set: { if !$0 { files.pendingDocument = nil } }),
+        presenting: files.pendingDocument
+      ) { document in
+        Button("Replace", role: .destructive) {
+          if let section = files.replace(with: document, in: session) { onRestore(section) }
+        }
+        Button("Keep", role: .cancel) {}
+      }
+      .alert(
+        "About this workspace",
         isPresented: Binding(get: { files.notice != nil }, set: { if !$0 { files.notice = nil } })
       ) {
         Button("OK") { files.notice = nil }

@@ -11,8 +11,9 @@ snapshot that ships with the app; it is never fetched from a service.
 
 On macOS the app runs in the App Sandbox with user-selected read/write file
 access and requests no outbound-network entitlement. The bundled privacy manifest
-declares no collected-data types, no accessed API categories, no tracking, and no
-tracking domains.
+declares no collected-data types, no tracking, and no tracking domains. It
+declares one accessed API category, `UserDefaults` (reason `CA92.1`), which the
+app uses to remember the selected workspace section.
 
 The app does not update itself. Any iOS or iPadOS TestFlight review and any macOS
 signed and notarized distribution are manual release steps; nothing is uploaded

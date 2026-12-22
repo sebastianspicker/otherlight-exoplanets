@@ -46,14 +46,6 @@ enum ExportFormat: String, CaseIterable, Identifiable {
     }
   }
 
-  /// Selects the extension required by the export representation.
-  var filenameExtension: String {
-    switch self {
-    case .csv, .oc: "csv"
-    case .markdown: "md"
-    }
-  }
-
   /// Names the saved file after its content; the light-curve CSV keeps the original name.
   var defaultFilename: String {
     switch self {
@@ -294,17 +286,15 @@ struct PlaybackClockPolicy: Sendable {
     SimulationEngine.estimatedTransitCentreSeconds(for: scenario)
   }
 
-  /// Advances, wraps, or clamps time while preventing long suspension jumps.
+  /// Advances and wraps time while preventing long suspension jumps.
   func advancedTime(
-    from timeSeconds: Double, elapsedSeconds: Double, speed: PlaybackSpeed = .oneX,
-    wrap: Bool = true
+    from timeSeconds: Double, elapsedSeconds: Double, speed: PlaybackSpeed = .oneX
   ) -> Double {
     guard speed != .paused else { return timeSeconds }
     let elapsed = min(max(elapsedSeconds, 0), Self.maximumElapsedSeconds)
     let width = bounds.upperBound - bounds.lowerBound
     guard width > 0 else { return bounds.lowerBound }
     let advanced = timeSeconds + elapsed * speed.rawValue * periodSeconds / 16
-    guard wrap else { return min(max(advanced, bounds.lowerBound), bounds.upperBound) }
     let remainder = (advanced - bounds.lowerBound).truncatingRemainder(dividingBy: width)
     return bounds.lowerBound + (remainder >= 0 ? remainder : remainder + width)
   }

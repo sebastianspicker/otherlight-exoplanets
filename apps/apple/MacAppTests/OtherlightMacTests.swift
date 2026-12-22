@@ -52,6 +52,29 @@ final class OtherlightMacTests: XCTestCase {
     XCTAssertNil(coordinator.publication(matching: edited))
   }
 
+  /// Confirms the menu actions reach the Education session and its workspace files.
+  func testMenuActionsDriveTheSessionAndWorkspaceFiles() {
+    let session = EducationSession()
+    let files = WorkspaceFiles()
+    let actions = WorkspaceActions.education(session: session, files: files)
+    actions.toggleRunning()
+    XCTAssertTrue(session.isRunning)
+    actions.resetSimulation()
+    XCTAssertFalse(session.isRunning)
+    actions.openWorkspace()
+    XCTAssertTrue(files.showsImporter)
+    actions.saveWorkspace()
+    XCTAssertTrue(files.showsExporter)
+  }
+
+  /// Confirms the run description and platform name say what ran.
+  func testRunDescriptionStatesWindowAndOperatingSystem() {
+    XCTAssertEqual(
+      ScientificRunExecuting.windowDescription(.sessionDefault),
+      "0 to 600 s, one sample every 60 s")
+    XCTAssertTrue(ScientificRunExecuting.operatingSystem.hasPrefix("macOS "))
+  }
+
   /// Confirms manifest versions come from the bundle and never come out empty.
   func testManifestVersionsComeFromTheBundle() {
     let identifier = ScientificRunExecuting.bundleValue(

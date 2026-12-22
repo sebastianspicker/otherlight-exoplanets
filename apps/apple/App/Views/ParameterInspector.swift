@@ -192,8 +192,11 @@ struct ParameterInspector: View {
   private func draftField(
     _ title: String, text: Binding<String>, error: String?, identifier: String
   ) -> some View {
-    TextField(title, text: text)
-      .accessibilityIdentifier(identifier)
+    LabeledContent(title) {
+      TextField(title, text: text)
+        .labelsHidden()
+        .accessibilityIdentifier(identifier)
+    }
     if let error {
       Text(error)
         .font(.footnote)

@@ -1,9 +1,13 @@
 /** Connects the compact phase navigation to existing lesson state and response controls. */
 import { getLessonById, getLessonStepPhases } from "../../domain/education";
 import type { LessonPhaseSpec } from "../../domain/model/types";
-import type { BootstrapAppState } from "../../composition/appState";
+import type { FrameLoopState } from "../playback/frameLoop";
+import type { ScenarioFlowState } from "../scenario/scenarioFlow";
 import { advanceLessonFlow, retreatLessonFlow, renderDidacticSignals } from "../labs/didactics";
 import type { UiRefs } from "../shell/refs";
+
+/** The parts of the application state the Observatory reads and changes. */
+export type ObservatoryState = ScenarioFlowState & FrameLoopState;
 
 type Phase = "predict" | "observe" | "explain";
 const OBSERVATORY_RADIUS_LESSON_ID = "kepler-geometry";
@@ -21,7 +25,7 @@ const phaseIndexFor = (phases: LessonPhaseSpec[], phase: Phase): number => {
 };
 
 function moveToLessonStep(
-  state: BootstrapAppState,
+  state: ObservatoryState,
   lesson: NonNullable<ReturnType<typeof getLessonById>>,
   stepId: string,
 ): void {
@@ -54,7 +58,7 @@ function openObservatorySection(id: string): void {
 
 export function wireObservatoryNavigation(args: {
   refs: UiRefs;
-  state: BootstrapAppState;
+  state: ObservatoryState;
   signal: AbortSignal;
   invalidate: () => void;
   refreshDidacticSignals: () => void;

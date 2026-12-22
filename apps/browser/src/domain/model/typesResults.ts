@@ -133,7 +133,7 @@ type StepMeta = {
   /** Additive ring-scattering term in stellar units. */
   ringScatteringFlux?: number;
 
-  /** Baseline flux used (defaults to 1.0 when photometry.baselineFlux is absent). */
+  /** Out-of-eclipse flux of the binary lab; 1 for a single star. */
   baselineFluxUsed?: number;
 
   /** Flux value after applying the same display normalization the UI plot uses. */
@@ -179,7 +179,7 @@ type StepMeta = {
  * Flux fields (new, unambiguous contract):
  * - fluxTotal: final combined flux output used by plots/rendering.
  * - fluxTransitFactor: stellar attenuation factor in [0,1] (if computed).
- * - fluxStellarPreTransit: baselineFlux + stellar variability (stellar units).
+ * - fluxStellarPreTransit: starlight + stellar variability (stellar units).
  * - fluxStellarVar: additive stellar variability term only (stellar units).
  * - fluxPlanetPhase: additive planet phase/self-flux term (stellar units).
  * - fluxMoonPhase: additive moon phase/self-flux term (stellar units).
@@ -205,7 +205,7 @@ export type StepResult = {
 
   fluxTransitFactor?: number;
 
-  /** baselineFlux + fluxStellarVar (stellar units). */
+  /** Starlight + fluxStellarVar (stellar units). */
   fluxStellarPreTransit?: number;
 
   /** Additive stellar variability component only (stellar units). */

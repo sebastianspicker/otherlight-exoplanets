@@ -3,7 +3,11 @@
  */
 import type { OrbitElements, BrowserScenarioDraft } from "../../model/types";
 import { validateSystemParamsPhysics } from "../../orbits/hill";
-import { MAX_TRANSIT_GRID_RES, MIN_TRANSIT_GRID_RES } from "../../model/transitComputeBudget";
+import {
+  MAX_TRANSIT_GRID_RES,
+  MIN_TRANSIT_GRID_RES,
+  spectralSampleExcess,
+} from "../../model/transitComputeBudget";
 import type { UiValidationMessage } from "./types";
 
 type PlanetParams = BrowserScenarioDraft["planet"];
@@ -204,6 +208,7 @@ const lowGridResWarnings = (params: BrowserScenarioDraft, gridRes: unknown): UiV
     });
   }
 
+  if (!gridPathCanRun(params)) return out;
   const bodies: [string, unknown][] = [
     ["planet", params.planet?.r],
     ["moon", params.moon?.r],
@@ -213,6 +218,22 @@ const lowGridResWarnings = (params: BrowserScenarioDraft, gridRes: unknown): UiV
     if (message) out.push({ severity: "info", code: "LOW_GRID_RES", message });
   }
   return out;
+};
+
+/** Separate opaque circles on an unspotted star are integrated exactly; everything else samples the grid. */
+const gridPathCanRun = (params: BrowserScenarioDraft): boolean => {
+  const phot = params.star?.photometry;
+  const oblate =
+    params.dynamics?.physicsFeatures?.nonSphericalFlux === true &&
+    positiveNumber(params.planet?.shape?.oblateness);
+  return Boolean(
+    positiveNumber(params.moon?.r) ||
+      phot?.brightnessPatches?.length ||
+      phot?.atmosphereTransmission?.enabled ||
+      phot?.atmosphereRT?.enabled ||
+      params.planet?.rings ||
+      oblate,
+  );
 };
 
 const occulterGridMessage = (
@@ -253,7 +274,23 @@ const spotEvolutionWarnings = (phot: PhotometryConfig): UiValidationMessage[] =>
 const collectPhotometryModelWarnings = (params: BrowserScenarioDraft): UiValidationMessage[] => {
   const phot = params.star?.photometry;
 
-  return [...atmosphereTransmissionWarnings(phot), ...smearingWarnings(phot)];
+  return [
+    ...atmosphereTransmissionWarnings(phot),
+    ...spectralCostWarnings(params),
+    ...smearingWarnings(phot),
+  ];
+};
+
+const spectralCostWarnings = (params: BrowserScenarioDraft): UiValidationMessage[] => {
+  const excess = spectralSampleExcess(params);
+  if (!excess) return [];
+  return [
+    {
+      severity: "warn",
+      code: "SPECTRAL_SAMPLES_SLOW",
+      message: `${excess.count} wavelengths are more than the ${excess.max} that keep the live view responsive at this grid resolution; use fewer wavelengths or a lower gridRes.`,
+    },
+  ];
 };
 
 const atmosphereTransmissionWarnings = (phot: PhotometryConfig): UiValidationMessage[] => {

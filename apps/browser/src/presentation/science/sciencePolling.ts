@@ -3,8 +3,8 @@
  * other jobs and the service's own wall-time limit once the job is running.
  *
  * The service runs one job at a time with a queue of eight and allows 60 s of
- * wall time from `running`, plus artifact writing. Each job is budgeted 60 s
- * plus a 45 s margin for artifact writing and status latency (105 s). A job may
+ * wall time from `running`, which includes writing the artifact. Each job is
+ * budgeted those 60 s plus a 45 s margin for a busy computer (105 s). A job may
  * wait for up to eight jobs ahead of it (queue budget 8 x 105 s = 840 s) and
  * then gets 105 s from the first `running` status; the overall bound is
  * 9 x 105 s = 945 s.

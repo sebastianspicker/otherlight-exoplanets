@@ -69,14 +69,15 @@ export const SURFACE_EDGE_CASE_PRESETS = [
   makeEdgeCasePreset(
     "ec-geometry-long-cadence-smear",
     "Edge Case: long-cadence smear",
-    "Central transit viewed with long cadence and no subsample refinement so ingress and egress are visibly rounded away.",
+    "Central transit averaged over 30-minute exposures, so ingress and egress are visibly rounded. Set Plot mode to measured to see it.",
     (p) => {
       stripToTransitCase(p);
       setPlanetImpactParameter(p, 0.04);
       const ph = p.star.photometry;
       if (!ph) return;
       ph.cadenceSec = 1800;
-      ph.nSubsamples = 1;
+      // The most that the preview's sampling budget allows at the default grid.
+      ph.nSubsamples = 20;
     },
   ),
   makeEdgeCasePreset(
@@ -255,7 +256,7 @@ export const SURFACE_EDGE_CASE_PRESETS = [
       if (!ph) return;
       ph.stellarVariability = {
         enabled: true,
-        flare: { enabled: true, tPeakSec: 0, amp: 0.008, riseSec: 1200, decaySec: 5400 },
+        flare: { enabled: true, tPeakSec: 15_000, amp: 0.008, riseSec: 1200, decaySec: 5400 },
       };
     },
   ),
@@ -293,7 +294,6 @@ export const SURFACE_EDGE_CASE_PRESETS = [
         enabled: true,
         target: "planet",
         kind: "exponential-halo",
-        r0: p.planet.r,
         H: 1.2e7,
         tau0: 0.9,
       };
@@ -312,7 +312,6 @@ export const SURFACE_EDGE_CASE_PRESETS = [
         enabled: true,
         target: "planet",
         kind: "exponential-halo",
-        r0: p.planet.r,
         H: 3.5e7,
         tau0: 0.45,
       };
@@ -331,7 +330,6 @@ export const SURFACE_EDGE_CASE_PRESETS = [
         enabled: true,
         target: "planet",
         kind: "exponential-halo",
-        r0: p.planet.r,
         H: 1.6e7,
         tau0: 0.8,
         lambdaNm: [450, 550, 800],
@@ -343,7 +341,7 @@ export const SURFACE_EDGE_CASE_PRESETS = [
   makeEdgeCasePreset(
     "ec-atmosphere-forward-scattering",
     "Edge Case: forward scattering",
-    "Planet transit with a forward-scattering brightening term so the learner sees a pre/post-transit excess instead of only dimming.",
+    "Planet transit with a forward-scattering term whose brightening reaches beyond the contacts, so the flux rises before ingress and after egress.",
     (p) => {
       stripToTransitCase(p);
       setPlanetImpactParameter(p, 0.12);
@@ -352,8 +350,8 @@ export const SURFACE_EDGE_CASE_PRESETS = [
       ph.forwardScattering = {
         enabled: true,
         amp: 0.0025,
-        g: 0.92,
-        sigmaPhase: 0.08,
+        g: 0.6,
+        sigmaPhase: 0.4,
         phaseOffset: 0,
         gateWhenBehindStar: true,
         clampNonNegative: true,

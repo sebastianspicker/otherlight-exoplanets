@@ -10,6 +10,7 @@ import type {
 } from "../model/types";
 import type { NumericSignals } from "./engineNumericSignals";
 import { depthMatchesGeometry } from "./engineInterpretation";
+import { signalText } from "./signalText";
 
 export { collectNumericSignals } from "./engineNumericSignals";
 export { buildInterpretation } from "./engineInterpretation";
@@ -60,15 +61,19 @@ function emptyHintLevels(): { L1: string[]; L2: string[]; L3: string[] } {
 function appendInvalidGeometryHints(out: { L1: string[]; L2: string[]; L3: string[] }): void {
   out.L1.push("Check observer direction, inclination, and whether the body is in front of the star.");
   out.L2.push("Bring the orbit into a front-of-star transit geometry before adjusting radii.");
-  out.L3.push("Invalid b indicates that physical transit geometry is unavailable at this step.");
+  out.L3.push("Without an impact parameter b there is no transit to measure at this step.");
 }
 
 function appendFailedCheckHints(out: { L1: string[]; L2: string[]; L3: string[] }): void {
   out.L1.push("Change one parameter and re-check the curve.");
   out.L2.push("Compare physical vs measured mode after each parameter change.");
-  out.L3.push(
-    "Track depth_theory=(Rp/Rs)^2 against the physical transit depth to isolate geometry vs noise effects.",
-  );
+  out.L3.push("Compare the estimate (Rp/R★)² with the physical transit depth to tell geometry from noise.");
+}
+
+function appendHiddenSkyHints(out: { L1: string[]; L2: string[]; L3: string[] }): void {
+  out.L1.push("Reveal the sky to check this step.");
+  out.L2.push("Commit to a hypothesis from the light curve first; the reveal freezes it.");
+  out.L3.push("After the reveal, compare the closest approach b with 1 + k and |1 - k|.");
 }
 
 function appendDepthMismatchHints(out: { L1: string[]; L2: string[]; L3: string[] }): void {
@@ -79,7 +84,8 @@ function appendDepthMismatchHints(out: { L1: string[]; L2: string[]; L3: string[
 function appendDefaultHints(out: { L1: string[]; L2: string[]; L3: string[] }): void {
   if (out.L1.length === 0) out.L1.push("All checks currently pass.");
   if (out.L2.length === 0) out.L2.push("Use A/B compare to confirm causal signal changes.");
-  if (out.L3.length === 0) out.L3.push("Export report and validate rubric consistency across steps.");
+  if (out.L3.length === 0)
+    out.L3.push("Download the lesson report and check that your answers agree from step to step.");
 }
 
 /**
@@ -93,15 +99,18 @@ export function buildHintLevels(params: {
   bPlanetFinite: boolean;
   depthApprox: number;
   depthObserved: number;
+  /** The step's check reads the sky, which the binary lab still hides. */
+  waitsForReveal: boolean;
 }): { L1: string[]; L2: string[]; L3: string[] } {
   const depthMismatch = hasDepthMismatch(params);
-  const key = `${params.checksFailed}:${params.bPlanetFinite}:${depthMismatch}`;
+  const key = `${params.checksFailed}:${params.bPlanetFinite}:${depthMismatch}:${params.waitsForReveal}`;
   const hit = _hintLevelsCache.get(key);
   if (hit) return hit;
 
   const out = emptyHintLevels();
   if (!params.bPlanetFinite) appendInvalidGeometryHints(out);
-  if (params.checksFailed) appendFailedCheckHints(out);
+  if (params.waitsForReveal) appendHiddenSkyHints(out);
+  else if (params.checksFailed) appendFailedCheckHints(out);
   if (depthMismatch) appendDepthMismatchHints(out);
   appendDefaultHints(out);
 
@@ -129,7 +138,7 @@ export function buildMisconceptions(params: {
   if (hasDepthMismatch(params)) {
     out.push({
       id: "depth-equals-ratio",
-      message: "Depth is treated as purely (Rp/Rs)^2 although limb-darkening/geometry can dominate.",
+      message: "The depth is not only (Rp/R★)²: limb darkening and a grazing chord change it.",
       severity: "info",
     });
   }
@@ -146,28 +155,26 @@ function passedCheckStatus(signal: LessonCheckRule["signal"]): string {
 
 function failedRangeStatus(rule: LessonCheckRule, observed: number, expected: string): string {
   if (rule.signal === "bPlanet")
-    return `Move the main chord closer to the stellar center. Target ${expected}.`;
+    return `Move the main chord closer to the stellar center. Target: ${expected}.`;
   if (rule.signal === "bMoon") {
-    return `Tilt the moon orbit back toward a front-of-star crossing. Target ${expected}.`;
+    return `Tilt the moon orbit back toward a front-of-star crossing. Target: ${expected}.`;
   }
   if (rule.signal === "combinedFluxDrop") {
-    return `The eclipse is still too shallow to read clearly. Current drop ${observed.toFixed(3)}; target ${expected}.`;
+    return `The eclipse is still too shallow to read clearly. Current drop ${signalText(observed)}; target: ${expected}.`;
   }
   if (rule.signal === "limbDarkeningStrength") {
-    return `Increase u1 and u2 in expert mode. Current u1 + u2 = ${formatObserved(observed)}; target ${expected}.`;
+    return `Set Parameter depth to Advanced and increase u1 and u2. Current u1 + u2 = ${signalText(observed)}; target: ${expected}.`;
   }
-  return `Keep adjusting until the observed value fits ${expected}.`;
-}
-
-function formatObserved(observed: number): string {
-  return Number.isFinite(observed) ? observed.toFixed(3) : "n/a";
+  return `Keep adjusting until the observed value is ${expected}.`;
 }
 
 function failedBoundStatus(rule: LessonCheckRule, observed: number, expected: string): string {
   if (rule.signal === "bMoon") {
-    return `The moon's closest approach b_moon = ${formatObserved(observed)} does not overlap the star. Target ${expected}.`;
+    return `The moon's closest approach b = ${signalText(observed)} does not overlap the star. Target: ${expected}.`;
   }
-  return `The closest approach b = ${formatObserved(observed)} is outside ${expected}.`;
+  return Number.isFinite(observed)
+    ? `The closest approach b = ${signalText(observed)} is not ${expected}.`
+    : "The closest approach b is not known yet.";
 }
 
 function failedCheckStatus(rule: LessonCheckRule, observed: number, expected: string): string {
@@ -183,7 +190,7 @@ function failedCheckStatus(rule: LessonCheckRule, observed: number, expected: st
       ? "The measured lesson signal still does not match the geometric prediction closely enough."
       : "No transit is in progress. Jump to mid-transit to read the depth.";
   }
-  return `This check still fails. Compare observed=${formatObserved(observed)} with ${expected}.`;
+  return `This check still fails: ${signalText(observed)} is not ${expected}.`;
 }
 
 function buildCheckStatusText(
@@ -202,25 +209,23 @@ export function clampIndex(value: number | undefined, max: number): number {
 
 type RuleOutcome = { passed: boolean; expected: string };
 type RangeRule = Extract<LessonCheckRule, { kind: "range" }>;
-type ApproxRule = Extract<LessonCheckRule, { kind: "approx" }>;
 type SignalApproxRule = Extract<LessonCheckRule, { kind: "signal-approx" }>;
 type SignalBoundRule = Extract<LessonCheckRule, { kind: "signal-bound" }>;
 type DistanceRule = Extract<LessonCheckRule, { kind: "distance" }>;
+
+function limitsText(min: number | undefined, max: number | undefined): string {
+  if (min === undefined) return `at most ${signalText(max)}`;
+  return max === undefined
+    ? `at least ${signalText(min)}`
+    : `between ${signalText(min)} and ${signalText(max)}`;
+}
 
 function evaluateRangeRule(rule: RangeRule, observed: number): RuleOutcome {
   const minOk = rule.min === undefined || observed >= rule.min;
   const maxOk = rule.max === undefined || observed <= rule.max;
   return {
     passed: Number.isFinite(observed) && minOk && maxOk,
-    expected: `[${rule.min ?? "-inf"}, ${rule.max ?? "+inf"}]`,
-  };
-}
-
-function evaluateApproxRule(rule: ApproxRule, observed: number): RuleOutcome {
-  const delta = Math.abs(observed - rule.target);
-  return {
-    passed: Number.isFinite(observed) && Number.isFinite(delta) && delta <= rule.tolerance,
-    expected: `${rule.target} ± ${rule.tolerance}`,
+    expected: limitsText(rule.min, rule.max),
   };
 }
 
@@ -238,7 +243,7 @@ function evaluateSignalApproxRule(
       observed > 0 &&
       Number.isFinite(delta) &&
       delta <= rule.tolerance * Math.abs(reference),
-    expected: `${rule.referenceSignal} ± ${rule.tolerance * 100}%`,
+    expected: `${signalText(reference)} ± ${rule.tolerance * 100}%`,
   };
 }
 
@@ -253,11 +258,15 @@ function evaluateSignalBoundRule(
 ): RuleOutcome {
   const lower = boundValue(signals, rule.above, Number.NEGATIVE_INFINITY);
   const upper = boundValue(signals, rule.below, Number.POSITIVE_INFINITY);
-  const lowerText = Number.isFinite(lower) ? lower.toFixed(3) : "-inf";
-  const upperText = Number.isFinite(upper) ? upper.toFixed(3) : "+inf";
+  const limitText = (limit: number): string =>
+    Number.isFinite(limit) ? signalText(limit) : "a limit that is not known yet";
+  const texts = [
+    ...(rule.above ? [`above ${limitText(lower)}`] : []),
+    ...(rule.below ? [`below ${limitText(upper)}`] : []),
+  ];
   return {
     passed: Number.isFinite(observed) && observed > lower && observed < upper, // a NaN bound fails both comparisons
-    expected: `(${lowerText}, ${upperText})`,
+    expected: texts.join(" and "),
   };
 }
 
@@ -265,7 +274,7 @@ function evaluateDistanceRule(rule: DistanceRule, observed: number): RuleOutcome
   const delta = Math.abs(observed - rule.target);
   return {
     passed: Number.isFinite(observed) && Number.isFinite(delta) && delta >= rule.minAbsDelta,
-    expected: `|x-${rule.target}| >= ${rule.minAbsDelta}`,
+    expected: `at least ${rule.minAbsDelta} s apart`,
   };
 }
 
@@ -273,8 +282,6 @@ function evaluateRule(rule: LessonCheckRule, observed: number, signals: NumericS
   switch (rule.kind) {
     case "range":
       return evaluateRangeRule(rule, observed);
-    case "approx":
-      return evaluateApproxRule(rule, observed);
     case "signal-approx":
       return evaluateSignalApproxRule(rule, observed, signals);
     case "signal-bound":

@@ -21,7 +21,7 @@ export function computeScatteringComponents(
   const rel = parentStar ? vSub(planet.rAbs, parentStar.rAbs) : planet.rAbs;
   const phase = transitCenteredPhaseRadFromBodyPos(rel, snap.observerDir);
   return {
-    forwardScattering: forwardScatteringForPlanet(config, snap, planet, parentStar, phase),
+    forwardScattering: forwardScatteringForPlanet(config, snap, planet, parentStar),
     ringScattering: ringScatteringForPlanet(config, planet, phase),
   };
 }
@@ -66,14 +66,13 @@ const forwardScatteringForPlanet = (
   snap: NativeSnapshot,
   planet: NativeBodyState,
   parentStar: NativeBodyState | undefined,
-  phase: number,
 ): number => {
   const rel = parentStar ? vSub(planet.rAbs, parentStar.rAbs) : planet.rAbs;
   return computeForwardScatteringFlux({
     rBody: rel,
+    vBody: parentStar ? vSub(planet.vAbs, parentStar.vAbs) : planet.vAbs,
     observerDir: snap.observerDir,
     model: config.photometry?.forwardScattering,
-    phase: Number.isFinite(phase) ? phase : undefined,
   });
 };
 

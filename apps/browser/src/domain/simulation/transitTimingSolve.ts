@@ -1,5 +1,5 @@
 /**
- * Estimates transit reference epochs and event times.
+ * Estimates transit event times.
  */
 import type { SkyPoint } from "../model/types";
 import { solveTransitEventExact } from "./transitTimingExact";
@@ -12,48 +12,6 @@ type LinearCenterProjection = {
   impactMin: number;
   zCenter: number;
 };
-
-export function computeTransitReferenceEpochSec(args: {
-  rStar: number;
-  rBody: number;
-  periodSec?: number;
-  t0Sec?: number;
-  sampleAt?: TransitEventSampler;
-}): number | undefined {
-  const { rStar, rBody, periodSec, t0Sec, sampleAt } = args;
-  if (!(Number.isFinite(periodSec) && (periodSec as number) > 0 && Number.isFinite(t0Sec) && sampleAt)) {
-    return undefined;
-  }
-
-  const scanCount = 24;
-  const halfWindowSec = (periodSec as number) / 2;
-  let bestCenterSec: number | undefined;
-  let bestDistanceSec = Number.POSITIVE_INFINITY;
-
-  for (let index = 0; index <= scanCount; index++) {
-    const alpha = index / scanCount - 0.5;
-    const trialSec = (t0Sec as number) + alpha * (periodSec as number);
-    const sample = sampleAt(trialSec);
-    if (!sample) continue;
-    const { event } = estimateTransitEventWithDiagnostics({
-      tObsSec: trialSec,
-      rStar,
-      rBody,
-      sky: sample.sky,
-      vSky: sample.vSky,
-      periodSec,
-      sampleAt,
-    });
-    const centerSec = event?.centerSec;
-    if (!Number.isFinite(centerSec)) continue;
-    const distanceSec = Math.abs((centerSec as number) - (t0Sec as number));
-    if (distanceSec > halfWindowSec + 1e-6 || distanceSec >= bestDistanceSec) continue;
-    bestDistanceSec = distanceSec;
-    bestCenterSec = centerSec;
-  }
-
-  return bestCenterSec;
-}
 
 function estimateTransitEventLinearized(args: {
   tObsSec: number;
@@ -128,6 +86,36 @@ function linearTransitDurationSec(rSum: number, impactMin: number, speed2: numbe
   return speed > 0 ? chord / speed : undefined;
 }
 
+/**
+ * Seed for a body in front of the star whose current tangent misses it, as near elongation or on an
+ * inclined orbit: the scenario's own transit epoch, moved to the orbit of the observation time.
+ */
+function seedFromReferenceEpoch(args: {
+  tObsSec: number;
+  rStar: number;
+  rBody: number;
+  sky: SkyPoint;
+  periodSec?: number;
+  transitReferenceEpochSec?: number;
+  sampleAt?: TransitEventSampler;
+}): TransitEventEstimate | undefined {
+  const { tObsSec, rStar, rBody, sky, periodSec, transitReferenceEpochSec, sampleAt } = args;
+  if (!sampleAt || !(sky.z > 0) || !(periodSec !== undefined && periodSec > 0)) return undefined;
+  if (transitReferenceEpochSec === undefined) return undefined;
+  const orbits = Math.round((tObsSec - transitReferenceEpochSec) / periodSec);
+  const centerSec = transitReferenceEpochSec + orbits * periodSec;
+  const sample = sampleAt(centerSec);
+  const speed2 = sample && skyPlaneSpeedSquared(sample.vSky);
+  if (!speed2) return undefined;
+  const durationSec = (2 * (rStar + rBody)) / Math.sqrt(speed2);
+  return {
+    centerSec,
+    durationSec,
+    ingressSec: centerSec - durationSec / 2,
+    egressSec: centerSec + durationSec / 2,
+  };
+}
+
 export function estimateTransitEventWithDiagnostics(args: {
   tObsSec: number;
   rStar: number;
@@ -138,7 +126,7 @@ export function estimateTransitEventWithDiagnostics(args: {
   transitReferenceEpochSec?: number;
   sampleAt?: TransitEventSampler;
 }): TransitEventSolveResult {
-  const linear = estimateTransitEventLinearized(args);
+  const linear = estimateTransitEventLinearized(args) ?? seedFromReferenceEpoch(args);
   if (!linear) {
     return {
       event: undefined,

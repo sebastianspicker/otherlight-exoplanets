@@ -3,7 +3,9 @@
  */
 import type { DidacticResponseStore, DidacticSignals, LearningState } from "../model/types";
 import type { DidacticComparison } from "./compare";
+import { LESSON_FAMILY_LABELS, LESSON_FOCUS_CONTROL_LABELS } from "./lessons";
 import { appendLearnerResponse } from "./reportLearnerResponse";
+import { signalText } from "./signalText";
 
 type ReportChecks = NonNullable<DidacticSignals["checks"]>;
 type ReportFormulas = NonNullable<DidacticSignals["formulas"]>;
@@ -31,13 +33,15 @@ const appendLessonHeader = (lines: string[], params: LessonReportMarkdownParams)
   lines.push("");
   lines.push(`- Lesson ID: \`${state?.lessonId ?? "unknown"}\``);
   lines.push(`- Lesson Title: ${latestSignals?.lessonTitle ?? "n/a"}`);
-  lines.push(`- Lesson Family: ${latestSignals?.lessonFamily ?? "n/a"}`);
+  lines.push(
+    `- Lesson Family: ${latestSignals?.lessonFamily ? LESSON_FAMILY_LABELS[latestSignals.lessonFamily] : "n/a"}`,
+  );
   lines.push(`- Step Index: ${Number.isFinite(state?.stepIndex) ? state.stepIndex : 0}`);
   lines.push(`- Phase Index: ${Number.isFinite(state?.phaseIndex) ? state.phaseIndex : 0}`);
   lines.push(`- Passed Steps: ${passedIds.length > 0 ? passedIds.join(", ") : "none"}`);
-  lines.push(`- Last Score: ${state?.lastScore ?? 0}`);
+  lines.push(`- Last Score: ${signalText(state?.lastScore ?? 0)}`);
   lines.push(`- Signal Surface: ${latestSignals?.signalSurface ?? "physical"}`);
-  lines.push(`- Recommended UI: ${latestSignals?.recommendedUiMode ?? "normal"}`);
+  lines.push(`- Recommended UI: ${latestSignals?.recommendedUiMode === "expert" ? "Advanced" : "Essential"}`);
 };
 
 const commaListOrNone = (values: string[] | undefined): string => {
@@ -49,7 +53,9 @@ const appendLessonFraming = (lines: string[], latestSignals: DidacticSignals | u
   lines.push("## Lesson Framing");
   lines.push(`- Summary: ${latestSignals?.lessonSummary ?? "n/a"}`);
   lines.push(`- Teaching goal: ${latestSignals?.teachingGoal ?? "n/a"}`);
-  lines.push(`- Focus controls: ${commaListOrNone(latestSignals?.focusControls)}`);
+  lines.push(
+    `- Focus controls: ${commaListOrNone(latestSignals?.focusControls?.map((id) => LESSON_FOCUS_CONTROL_LABELS[id]))}`,
+  );
   lines.push(`- Learner vocabulary: ${commaListOrNone(latestSignals?.learnerVocabulary)}`);
 };
 
@@ -115,7 +121,7 @@ const appendLearnerResponses = (
 };
 
 const appendComparisonScalars = (lines: string[], latestComparison: DidacticComparison): void => {
-  lines.push(`- Time: ${latestComparison.tSec}s`);
+  lines.push(`- Time: ${signalText(latestComparison.tSec, "s")}`);
   lines.push(`- ΔfluxTotal: ${latestComparison.fluxTotalDelta.toExponential(3)}`);
   if (
     typeof latestComparison.fluxDisplayDelta === "number" &&
@@ -179,18 +185,14 @@ const appendCheckResults = (lines: string[], checks: ReportChecks): void => {
 
   for (const c of checks) {
     lines.push(
-      `- [${c.passed ? "x" : " "}] ${c.label} (observed=${c.observed ?? "n/a"}, expected=${c.expected ?? "n/a"})`,
+      `- [${c.passed ? "x" : " "}] ${c.label} (observed ${signalText(c.observed)}, expected ${c.expected ?? "not stated"})`,
     );
     if (c.statusText) lines.push(`  note: ${c.statusText}`);
   }
 };
 
-const formulaUnitSuffix = (unit: string | undefined): string => {
-  return unit ? ` ${unit}` : "";
-};
-
 const formulaCardLine = (formula: ReportFormulas[number]): string => {
-  return `- ${formula.title}: ${formula.latex} = ${formula.value}${formulaUnitSuffix(formula.unit)}`;
+  return `- ${formula.title} (${formula.relation}): ${signalText(formula.value, formula.unit)}`;
 };
 
 const appendFormulaCards = (lines: string[], allFormulas: ReportFormulas): void => {

@@ -23,7 +23,7 @@ import { clearFixedComparisonRange } from "./frameLoopFixedPlot";
 import {
   clearHistorySamples,
   displayFluxFromStep,
-  pushFinitePlotSample,
+  pushPlotSample,
   pushHistorySamples,
   resolveDisplayFlux,
   setPlotBadges,
@@ -78,21 +78,6 @@ const applyNoiseReset = (ctx: FrameLoopContext, resetNoise: boolean): void => {
   });
 };
 
-const sampleResetDisplayFlux = (
-  ctx: FrameLoopContext,
-  simulation: AppSimulationRuntime,
-  params: BrowserScenarioDraft,
-  plotMode: string,
-  step0: SimulationFrame,
-): number => {
-  return resolveDisplayFlux(
-    ctx.sampleFluxForPlot(simulation, params, plotMode, 0, 0, ctx.state.noise.noiseState, step0),
-    displayFluxFromStep(step0, ctx.state.displayFluxScale),
-    ctx.state.lastFluxForPlot,
-    { preferLastFinite: false },
-  );
-};
-
 const resetFixedPlot = (
   ctx: FrameLoopContext,
   args: {
@@ -114,13 +99,14 @@ const resetDynamicPlot = (
     plotMode: string;
     trackingMode: string;
     step0: SimulationFrame;
-    fluxDisplay0: number;
+    flux0: number;
   },
 ): void => {
-  const { simulation, params, plotMode, trackingMode, step0, fluxDisplay0 } = args;
+  const { simulation, params, plotMode, trackingMode, step0, flux0 } = args;
   clearFixedComparisonRange(ctx.state, ctx.plot);
-  pushFinitePlotSample(ctx.plot, fluxDisplay0, 0);
-  pushHistorySamples(ctx.state, step0, 0, plotMode === "measured" ? fluxDisplay0 : undefined);
+  // Not finite inside an observing gap, which the plot shows as one.
+  pushPlotSample(ctx.plot, flux0, 0);
+  pushHistorySamples(ctx.state, step0, 0, plotMode === "measured" ? flux0 : undefined);
   ctx.state.lastPlottedT = 0;
   ctx.state.lastPlotMode = plotMode;
   ctx.state.lastPlotTrackingMode = trackingMode;
@@ -154,12 +140,18 @@ export function resetSimTimeAndLCForContext(
     return;
   }
   const step0 = attempt.step;
-  const fluxDisplay0 = sampleResetDisplayFlux(ctx, simulation, params, plotMode, step0);
+  const flux0 = ctx.sampleFluxForPlot(simulation, params, plotMode, 0, 0, ctx.state.noise.noiseState, step0);
+  const fluxDisplay0 = resolveDisplayFlux(
+    flux0,
+    displayFluxFromStep(step0, ctx.state.displayFluxScale),
+    ctx.state.lastFluxForPlot,
+    { preferLastFinite: false },
+  );
 
   if (trackingMode === "fixed") {
     resetFixedPlot(ctx, { simulation, params, plotMode, step0 });
   } else {
-    resetDynamicPlot(ctx, { simulation, params, plotMode, trackingMode, step0, fluxDisplay0 });
+    resetDynamicPlot(ctx, { simulation, params, plotMode, trackingMode, step0, flux0 });
   }
 
   setText(ctx.refs.tVal, "0.0");

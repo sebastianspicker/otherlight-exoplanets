@@ -15,7 +15,6 @@ function drawStarHalo(args: {
   x: number;
   y: number;
   r: number;
-  z: number;
   innerColor: string;
   outerColor: string;
   radiusScale: number;
@@ -29,7 +28,6 @@ function drawStarHalo(args: {
     x,
     y,
     r,
-    z,
     innerColor,
     outerColor,
     radiusScale,
@@ -38,10 +36,9 @@ function drawStarHalo(args: {
   const p = toPxInto(x, y, scratchPoint);
   const baseRadiusPx = toFinitePositiveOr(r, 1) * pixelsPerUnit;
   const haloRadiusPx = Math.max(6, baseRadiusPx * radiusScale);
-  const depthFade = clamp(0.25 + 0.75 * (1 / (1 + Math.abs(z) * 0.002)), 0.2, 1);
 
   ctx.save();
-  ctx.globalAlpha = clamp(alphaScale * depthFade, 0.08, 0.9);
+  ctx.globalAlpha = clamp(alphaScale, 0.08, 0.9);
   const gradient = ctx.createRadialGradient(p.x, p.y, baseRadiusPx * 0.2, p.x, p.y, haloRadiusPx);
   gradient.addColorStop(0, innerColor);
   gradient.addColorStop(1, outerColor);
@@ -62,7 +59,6 @@ export function drawStarGeometry(args: {
   x: number;
   y: number;
   r: number;
-  z: number;
   variant: "primary" | "secondary";
   /** Observer time [s] for evolving brightness patches. */
   tSec?: number;
@@ -78,7 +74,6 @@ export function drawStarGeometry(args: {
     x,
     y,
     r,
-    z,
     variant,
     tSec,
     resolveSecondaryStarParams,
@@ -95,7 +90,6 @@ export function drawStarGeometry(args: {
       x,
       y,
       r,
-      z,
       innerColor: "rgba(255, 224, 169, 0.28)",
       outerColor: "rgba(245, 176, 76, 0)",
       radiusScale: 1.4,
@@ -110,7 +104,6 @@ export function drawStarGeometry(args: {
       x,
       y,
       r,
-      z,
       innerColor: "rgba(173, 222, 255, 0.20)",
       outerColor: "rgba(120, 185, 255, 0)",
       radiusScale: 1.55,

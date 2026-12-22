@@ -52,11 +52,12 @@ public enum ScenarioCatalog {
       star: .init(
         radiusMetres: 1.15 * solarRadius, massKilograms: primaryMass, limbDarkeningU1: 0.44,
         limbDarkeningU2: 0.21), luminosityScale: 1)
+    // The Browser resolves this from Teff 6450 K and 5450 K in band g.
     let secondary = BinaryStar(
       identifier: "star-b",
       star: .init(
         radiusMetres: 0.82 * solarRadius, massKilograms: secondaryMass, limbDarkeningU1: 0.44,
-        limbDarkeningU2: 0.21), luminosityScale: 0.32)
+        limbDarkeningU2: 0.21), luminosityScale: 0.21378944739779632)
     return .init(
       identifier: "detached-binary-lab", star: primary.star,
       planet: .init(radiusMetres: 1, orbit: relativeOrbit), gridResolution: 280,
@@ -140,20 +141,25 @@ extension LessonReport {
 }
 /// Evaluates simulation snapshots against each catalogue lesson's minimal objective.
 public enum LessonEvaluator {
-  /// Produces the check set for a lesson from the current simulation snapshot.
-  public static func report(for lessonID: String, step: EducationStep) -> LessonReport {
+  /// Produces the check set for a lesson from the current simulation snapshot and its scenario.
+  public static func report(
+    for lessonID: String, step: EducationStep, scenario: EducationScenarioV4
+  ) -> LessonReport {
     let check: LessonCheck
     switch lessonID {
     case "kepler-geometry":
       check = .init(
-        id: "sky-points", passed: !step.skyPoints.isEmpty,
-        message: "Sky-plane positions are available.")
+        id: "sky-points",
+        passed: SimulationEngine.impactParameter(for: scenario).map { $0 < 0.2 } ?? false,
+        message: "The planet's impact parameter is below 0.2.")
     case "curve-reading-lab":
-      check = .init(id: "flux", passed: step.flux < 1, message: "A measurable transit is present.")
+      check = .init(
+        id: "flux", passed: step.fluxComponents.transitFactor < 1,
+        message: "A measurable transit is present.")
     case "exomoon-transit-lab":
       check = .init(
-        id: "moon", passed: step.skyPoints.contains { $0.body == "moon" },
-        message: "Moon geometry is available.")
+        id: "moon", passed: hasSeparatedMoonTransit(step.transitTiming),
+        message: "The moon's transit centre is at least 600 s from the planet's.")
     case "limb-darkening-lab":
       check = .init(
         id: "occultation", passed: step.renderSignals.occultedFraction > 0,
@@ -161,5 +167,13 @@ public enum LessonEvaluator {
     default: check = .init(id: "unknown-lesson", passed: false, message: "Unknown lesson.")
     }
     return .init(lessonID: lessonID, checks: [check])
+  }
+
+  /// Requires a moon transit whose centre is at least 600 s away from the planet's, the limit of the
+  /// Browser step `exomoon-step-2` that completing this lesson records.
+  private static func hasSeparatedMoonTransit(_ timing: TransitTimingDiagnostics) -> Bool {
+    guard let moon = timing.moonTransitCenterSec, let planet = timing.planetTransitCenterSec
+    else { return false }
+    return abs(moon - planet) >= 600
   }
 }

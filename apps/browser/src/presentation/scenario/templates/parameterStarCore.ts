@@ -10,10 +10,6 @@ export function renderStarCoreControls(): string {
             >R<sub>*</sub> [m]
             <input id="starR" type="number" min="1e6" max="2e9" step="1e6" value="695700000"
           /></label>
-          <label for="baselineFlux" data-tooltip="Out-of-transit normalised flux (typically 1.0)."
-            >F<sub>0</sub>
-            <input id="baselineFlux" type="number" min="0" step="0.000001" value="1"
-          /></label>
           <label
             for="gridRes"
             data-tooltip="Numerical resolution of the stellar disk integration grid. Higher values improve accuracy at the cost of performance."

@@ -6,7 +6,8 @@ export function renderQuickControlsTemplate(): string {
         <fieldset id="quickControlsFieldset" data-ui-tier="normal expert">
           <legend>Teaching controls</legend>
           <p class="help">
-            Essential controls keep the teaching surface focused. These sliders update the model and figures directly.
+            Essential controls keep the teaching surface focused. In Essential detail these sliders update the
+            model and figures directly; in Advanced detail press Apply parameters.
           </p>
           <div id="quickControlsRoot" class="quickControlsGrid">
             <label class="quickControl" data-quick-control="quickPlanetR" for="quickPlanetR">

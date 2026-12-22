@@ -50,15 +50,25 @@ function readEllipsePatchFromUI(r: UiRefs, defaults: DefaultPatchInputs): Bright
   };
 }
 
-// Only enabled patch slots are read, so a scenario with one patch round-trips
-// without gaining the template's second patch.
-function buildPatchesFromUI(r: UiRefs): BrightnessPatch[] {
+// The form shows the first circle and the first ellipse. Only enabled slots are read, so a scenario
+// with one patch does not gain the template's second one; patches without a slot stay as they are.
+function buildPatchesFromUI(previous: BrightnessPatch[], r: UiRefs): BrightnessPatch[] {
   const defaults = defaultPatchInputs(clamp(readNumberInput(r.starR, 6.957e8), 1, 1e12));
   const slots = patchSlotToggles(r);
-  const patches: BrightnessPatch[] = [];
-  if (isPatchSlotEnabled(slots.circle)) patches.push(readCirclePatchFromUI(r, defaults));
-  if (isPatchSlotEnabled(slots.ellipse)) patches.push(readEllipsePatchFromUI(r, defaults));
-  return patches;
+  const patches: Array<BrightnessPatch | undefined> = [...previous];
+  const readSlot = (
+    shape: BrightnessPatch["shape"],
+    slot: HTMLInputElement | null,
+    read: () => BrightnessPatch,
+  ): void => {
+    const index = previous.findIndex((patch) => patch.shape === shape);
+    const next = isPatchSlotEnabled(slot) ? { ...previous[index], ...read() } : undefined;
+    if (index >= 0) patches[index] = next;
+    else if (next) patches.push(next);
+  };
+  readSlot("circle", slots.circle, () => readCirclePatchFromUI(r, defaults));
+  readSlot("ellipse", slots.ellipse, () => readEllipsePatchFromUI(r, defaults));
+  return patches.filter((patch): patch is BrightnessPatch => patch !== undefined);
 }
 
 type AtmosphereSpectralInputs = {
@@ -140,10 +150,6 @@ export function readPhotometryFromUI(next: BrowserScenarioDraft, r: UiRefs): voi
 }
 
 function readPhotometryBasics(ph: PhotometryParams, r: UiRefs): void {
-  ph.baselineFlux = clamp(
-    readNumberInput(r.baselineFlux, valueOr(ph.baselineFlux, 1)),
-    ...HARD_INPUT_LIMITS.baselineFlux,
-  );
   ph.gridRes = Math.floor(
     clamp(readNumberInput(r.gridRes, valueOr(ph.gridRes, 220)), MIN_TRANSIT_GRID_RES, MAX_TRANSIT_GRID_RES),
   );
@@ -159,7 +165,7 @@ function readLimbDarkeningFromUI(ph: PhotometryParams, r: UiRefs): void {
 
 function readBrightnessPatchesFromUI(ph: PhotometryParams, r: UiRefs): void {
   if (readCheckbox(r.patchesEnabled)) {
-    ph.brightnessPatches = buildPatchesFromUI(r);
+    ph.brightnessPatches = buildPatchesFromUI(ph.brightnessPatches ?? [], r);
     return;
   }
   delete ph.brightnessPatches;
@@ -310,7 +316,11 @@ function readAtmosphereTransmissionFromUI(ph: PhotometryParams, r: UiRefs): void
     enabled: true,
     target: valueOr(prev.target, "planet"),
     kind: readSelect(r.atmKind, "hard") as AtmosphereTransmissionParams["kind"],
-    r0: clamp(readNumberInput(r.atmR0, valueOr(prev.r0, 0)), ...HARD_INPUT_LIMITS.atmR0),
+    // An unedited base radius has already followed the planet's radius.
+    r0:
+      prev.r0 !== undefined && r.atmR0.value === r.atmR0.dataset.loadedValue
+        ? prev.r0
+        : clamp(readNumberInput(r.atmR0, valueOr(prev.r0, 0)), ...HARD_INPUT_LIMITS.atmR0),
     H: clamp(readNumberInput(r.atmH, valueOr(prev.H, 0)), ...HARD_INPUT_LIMITS.atmH),
     tau0: clamp(readNumberInput(r.atmTau0, valueOr(prev.tau0, 0)), ...HARD_INPUT_LIMITS.atmTau0),
     lambdaNm,

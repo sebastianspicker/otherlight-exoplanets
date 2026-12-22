@@ -54,7 +54,7 @@ export function buildEpochGhosts(
   }
   if (!(periodSec && periodSec > 0)) return [];
   try {
-    return [createGhostGeometry("next epoch", simulation.step(tSec + periodSec), "rgba(255,255,255,0.26)")];
+    return [createGhostGeometry("next epoch", simulation.step(tSec + periodSec), "#a9b2c3")];
   } catch {
     // Fail-open: the ghost is a decoration; a failed look-ahead step must not break the frame.
     return [];

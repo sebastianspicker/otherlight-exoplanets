@@ -1,6 +1,6 @@
 /** Configures production bundling and CSP headers, including the explicit loopback V5 boundary. */
 import { execFileSync, spawnSync } from "node:child_process";
-import { readFileSync, realpathSync } from "node:fs";
+import { readdirSync, readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import { defineConfig, type ConfigEnv, type HtmlTagDescriptor, type UserConfig } from "vite";
@@ -18,6 +18,7 @@ const BASE_SECURITY_HEADERS = {
 };
 const browserRoot = fileURLToPath(new URL(".", import.meta.url));
 const repositoryRoot = resolve(browserRoot, "../..");
+const FONT_DIRECTORY = resolve(browserRoot, "src/presentation/styles/deep-field/fonts");
 const COMMIT_PATTERN = /^[0-9a-f]{7,40}$/;
 const VERSION_PATTERN = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 
@@ -143,6 +144,19 @@ export function appViteConfigFor({ command, mode }: ConfigEnv): UserConfig {
         name: "app-csp-meta",
         transformIndexHtml() {
           return [appCspMetaTag(staticCspMode)];
+        },
+      },
+      {
+        // The Open Font License asks that its text travels with the font files.
+        name: "font-licences",
+        apply: "build",
+        generateBundle() {
+          const names = readdirSync(FONT_DIRECTORY).filter((file) => file.startsWith("OFL-"));
+          if (names.length === 0) this.error("The licence texts of the fonts are missing.");
+          for (const name of names) {
+            const source = readFileSync(resolve(FONT_DIRECTORY, name));
+            this.emitFile({ type: "asset", fileName: `assets/fonts/${name}`, source });
+          }
         },
       },
     ],

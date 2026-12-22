@@ -12,6 +12,8 @@ type BootstrapDirtyGuardDeps = {
   discardButton: HTMLButtonElement | null;
   applyButton: HTMLButtonElement;
   clearValidation: () => void;
+  /** Writes the applied parameters back into the form, so discarded edits do not stay visible. */
+  reloadForm: () => void;
   signal: AbortSignal;
 };
 
@@ -35,6 +37,12 @@ export function createBootstrapDirtyGuard(deps: BootstrapDirtyGuardDeps): Bootst
     if (deps.dirtyState) deps.dirtyState.hidden = !next;
   };
 
+  const discardEdits = (): void => {
+    setDirty(false);
+    deps.clearValidation();
+    deps.reloadForm();
+  };
+
   const confirmDiscardWithoutDialog = (): boolean => {
     if (typeof window.confirm !== "function") return true;
     return window.confirm(
@@ -55,7 +63,7 @@ export function createBootstrapDirtyGuard(deps: BootstrapDirtyGuardDeps): Bootst
     // Without a modal dialog, ask synchronously; clear dirty before acting so
     // the re-dispatched change event is not intercepted again.
     if (!confirmDiscardWithoutDialog()) return;
-    setDirty(false);
+    discardEdits();
     action();
   };
 
@@ -83,7 +91,7 @@ export function createBootstrapDirtyGuard(deps: BootstrapDirtyGuardDeps): Bootst
     () => {
       const action = pendingContextChange;
       pendingContextChange = null;
-      setDirty(false);
+      discardEdits();
       deps.dialog?.close();
       action?.();
     },

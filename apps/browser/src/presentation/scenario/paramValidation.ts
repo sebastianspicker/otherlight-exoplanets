@@ -7,6 +7,7 @@ import {
   maxSmearingSubsamplesForParams,
 } from "../../domain/model/transitComputeBudget";
 import type { UiRefs } from "../shell/refs";
+import { freeTextErrors, type ParamValidationError } from "./freeTextValidation";
 import { hardInputLimits } from "./inputs";
 import { readUIIntoParams } from "./params/read";
 import { loadedNumericValue, scenarioNormalRange } from "./scenarioControlRanges";
@@ -24,19 +25,12 @@ export type ParamUiMeta = {
   help?: string;
 };
 
-export type ParamValidationError = {
-  fieldId: string;
-  label: string;
-  message: string;
-};
-
 export type ParamReadResult =
   | { ok: true; params: BrowserScenarioDraft }
   | { ok: false; errors: ParamValidationError[] };
 
 const LABEL_OVERRIDES: Record<string, string> = {
   starR: "Star radius",
-  baselineFlux: "Baseline flux",
   gridRes: "Stellar grid resolution",
   planetR: "Planet radius",
   planetA: "Planet semi-major axis",
@@ -70,7 +64,6 @@ const HARD_POSITIVE_IDS = new Set([
   "moonA",
   "moonPeriod",
   "relC",
-  "exoVelDt",
 ]);
 
 // Blank means "use the documented default" for these fields (exoTRef: the planet transit epoch).
@@ -80,9 +73,7 @@ const normalizedText = (value: string | null | undefined): string => {
   return (value ?? "").replace(/\s+/g, " ").trim();
 };
 
-const labelTextForInput = (input: HTMLInputElement): string => {
-  const override = LABEL_OVERRIDES[input.id];
-  if (override) return override;
+const templateLabelText = (input: HTMLInputElement): string => {
   const explicit = normalizedText(input.getAttribute("aria-label"));
   if (explicit) return explicit;
   const label = input.closest("label");
@@ -131,11 +122,11 @@ const inputHelp = (input: HTMLInputElement): string | undefined => {
 };
 
 export const getParamUiMeta = (input: HTMLInputElement): ParamUiMeta => {
-  const rawLabel = labelTextForInput(input);
+  const rawLabel = templateLabelText(input);
   const scenarioRange = scenarioNormalRange(input.id);
   return {
     id: input.id,
-    label: rawLabel,
+    label: LABEL_OVERRIDES[input.id] ?? rawLabel,
     group: inputGroup(input),
     unit: inputUnit(rawLabel),
     min: scenarioRange?.min ?? finiteAttribute(input, "min"),
@@ -290,7 +281,9 @@ function compatibilityErrors(
     errors.push({
       fieldId: "nSubsamples",
       label: "Measurement sub-samples",
-      message: `Measurement sub-samples must be no more than ${maxSubsamples} at grid resolution ${gridRes} to keep the live simulation responsive.`,
+      message: `Measurement sub-samples must be no more than ${maxSubsamples} at grid resolution ${gridRes}${
+        maxSubsamples < maxSmearingSubsamplesForGrid(gridRes) ? " with the wavelengths and spots in use" : ""
+      } to keep the live simulation responsive.`,
     });
   }
 
@@ -343,7 +336,7 @@ function validateParamForm(
       const error = inputError(input, overrideRanges);
       return error ? [error] : [];
     });
-  return [...errors, ...compatibilityErrors(form, candidateParams)];
+  return [...errors, ...freeTextErrors(form, overrideRanges), ...compatibilityErrors(form, candidateParams)];
 }
 
 export function readValidatedUIIntoParams(
@@ -401,6 +394,20 @@ export function renderParamFieldValidation(input: HTMLInputElement): void {
   if (error) showFieldError(input, error);
 }
 
+function renderErrorSummary(summary: HTMLElement, errors: ParamValidationError[]): void {
+  const heading = document.createElement("strong");
+  heading.textContent = `${errors.length} parameter ${errors.length === 1 ? "error" : "errors"} must be fixed:`;
+  const list = document.createElement("ul");
+  for (const error of errors) {
+    const item = document.createElement("li");
+    item.textContent = error.message;
+    list.appendChild(item);
+  }
+  summary.append(heading, list);
+  summary.hidden = false;
+  summary.focus();
+}
+
 export function renderParamValidationErrors(
   form: HTMLFormElement,
   errors: ParamValidationError[],
@@ -415,21 +422,12 @@ export function renderParamValidationErrors(
     shown.add(error.fieldId);
     showFieldError(input, error);
   }
-  if (summary) {
-    const heading = document.createElement("strong");
-    heading.textContent = `${errors.length} parameter ${errors.length === 1 ? "error" : "errors"} must be fixed:`;
-    const list = document.createElement("ul");
-    for (const error of errors) {
-      const item = document.createElement("li");
-      item.textContent = error.message;
-      list.appendChild(item);
-    }
-    summary.append(heading, list);
-    summary.hidden = false;
-    summary.focus();
-  }
+  if (summary) renderErrorSummary(summary, errors);
   const first = form.elements.namedItem(errors[0]?.fieldId ?? "");
   if (first instanceof HTMLInputElement) {
+    // A field inside a closed section cannot take the focus.
+    for (let el = first.closest("details"); el; el = el.parentElement?.closest("details") ?? null)
+      el.open = true;
     first.focus();
     first.scrollIntoView?.({ block: "center", inline: "nearest" });
   }

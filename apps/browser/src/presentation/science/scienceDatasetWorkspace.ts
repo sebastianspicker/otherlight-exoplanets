@@ -6,6 +6,7 @@ import {
   type ScienceDatasetList,
 } from "../../infrastructure/science";
 import { isGitHubPagesRuntime } from "../../application/deployment";
+import { SCIENCE_REQUEST_TIMEOUT_MS, withRequestTimeout } from "./sciencePolling";
 
 type ScienceDatasetClient = Pick<
   ReturnType<typeof createScienceDatasetClient>,
@@ -39,8 +40,38 @@ type ScienceDatasetWorkspaceElements = {
 type ScienceDatasetWorkspaceState = {
   selectedFile: File | null;
   activeRequest: AbortController | null;
+  /** What had the focus when the request disabled the controls. */
+  focusBefore: HTMLElement | null;
   datasets: readonly ScienceDatasetDescriptor[];
 };
+
+/** An upload of the largest allowed file includes its validation on the service. */
+const DATASET_IMPORT_TIMEOUT_MS = 120_000;
+
+/** A service that accepts the connection and never answers must not keep the controls disabled. */
+function withTimeLimits(client: ScienceDatasetClient): ScienceDatasetClient {
+  const limited = <T>(
+    signal: AbortSignal | undefined,
+    activity: string,
+    run: (signal: AbortSignal) => Promise<T>,
+    timeoutMs = SCIENCE_REQUEST_TIMEOUT_MS,
+  ): Promise<T> => withRequestTimeout(signal ?? new AbortController().signal, timeoutMs, activity, run);
+  return {
+    getCapabilities: (signal) =>
+      limited(signal, "checking its dataset support", (s) => client.getCapabilities(s)),
+    listDatasets: (signal) => limited(signal, "listing the datasets", (s) => client.listDatasets(s)),
+    getDataset: (id, signal) => limited(signal, "loading the metadata", (s) => client.getDataset(id, s)),
+    deleteDataset: (id, signal) =>
+      limited(signal, "deleting the dataset", (s) => client.deleteDataset(id, s)),
+    importDataset: (file, signal) =>
+      limited(
+        signal,
+        "importing the dataset",
+        (s) => client.importDataset(file, s),
+        DATASET_IMPORT_TIMEOUT_MS,
+      ),
+  };
+}
 
 function requiredElement<T extends Element>(id: string, constructor: { new (): T }): T {
   const element = document.getElementById(id);
@@ -165,6 +196,8 @@ function startRequest(
 ): AbortSignal {
   state.activeRequest?.abort();
   state.activeRequest = new AbortController();
+  const focused = document.activeElement;
+  state.focusBefore = focused instanceof HTMLElement && elements.workspace.contains(focused) ? focused : null;
   setBusy(elements, state, true);
   return state.activeRequest.signal;
 }
@@ -177,6 +210,18 @@ function finishRequest(
   if (state.activeRequest?.signal !== signal) return;
   state.activeRequest = null;
   setBusy(elements, state, false);
+  restoreFocus(elements, state);
+}
+
+/** Disabling or removing the pressed button drops the focus; Refresh stands in for one that is gone. */
+function restoreFocus(elements: ScienceDatasetWorkspaceElements, state: ScienceDatasetWorkspaceState): void {
+  const { focusBefore } = state;
+  state.focusBefore = null;
+  const { activeElement } = document;
+  const movedOn = activeElement && activeElement !== document.body && activeElement !== focusBefore;
+  if (!focusBefore || movedOn) return;
+  const usable = focusBefore.isConnected && !focusBefore.matches(":disabled");
+  (usable ? focusBefore : elements.refreshButton).focus();
 }
 
 function isCurrentRequest(state: ScienceDatasetWorkspaceState, signal: AbortSignal): boolean {
@@ -199,8 +244,13 @@ export function wireScienceDatasetWorkspace(
 ): ScienceDatasetWorkspaceController {
   if (args.isGitHubPages ?? isGitHubPagesRuntime()) return { refresh: async () => {} };
   const elements = getElements();
-  const client = args.client ?? args.createClient?.() ?? createScienceDatasetClient();
-  const state: ScienceDatasetWorkspaceState = { selectedFile: null, activeRequest: null, datasets: [] };
+  const client = withTimeLimits(args.client ?? args.createClient?.() ?? createScienceDatasetClient());
+  const state: ScienceDatasetWorkspaceState = {
+    selectedFile: null,
+    activeRequest: null,
+    focusBefore: null,
+    datasets: [],
+  };
 
   const inspect = async (datasetId: string): Promise<void> => {
     if (args.signal.aborted) return;
@@ -252,7 +302,8 @@ export function wireScienceDatasetWorkspace(
   };
 
   const refresh = async (): Promise<void> => {
-    if (args.signal.aborted) return;
+    // Returning to the Scientific profile refreshes too; that must not abort a running import.
+    if (args.signal.aborted || state.activeRequest) return;
     const signal = startRequest(elements, state);
     elements.capabilityStatus.textContent = "Checking…";
     elements.status.textContent = "Validating the loopback V6 dataset capability contract…";

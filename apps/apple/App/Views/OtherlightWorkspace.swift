@@ -97,6 +97,7 @@ struct OtherlightWorkspace: View {
         session.start()
       }
       .onChange(of: selection) { _, newValue in
+        if let newValue { session.showSection(newValue) }
         if screenshotConfiguration == nil, let newValue { restoredSection = newValue.rawValue }
       }
       .onChange(of: scenePhase) { _, phase in

@@ -1,5 +1,6 @@
 /** Exposes the supported didactics surface without leaking internal lesson helpers. */
 export {
+  BINARY_EVENT_TARGET_LABELS,
   DEFAULT_LESSON_ID,
   LESSON_EVENT_TARGET_LABELS,
   LESSON_FAMILY_LABELS,
@@ -12,3 +13,4 @@ export {
 export { computeDidacticSignals, resolveLearningState, advanceLearningState } from "./engine";
 export { compareScenariosAtTime, interpretDidacticComparison } from "./compare";
 export { buildLessonReportMarkdown } from "./report";
+export { signalText } from "./signalText";

@@ -4,14 +4,8 @@
 import type { SystemDynamicsParams, BrowserScenarioDraft } from "../../../domain/model/types";
 import { RAD2DEG, clamp } from "../../../domain/model/units";
 import { cloneParams } from "../../../domain/model/clone";
-import {
-  HARD_INPUT_LIMITS,
-  MASS_LIMITS,
-  RADIUS_LIMITS,
-  readCheckbox,
-  readNumberInput,
-  sanitizeFinite,
-} from "../inputs";
+import { setPlanetRadius } from "../../../domain/model/planetRadius";
+import { MASS_LIMITS, RADIUS_LIMITS, readCheckbox, readNumberInput, sanitizeFinite } from "../inputs";
 import { readUiMode } from "../../shell/mode";
 import type { UiRefs } from "../../shell/refs";
 import { readOblatenessInput, readOrbitInputs, readRingInputs, setObserverDirFromUI } from "./common";
@@ -52,7 +46,7 @@ function readObserverAndStar(
 }
 
 function readPlanetFromUI(next: BrowserScenarioDraft, r: UiRefs): void {
-  next.planet.r = clamp(readNumberInput(r.planetR, next.planet.r), ...RADIUS_LIMITS);
+  setPlanetRadius(next, clamp(readNumberInput(r.planetR, next.planet.r), ...RADIUS_LIMITS));
   const pOrbit = next.planet.orbit;
   if (typeof pOrbit === "function") {
     throw new Error("UI does not support a function-valued planet.orbit (OrbitElementsProvider).");
@@ -91,7 +85,7 @@ function readPlanetRingsFromUI(next: BrowserScenarioDraft, r: UiRefs): void {
     ringDefaults(next.planet.r, 2.2, next.planet.rings),
   );
   if (pRings) {
-    next.planet.rings = pRings;
+    next.planet.rings = { ...next.planet.rings, ...pRings };
     return;
   }
   if (next.planet.rings) delete next.planet.rings;
@@ -164,7 +158,7 @@ function readMoonRingsFromUI(moon: MoonParams, r: UiRefs): void {
     ringDefaults(moon.r, 2.0, moon.rings),
   );
   if (mRings) {
-    moon.rings = mRings;
+    moon.rings = { ...moon.rings, ...mRings };
     return;
   }
   if (moon.rings) delete moon.rings;
@@ -212,16 +206,17 @@ function readExomoonTimingShapeFromUI(
 ): SystemDynamicsParams["exomoonTimingShape"] {
   // A blank or non-finite tRef stays undefined so the domain uses the planet transit epoch.
   const tRef = readNumberInput(r.exoTRef, Number.NaN);
+  const kept = { ...prev };
+  delete kept.tRef;
   return {
+    ...kept,
     enabled: true,
     ...(Number.isFinite(tRef) ? { tRef } : {}),
-    velDt: clamp(readNumberInput(r.exoVelDt, valueOr(prev?.velDt, 2)), ...HARD_INPUT_LIMITS.exoVelDt),
     moonOmegaDot: sanitizeFinite(readNumberInput(r.exoMoonOmegaDot, valueOr(prev?.moonOmegaDot, 0)), 0),
     moonIncDot: sanitizeFinite(readNumberInput(r.exoMoonIncDot, valueOr(prev?.moonIncDot, 0)), 0),
     moonOmegaSmallDot: sanitizeFinite(
       readNumberInput(r.exoMoonOmegaSmallDot, valueOr(prev?.moonOmegaSmallDot, 0)),
       0,
     ),
-    moonImpactYDot: sanitizeFinite(readNumberInput(r.exoImpactYDot, valueOr(prev?.moonImpactYDot, 0)), 0),
   };
 }

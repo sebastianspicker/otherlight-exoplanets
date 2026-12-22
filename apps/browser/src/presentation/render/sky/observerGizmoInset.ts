@@ -143,9 +143,16 @@ const drawGizmoLabels = (
   ctx.fillText(`tilt θ = ${thetaDeg.toFixed(0)}°`, 56, boxH - 8);
 };
 
+const GIZMO_PAD = 12;
+
+const gizmoBoxHeight = (cssH: number): number => Math.max(64, Math.min(84, cssH - 2 * GIZMO_PAD));
+
+/** Lower edge of the gizmo, which shares the top right corner with the lesson badges. */
+export const observerGizmoBottom = (cssH: number): number => GIZMO_PAD + gizmoBoxHeight(cssH);
+
 /**
  * Draw an inset observer-direction gizmo (panel with eye + sphere marker).
- * This is a visualization aid only and does not influence physics. [file:119]
+ * This is a visualization aid only and does not influence physics.
  */
 export function drawObserverGizmoInsetResolved(
   ctx: CanvasRenderingContext2D,
@@ -155,9 +162,9 @@ export function drawObserverGizmoInsetResolved(
 ): void {
   if (!canvasSizeValid(size) || size.cssW < 40 || size.cssH < 40) return;
 
-  const pad = 12;
+  const pad = GIZMO_PAD;
   const boxW = Math.max(160, Math.min(250, size.cssW - 2 * pad));
-  const boxH = Math.max(64, Math.min(84, size.cssH - 2 * pad));
+  const boxH = gizmoBoxHeight(size.cssH);
   const x0 = Math.max(pad, size.cssW - pad - boxW);
   const y0 = pad;
   const direction = normalizedGizmoDirection(observerDir);

@@ -51,7 +51,7 @@ export function renderParametersTemplate(): string {
         </div>
         <span class="panel-heading__status mono">V4</span>
       </div>
-      <p class="help parameter-intro">Adjust a slider to update the model and figures.</p>
+      <p class="help parameter-intro">Change values, then press Apply parameters to update the model and figures.</p>
       <p id="binaryLabParamNotice" class="help" hidden>
         Binary black-box lab uses a curated detached eclipsing-binary scenario. The generic transit/exomoon
         parameter form is hidden here because its labels do not describe the binary-star contract.

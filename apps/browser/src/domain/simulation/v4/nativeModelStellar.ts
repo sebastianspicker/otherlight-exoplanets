@@ -9,8 +9,9 @@ import {
   starVisibilityFromOcculters,
   starVisibilityFromOpaqueOcculters,
 } from "./nativePhotometry";
-import type { VisibilityOcculter, VisibilityRing } from "./nativePhotometryTypes";
-import { oblateSilhouetteForBody } from "./nativeBodySilhouette";
+import type { VisibilityOcculter } from "./nativePhotometryTypes";
+import { occulterReachesStar } from "./nativePhotometryVisibility";
+import { oblateSilhouetteForBody, visibilityRingForBody } from "./nativeBodySilhouette";
 import { starParentForBody } from "./nativeModelRelations";
 import {
   effectiveLuminosity,
@@ -131,44 +132,26 @@ const visibilityForStar = (
   const surface = starSurfaceFor(config, snap, star, tObsSec);
   if (config.mode === "detached-binary-lab" && nonStars.length === 0) {
     const binaryVisible = starVisibilityFromOpaqueOcculters(config, star, frontStars, surface);
-    return { visible: binaryVisible, binaryVisible, nOcculters: 0 };
+    const nOcculters = frontStars.filter((front) => occulterReachesStar(star, front)).length;
+    return { visible: binaryVisible, binaryVisible, nOcculters };
   }
-  const occulters = [...nonStars, ...frontStars];
+  const front = [...nonStars, ...frontStars].filter((occulter) => occulter.sky.z > star.sky.z);
+  const shapes = front.map((occulter) => occulterShapeForBody(config, occulter));
   return {
-    visible: starVisibilityFromOcculters(
-      config,
-      star,
-      occulters
-        .filter((occulter) => occulter.sky.z > star.sky.z)
-        .map((occulter) => occulterShapeForBody(config, occulter)),
-      surface,
-    ),
+    visible: starVisibilityFromOcculters(config, star, shapes, surface),
     binaryVisible: starVisibilityFromOpaqueOcculters(config, star, frontStars, surface),
     nOcculters:
-      star.id === snap.stars[0]?.id
-        ? occulters.filter((occulter) => occulter.kind !== "star" && occulter.sky.z > star.sky.z).length
-        : 0,
+      star.id === snap.stars[0]?.id ? shapes.filter((shape) => occulterReachesStar(star, shape)).length : 0,
   };
 };
 
 const occulterShapeForBody = (config: EducationScenarioV4, body: NativeBodyState): VisibilityOcculter => {
   const occulter = photometricOcculterForBody(config, body);
-  const ring = body.kind === "planet" ? visibilityRingForBody(body) : undefined;
+  const ring = visibilityRingForBody(body);
   const ellipse = oblateSilhouetteForBody(config, body);
   return ring || ellipse
     ? { ...occulter, ...(ring ? { ring } : {}), ...(ellipse ? { ellipse } : {}) }
     : occulter;
-};
-
-// Ring radii are metres in the body frame, the same unit as sky-plane coordinates; a fully
-// transparent ring is dropped so the circle-only fast paths still apply.
-const visibilityRingForBody = (body: NativeBodyState): VisibilityRing | undefined => {
-  const rings = body.source.rings;
-  if (!rings) return undefined;
-  const opacity = Number.isFinite(rings.opacity) ? clamp01(rings.opacity as number) : 1;
-  const rInner = Number.isFinite(rings.innerRadius) ? Math.max(0, rings.innerRadius) : 0;
-  if (!(opacity > 0 && Number.isFinite(rings.outerRadius) && rings.outerRadius > rInner)) return undefined;
-  return { rInner, rOuter: rings.outerRadius, inc: rings.inclination, angle: rings.positionAngle, opacity };
 };
 
 const stellarSurfaceVariability = (

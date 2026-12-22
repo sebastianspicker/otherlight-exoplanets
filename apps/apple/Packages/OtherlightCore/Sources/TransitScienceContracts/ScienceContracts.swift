@@ -153,5 +153,3 @@ public struct ScienceScenarioV5: Codable, Equatable, Sendable {
     self.integrator = integrator
   }
 }
-
-/// Represents the only supported strict V5 forward-propagation request shape.

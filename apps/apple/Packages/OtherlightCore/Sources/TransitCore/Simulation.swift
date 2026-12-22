@@ -153,7 +153,7 @@ public struct SimulationEngine: Sendable {
   {
     let primaryMass = binary.primary.star.massKilograms
     let secondaryMass = binary.secondary.star.massKilograms
-    let totalMass = primaryMass > 0 && secondaryMass > 0 ? primaryMass + secondaryMass : 0
+    let totalMass = primaryMass + secondaryMass
     let relative = binary.relativeOrbit.position(at: elapsed)
     let primary = relative * (totalMass > 0 ? -secondaryMass / totalMass : 0)
     let secondary = relative * (totalMass > 0 ? primaryMass / totalMass : 1)
@@ -212,24 +212,12 @@ public struct SimulationEngine: Sendable {
           gridResolution: scenario.gridResolution)
     }
     let radius = source.star.radiusMetres
-    let foregroundRadius2 = foreground.star.radiusMetres * foreground.star.radiusMetres
-    var total = 0.0
-    var visible = 0.0
-    // The shared chord grid weights cells as intensity · (dx · dy), the Browser's order.
-    DiskIntegration.forEachChordCell(
-      starRadius: radius, resolution: DiskIntegration.resolution(scenario.gridResolution)
-    ) { x, y, mu, area in
-      let weight =
-        QuadraticLimbDarkening.intensity(
-          mu: mu, u1: source.star.limbDarkeningU1, u2: source.star.limbDarkeningU2) * area
-      total += weight
-      let dxForeground = position.x + x - foregroundPosition.x
-      let dyForeground = position.y + y - foregroundPosition.y
-      if dxForeground * dxForeground + dyForeground * dyForeground >= foregroundRadius2 {
-        visible += weight
-      }
-    }
-    return source.luminosityScale * (total > 0 ? visible / total : 1)
+    // As the Browser `singleCircleVisibility`, one limb-darkened companion is integrated radially.
+    return source.luminosityScale
+      * DiskIntegration.limbDarkenedCircleVisibility(
+        p: foreground.star.radiusMetres / radius,
+        d: hypot(foregroundPosition.x - position.x, foregroundPosition.y - position.y) / radius,
+        u1: source.star.limbDarkeningU1, u2: source.star.limbDarkeningU2)
   }
 
   /// Composes the primary star's pre- and post-transit flux with the spot modulation S(t) and the
@@ -257,36 +245,41 @@ public struct SimulationEngine: Sendable {
 
   /// Returns the primary star's visible fraction behind the planet and moon silhouettes in front.
   ///
-  /// As the Browser `starVisibilityFromOcculters`, a star without a resolved limb-darkening law
-  /// and only circular occulters takes the uniform-disk Cartesian integrator; a law or an oblate
-  /// ellipse takes the midpoint chord grid.
+  /// As the Browser `starVisibilityFromOcculters`, occulters that do not reach the disk are dropped
+  /// first. A star without a resolved limb-darkening law and only circular occulters then takes the
+  /// uniform-disk Cartesian integrator; a law or an oblate ellipse takes the midpoint chord grid.
   private func transitVisibility(_ input: [Occulter], patches: [StellarSurface.PreparedPatch])
     -> Double
   {
-    let front = input.filter { $0.center.z > 0 }
-    guard !front.isEmpty, scenario.star.radiusMetres > 0 else { return 1 }
-    guard !scenario.star.limbDarkeningLawPresent else {
-      // As the Browser `singleCircleVisibility`: one reaching circle without patches is integrated
-      // radially; unions, ellipses and patches take the grid.
-      let radius = scenario.star.radiusMetres
-      let reaching = front.filter { hypot($0.center.x, $0.center.y) < radius + $0.reach }
-      if patches.isEmpty, reaching.count == 1, case .circle(let center, let r) = reaching[0] {
-        return DiskIntegration.limbDarkenedCircleVisibility(
-          p: r / radius, d: hypot(center.x, center.y) / radius,
-          u1: scenario.star.limbDarkeningU1, u2: scenario.star.limbDarkeningU2)
-      }
-      return limbDarkenedUnionFlux(front, patches: patches)
+    let radius = scenario.star.radiusMetres
+    let reaching = input.filter {
+      $0.center.z > 0 && hypot($0.center.x, $0.center.y) < radius + $0.reach
     }
+    guard !reaching.isEmpty, radius > 0 else { return 1 }
     var circles: [(x: Double, y: Double, radius: Double)] = []
-    for occulter in front {
+    for occulter in reaching {
       guard case .circle(let center, let radius) = occulter else {
-        return limbDarkenedUnionFlux(front, patches: patches)
+        return limbDarkenedUnionFlux(reaching, patches: patches)
       }
       circles.append((center.x, center.y, radius))
     }
-    return DiskIntegration.uniformDiskHardOcculterFlux(
-      starRadius: scenario.star.radiusMetres, occulters: circles, patches: patches,
-      gridResolution: scenario.gridResolution)
+    guard scenario.star.limbDarkeningLawPresent else {
+      return DiskIntegration.uniformDiskHardOcculterFlux(
+        starRadius: radius, occulters: circles, patches: patches,
+        gridResolution: scenario.gridResolution)
+    }
+    // As the Browser: circles that do not overlap each other, without patches, are integrated
+    // radially and their losses add up; unions, ellipses and patches take the grid.
+    guard patches.isEmpty, DiskIntegration.areMutuallyDisjoint(circles) else {
+      return limbDarkenedUnionFlux(reaching, patches: patches)
+    }
+    let blocked = circles.reduce(0.0) { sum, circle in
+      sum + 1
+        - DiskIntegration.limbDarkenedCircleVisibility(
+          p: circle.radius / radius, d: hypot(circle.x, circle.y) / radius,
+          u1: scenario.star.limbDarkeningU1, u2: scenario.star.limbDarkeningU2)
+    }
+    return min(1, max(0, 1 - blocked))
   }
 
   /// Samples the stellar disk once so overlapping occulters do not double-count blocked flux.
@@ -301,10 +294,7 @@ public struct SimulationEngine: Sendable {
   ) -> Double {
     let star = scenario.star
     let radius = star.radiusMetres
-    let occulters = input.filter {
-      $0.center.z > 0 && hypot($0.center.x, $0.center.y) < radius + $0.reach
-    }.map(PreparedOcculter.init)
-    guard !occulters.isEmpty else { return 1 }
+    let occulters = input.map(PreparedOcculter.init)
     var total = 0.0
     var blocked = 0.0
     DiskIntegration.forEachChordCell(
@@ -324,9 +314,8 @@ public struct SimulationEngine: Sendable {
     }
     // As the Browser `normalizedLimbFlux`, a fully dark patched disk counts as unobscured.
     guard total > 1e-12 else { return 1 }
-    // The Browser picks the shape path from every occulter in front, overlapping or not.
     let hasEllipse = input.contains {
-      if case .ellipse = $0, $0.center.z > 0 { return true }
+      if case .ellipse = $0 { return true }
       return false
     }
     return min(1, max(0, hasEllipse ? (total - blocked) / total : 1 - blocked / total))

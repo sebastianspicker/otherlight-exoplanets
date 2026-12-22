@@ -19,10 +19,6 @@
   display: contents;
 }
 
-.workspace-jumps {
-  display: none;
-}
-
 /* Panels: the shared surface of every region in the spread. */
 .sky-figure,
 .light-curve-figure,

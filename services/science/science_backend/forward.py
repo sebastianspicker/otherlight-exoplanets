@@ -45,7 +45,9 @@ def run_forward_with(
         raise CapabilityUnavailableError(
             "test mode requires explicit analytic fallback opt-in"
         )
-    return ForwardRunResult(samples, run_manifest(request, engine, scientific))
+    return ForwardRunResult(
+        samples, run_manifest(request, engine, scientific, photocentre=True)
+    )
 
 
 def run_forward(
@@ -69,7 +71,9 @@ def run_forward_compact(
         raise CapabilityUnavailableError(
             "test mode requires explicit analytic fallback opt-in"
         )
-    return CompactForwardRunResult(samples, run_manifest(request, engine, scientific))
+    return CompactForwardRunResult(
+        samples, run_manifest(request, engine, scientific, photocentre=False)
+    )
 
 
 __all__ = [

@@ -9,14 +9,16 @@ export const drawGhostGeometry = (args: {
   pixelsPerUnit: number;
   ghost: SceneGhostGeometry;
   labelIndex: number;
+  /** Canvas width in CSS pixels; labels stay inside it. */
+  cssW: number;
 }): void => {
-  const { ctx, toPxInto, scratchPoint, pixelsPerUnit, ghost, labelIndex } = args;
+  const { ctx, toPxInto, scratchPoint, pixelsPerUnit, ghost, labelIndex, cssW } = args;
   const color = ghost.color ? inkFor(ghost.color, "plate") : "rgba(255,255,255,0.28)";
   for (const geometry of ghost.geometry) {
     const p = toPxInto(geometry.center.x, geometry.center.y, scratchPoint);
     ctx.save();
     ctx.strokeStyle = color;
-    ctx.lineWidth = 1.25;
+    ctx.lineWidth = 1.5;
     ctx.setLineDash(labelIndex % 2 === 0 ? [5, 4] : []);
     ctx.globalAlpha = 0.85;
     ctx.beginPath();
@@ -57,20 +59,44 @@ export const drawGhostGeometry = (args: {
     ctx.strokeStyle = color;
     ctx.lineWidth = 1.5;
     ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.fillStyle = color;
-    ctx.font = `12px ${FIGURE_FONTS.mono}`;
-    const side = labelIndex % 2 === 0 ? -1 : 1;
-    const labelX = p.x + side * (ghost.label.length === 1 ? 145 : 70);
-    const labelY = p.y - 48;
-    ctx.beginPath();
-    ctx.moveTo(p.x + side * 12, p.y - 12);
-    ctx.lineTo(labelX, labelY);
-    ctx.stroke();
-    ctx.font = `16px ${FIGURE_FONTS.sans}`;
-    ctx.textAlign = side < 0 ? "right" : "left";
-    ctx.textBaseline = "bottom";
-    ctx.fillText(ghost.label, labelX + side * 5, labelY);
     ctx.restore();
   }
+  drawGhostLabel(args, color, cssW);
 };
+
+/** Names a ghost once, beside its first body, on the side its index gives and never off the canvas. */
+function drawGhostLabel(args: Parameters<typeof drawGhostGeometry>[0], color: string, cssW: number): void {
+  const { ctx, toPxInto, scratchPoint, ghost, labelIndex } = args;
+  const anchor = ghost.geometry[0]?.center;
+  if (!anchor) return;
+  const p = toPxInto(anchor.x, anchor.y, scratchPoint);
+  const side = labelIndex % 2 === 0 ? -1 : 1;
+  ctx.save();
+  ctx.font = `16px ${FIGURE_FONTS.sans}`;
+  const width = ctx.measureText(ghost.label).width;
+  const reach = ghost.label.length === 1 ? 145 : 70;
+  const edge = 8 + width + 5;
+  const labelX = Math.min(cssW - edge, Math.max(edge, p.x + side * reach));
+  // Above the body, or below it when the canvas edge is too close.
+  const rise = p.y - 48 >= 24 ? -1 : 1;
+  const labelY = p.y + rise * 48;
+  // A dark casing keeps the leader and the name readable on the bright star as well as on the sky.
+  ctx.beginPath();
+  ctx.moveTo(p.x + side * 12, p.y + rise * 12);
+  ctx.lineTo(labelX, labelY);
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = PLATE_INK.sky;
+  ctx.lineWidth = 3.5;
+  ctx.stroke();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.textAlign = side < 0 ? "right" : "left";
+  ctx.textBaseline = rise < 0 ? "bottom" : "top";
+  ctx.strokeStyle = PLATE_INK.sky;
+  ctx.lineWidth = 4;
+  ctx.strokeText(ghost.label, labelX + side * 5, labelY);
+  ctx.fillStyle = color;
+  ctx.fillText(ghost.label, labelX + side * 5, labelY);
+  ctx.restore();
+}

@@ -253,15 +253,22 @@ public struct BrowserPhotometryPassthrough: Codable, Sendable, Hashable {
   public var baselineFlux: Double?
   /// The authored limb-darkening model when it holds more than a plain default law.
   public var limbDarkening: ImportedLimbDarkening?
+  /// The primary star's `passband`.
+  public var primaryPassband: String?
+  /// The detached binary's secondary star `passband`.
+  public var companionPassband: String?
   /// Creates a passthrough from the Browser exposure values and an optional authored model.
   public init(
     cadenceSec: Double?, nSubsamples: Double?, baselineFlux: Double?,
-    limbDarkening: ImportedLimbDarkening? = nil
+    limbDarkening: ImportedLimbDarkening? = nil, primaryPassband: String? = nil,
+    companionPassband: String? = nil
   ) {
     self.cadenceSec = cadenceSec
     self.nSubsamples = nSubsamples
     self.baselineFlux = baselineFlux
     self.limbDarkening = limbDarkening
+    self.primaryPassband = primaryPassband
+    self.companionPassband = companionPassband
   }
 }
 

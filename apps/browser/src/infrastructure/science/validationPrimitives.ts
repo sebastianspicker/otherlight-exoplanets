@@ -22,7 +22,9 @@ export const assertRecord = (value: unknown, path: string): UnknownRecord => {
 };
 
 export const assertExactKeys = (value: UnknownRecord, path: string, keys: readonly string[]): void => {
-  for (const key of Object.keys(value)) if (!keys.includes(key)) fail(`${path}.${key}`, "unsupported");
+  for (const key of Object.keys(value)) {
+    if (!keys.includes(key)) throw new ScienceValidationError(`${path}.${key} is not a supported field.`);
+  }
 };
 
 export const assertString = (value: unknown, path: string): string => {

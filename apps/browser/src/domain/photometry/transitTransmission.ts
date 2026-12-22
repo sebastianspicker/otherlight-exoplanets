@@ -25,10 +25,10 @@
 // - The constant cell area cancels in the ratio, so we can omit multiplying by it for numerical stability.
 
 import type { BrightnessPatch, LimbDarkeningLaw } from "../model/types";
-import { clamp01, isFiniteNonNegative, isFiniteNumber, isFinitePositive } from "../model/units";
+import { clamp01, isFiniteNumber, isFinitePositive } from "../model/units";
 import { clampGridRes, DEFAULT_TRANSIT_GRID_RES, MAX_TRANSIT_GRID_RES } from "./occulterCircle";
 import { intensityNonNegative } from "./limbDarkening";
-import { patchFactorAt, sanitizeBrightnessPatches, type PatchCombineMode, type PatchPre } from "./patches";
+import { patchFactorAt, sanitizeBrightnessPatches, type PatchPre } from "./patches";
 
 type TransmissionOcculter = {
   /** Sky-plane offset of occulter center relative to star center (same units as rStar). */
@@ -47,14 +47,10 @@ export type FluxStarWithTransmissionParams = {
   limbDarkening?: LimbDarkeningLaw;
   /** Optional projected brightness patches (spots/faculae), multiplicative in intensity. */
   brightnessPatches?: BrightnessPatch[];
-  /** Patch combination policy. Default: "multiply" (backwards compatible). */
-  patchCombineMode?: PatchCombineMode;
   /** Grid resolution ~ number of samples across the stellar diameter. */
   gridRes?: number;
   /** If true (default), clamp transmission values and final flux to [0,1]. */
   clamp01?: boolean;
-  /** Optional early-exit threshold for the transmission product. */
-  earlyExitTMin?: number;
 };
 
 function safeTransmissionValue(x: number, doClamp: boolean): number {
@@ -92,10 +88,6 @@ function transmissionForOcculter(
   return doClamp ? clamp01(Ti) : Ti;
 }
 
-function shouldExitTransmissionProduct(Ttot: number, earlyExitTMin: number): boolean {
-  return Ttot <= earlyExitTMin || Ttot === 0;
-}
-
 /**
  * Total transmission T_total(x,y) = PI_i T_i(rho_i).
  *
@@ -107,16 +99,16 @@ function transmissionAtPoint(params: {
   y: number;
   occulters: TransmissionOcculter[];
   doClamp: boolean;
-  earlyExitTMin: number;
 }): number {
-  const { x, y, occulters, doClamp, earlyExitTMin } = params;
+  const { x, y, occulters, doClamp } = params;
 
   if (!Array.isArray(occulters) || occulters.length === 0) return 1;
 
   let Ttot = 1;
   for (const o of occulters) {
     Ttot *= transmissionForOcculter(x, y, o, doClamp);
-    if (shouldExitTransmissionProduct(Ttot, earlyExitTMin)) return doClamp ? 0 : Ttot;
+    // Fully blocked; with clamping a tiny negative product counts as blocked too.
+    if (Ttot === 0 || (doClamp && Ttot < 0)) return 0;
   }
 
   return doClamp ? clamp01(Ttot) : Ttot;
@@ -140,9 +132,7 @@ type TransmissionFluxContext = {
   occulters: TransmissionOcculter[];
   limbDarkening?: LimbDarkeningLaw;
   patches: PatchPre[];
-  patchCombineMode: PatchCombineMode;
   doClamp: boolean;
-  earlyExitTMin: number;
 };
 
 function transmissionGrid(params: FluxStarWithTransmissionParams): TransmissionGrid {
@@ -160,11 +150,6 @@ function transmissionGrid(params: FluxStarWithTransmissionParams): TransmissionG
   };
 }
 
-function earlyExitThreshold(value: number | undefined, doClamp: boolean): number {
-  const raw = isFiniteNonNegative(value) ? value : 0;
-  return doClamp ? clamp01(raw) : raw;
-}
-
 function transmissionFluxContext(params: FluxStarWithTransmissionParams): TransmissionFluxContext {
   if (!isFinitePositive(params.rStar)) {
     throw new Error("fluxStarWithTransmissiveOcculters: rStar must be > 0 and finite.");
@@ -176,15 +161,13 @@ function transmissionFluxContext(params: FluxStarWithTransmissionParams): Transm
     occulters: params.occulters ?? [],
     limbDarkening: params.limbDarkening,
     patches: sanitizeBrightnessPatches(params.brightnessPatches),
-    patchCombineMode: params.patchCombineMode ?? "multiply",
     doClamp,
-    earlyExitTMin: earlyExitThreshold(params.earlyExitTMin, doClamp),
   };
 }
 
 function patchedIntensityAtPoint(context: TransmissionFluxContext, x: number, y: number, mu: number): number {
   const baseIntensity = intensityAtMu(mu, context.limbDarkening);
-  const patch = patchFactorAt(x, y, context.patches, context.patchCombineMode);
+  const patch = patchFactorAt(x, y, context.patches);
   const patchFactor = Number.isFinite(patch) ? Math.max(0, patch) : 1;
   const intensity = baseIntensity * patchFactor;
   return Number.isFinite(intensity) && intensity > 0 ? intensity : 0;
@@ -206,7 +189,6 @@ function transmissionSample(
     y,
     occulters: context.occulters,
     doClamp: context.doClamp,
-    earlyExitTMin: context.earlyExitTMin,
   });
   return { intensity, transmitted: intensity * T };
 }

@@ -45,7 +45,7 @@ also runs.
 
 ## GitHub Pages
 
-`.github/workflows/pages.yml` runs only for `main` and manual dispatches of
+`.github/workflows/pages.yml` runs only when a maintainer starts it by hand, from
 `main`. Its build job has read-only repository access and runs a frozen pnpm
 install, `pnpm ci:verify`, `pnpm build:pages:site`, and `pnpm smoke:pages`. Only
 the deployment job receives `pages:write` and `id-token:write`.
@@ -59,9 +59,10 @@ the tour captures before upload.
 ## Science service
 
 The Python job uses exact Python 3.14.6 and `uv==0.10.7`, synchronizes
-`services/science/uv.lock` with the `dev` extra, then runs
-`scripts/check-complexity.sh`, Ruff formatting and linting, Pyright, a wheel build, and
-an installed-wheel import/version smoke. The Node lint job invokes ShellCheck
+`services/science/uv.lock` with the `dev` extra, then runs Ruff formatting and linting
+and Pyright over the service and the Python files in `scripts/`,
+`scripts/check-complexity.sh`, the V7 schema parity check, the benchmarks, a wheel
+build, and an installed-wheel import/version smoke. The Node lint job invokes ShellCheck
 through `quality:static`, and the native checks use Xcode 26.6 and Swift 6.3.3 on
 their dedicated macOS runner.
 

@@ -4,6 +4,8 @@
 # CI, security, science, native, contract, and release-critical paths require explicit review
 .github/ @sebastianspicker
 .npmrc @sebastianspicker
+pnpm-workspace.yaml @sebastianspicker
+pnpm-lock.yaml @sebastianspicker
 SECURITY.md @sebastianspicker
 services/science/ @sebastianspicker
 apps/browser/src/infrastructure/science/ @sebastianspicker

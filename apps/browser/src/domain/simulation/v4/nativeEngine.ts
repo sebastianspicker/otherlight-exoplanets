@@ -10,6 +10,7 @@ import type {
 import type {
   PhysicsDiagnostics,
   BrowserRenderSignals,
+  FluxComponents,
   SimulationDidactics,
   SimulationFrame,
 } from "../frames";
@@ -24,6 +25,7 @@ import type {
 import {
   buildNativeSnapshot,
   computeFluxBundle,
+  fluxComponentsFromBundle,
   type ConservationBaseline,
   type FluxBundle,
   type NativeBodyState,
@@ -34,7 +36,7 @@ import {
   displayFluxValueForConfig,
 } from "./binaryBaseline";
 import { appendBodyOcculter } from "./nativeBodySilhouette";
-import { computeTimingAndObservables } from "./nativeEngineTiming";
+import { computeTimingAndObservables, skyVelocity } from "./nativeEngineTiming";
 
 /** Flux threshold below 1 that marks an active transit or mutual event (planet or moon occults star). */
 const TRANSIT_FLUX_THRESHOLD = 0.999999;
@@ -54,6 +56,8 @@ type VisualBodies = {
   moon?: NativeBodyState;
   planetSky?: RelativeSky;
   moonSky?: RelativeSky;
+  planetSkyVelocity?: RelativeSky;
+  moonSkyVelocity?: RelativeSky;
 };
 
 type NativeTimingDiagnostics = ReturnType<typeof computeTimingAndObservables>;
@@ -198,6 +202,8 @@ function visualBodiesFromSnapshot(snap: NativeSnapshot): VisualBodies {
     moon,
     planetSky: relativeSky(planet, starRef),
     moonSky: relativeSky(moon, starRef),
+    planetSkyVelocity: planet && starRef ? skyVelocity(planet, starRef, snap.observerDir) : undefined,
+    moonSkyVelocity: moon && starRef ? skyVelocity(moon, starRef, snap.observerDir) : undefined,
   };
 }
 
@@ -267,20 +273,6 @@ function eventMarkersFromState(
   ];
 }
 
-function fluxComponentsFromBundle(flux: FluxBundle): BrowserRenderSignals["fluxComponents"] {
-  return {
-    transitFactor: flux.transitFactor,
-    stellarPreTransit: flux.stellarPreTransit,
-    stellarVariability: flux.stellarVariability,
-    planetPhase: flux.additivePlanetary,
-    moonPhase: flux.additiveLunar,
-    forwardScattering: flux.forwardScattering,
-    ringScattering: flux.ringScattering,
-    refraction: flux.refraction,
-    total: flux.total,
-  };
-}
-
 function renderSignalsFromSnapshot(
   config: EducationScenarioV4,
   snap: NativeSnapshot,
@@ -304,6 +296,8 @@ function renderSignalsFromSnapshot(
       observerDir: snap.observerDir,
       planetSky: visual.planetSky ?? { x: 0, y: 0, z: 0 },
       moonSky: visual.moonSky,
+      planetSkyVelocity: visual.planetSkyVelocity,
+      moonSkyVelocity: visual.moonSkyVelocity,
     },
     uncertaintyFlags: [],
   };
@@ -446,6 +440,22 @@ function buildNativeSimulationStep(args: {
     physicsDiagnostics: physicsDiagnosticsFromStep(config, conservation),
     didactics,
     debug: debugFromStepInputs(config, flux, diag),
+  };
+}
+
+export type NativeFluxSample = { flux: SimulationFrame["flux"]; fluxComponents: FluxComponents };
+
+/** The flux part of a step: light curves, exposures and reference substeps need no timing or velocities. */
+export function nativeFluxSampleAt(
+  config: EducationScenarioV4,
+  tObsSec: number,
+  executionMode?: RuntimeExecutionModeV4,
+): NativeFluxSample {
+  const snap = buildNativeSnapshot(runtimeConfigForStep(config, executionMode), tObsSec);
+  const bundle = computeFluxBundle(config, snap, tObsSec);
+  return {
+    flux: fluxResultFromBundle(bundle, fluxDecompositionFromBundle(bundle)),
+    fluxComponents: fluxComponentsFromBundle(bundle),
   };
 }
 

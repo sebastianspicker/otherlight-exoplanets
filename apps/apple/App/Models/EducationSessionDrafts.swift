@@ -6,7 +6,7 @@ import TransitCore
 extension EducationSession {
   /// Validates draft text without replacing invalid input or accepted simulation state.
   func applyDraft() {
-    if isDetachedBinaryLab {
+    if scenario.detachedBinary != nil {
       applyDetachedBinaryDraft()
       return
     }
@@ -58,8 +58,36 @@ extension EducationSession {
   /// Restores editable draft text from the accepted scenario and clears field errors.
   func resetDraft() {
     applyDraftValues(EducationDraftPolicy.values(for: scenario))
+    appliedDraft = draftValues
     draftValidationErrors = [:]
     displayState = frame == nil ? .empty : .ready
+  }
+
+  /// Reports whether any field holds an edit that was not applied.
+  var hasUnappliedDrafts: Bool { draftValues != appliedDraft }
+
+  /// The editable text, toggles and models as they stand.
+  private var draftValues: EducationDraftPolicy.Values {
+    .init(
+      planet: draftPlanetRadiusMetres, moon: draftMoonRadiusMetres, phase: draftMoonPhaseRadians,
+      gridResolution: draftGridResolution, limbDarkeningU1: draftLimbDarkeningU1,
+      limbDarkeningU2: draftLimbDarkeningU2,
+      planetPhase: .init(
+        enabled: draftPlanetPhaseEnabled,
+        reflectedAmplitude: draftPlanetPhaseReflectedAmplitude,
+        thermalAmplitude: draftPlanetPhaseThermalAmplitude,
+        constantFlux: draftPlanetPhaseConstantFlux,
+        reflectedOffsetRadians: draftPlanetPhaseReflectedOffsetRadians,
+        thermalOffsetRadians: draftPlanetPhaseThermalOffsetRadians,
+        reflectedModel: draftPlanetPhaseReflectedModel,
+        thermalModel: draftPlanetPhaseThermalModel),
+      moonPhase: .init(
+        enabled: draftMoonPhaseEnabled, reflectedAmplitude: draftMoonPhaseReflectedAmplitude,
+        thermalAmplitude: draftMoonPhaseThermalAmplitude,
+        constantFlux: draftMoonPhaseConstantFlux,
+        reflectedOffsetRadians: draftMoonPhaseReflectedOffsetRadians,
+        thermalOffsetRadians: draftMoonPhaseThermalOffsetRadians,
+        reflectedModel: draftMoonPhaseReflectedModel, thermalModel: draftMoonPhaseThermalModel))
   }
 
   /// Assigns every editable draft value from an accepted scenario during a deliberate reset.
@@ -140,6 +168,7 @@ extension EducationSession {
     }
     if scenario != candidate { resetHistories() }
     scenario = candidate
+    appliedDraft = draftValues
     requestCalculation(refreshSeries: true)
   }
 

@@ -191,6 +191,11 @@ input[type="checkbox"] {
   accent-color: var(--accent);
 }
 
+/* A checkbox row keeps the 24 px target distance to its neighbours. */
+.inline:has(> input[type="checkbox"]) {
+  min-height: 28px;
+}
+
 /* Range: a hairline track that fills with the accent up to the thumb. */
 input[type="range"] {
   width: 100%;

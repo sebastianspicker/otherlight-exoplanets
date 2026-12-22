@@ -3,37 +3,18 @@
  */
 import type { VisibleWindow } from "./lightCurvePlotMath";
 import type { LightCurveHistoryState, ResolvedLightCurvePlotOptions } from "./lightCurvePlotTypes";
-import { getActiveLength, resolveLatestFiniteTime } from "./lightCurvePlotBuffer";
-import {
-  fallbackScannedWindow,
-  fallbackVisibleWindow,
-  fallbackWindowStart,
-  fullVisibleWindow,
-  liveTimeWindow,
-} from "./lightCurvePlotViewportWindow";
+import { getActiveLength } from "./lightCurvePlotBuffer";
 
+/** Every stored sample, or the newest ones in the live view. Samples are stored in time order. */
 export function getVisibleWindowInfo(
   state: LightCurveHistoryState,
   opts: ResolvedLightCurvePlotOptions,
 ): VisibleWindow {
-  const n = getActiveLength(state);
-  if (n <= 1 || opts.trackingMode !== "live") {
-    return fullVisibleWindow(state, opts, n);
-  }
-
-  const fallbackStart = fallbackWindowStart(n, opts);
-  // `t` and `flux` are always pushed, truncated and sliced together, so only the x mode matters here.
-  if (opts.xMode !== "time") return fallbackVisibleWindow(fallbackStart, n, null);
-
-  const lastFiniteT = resolveLatestFiniteTime(state, n);
-  if (!Number.isFinite(lastFiniteT)) {
-    return fallbackScannedWindow(state, opts, fallbackStart, n);
-  }
-
-  const latestFiniteOffset = state.latestFiniteTimeIndex - state.startIndex;
-  if (latestFiniteOffset !== n - 1) {
-    return fallbackScannedWindow(state, opts, fallbackStart, n);
-  }
-
-  return liveTimeWindow(state, opts, n, fallbackStart, lastFiniteT);
+  const end = getActiveLength(state);
+  const shown = Math.max(2, Math.floor(opts.liveWindowSamples));
+  const start = opts.trackingMode === "live" ? Math.max(0, end - shown) : 0;
+  if (end === 0) return { start, end, timeDomain: null };
+  const tMin = state.t[state.startIndex + start]!;
+  const latest = state.t[state.startIndex + end - 1]!;
+  return { start, end, timeDomain: { tMin, tMax: latest > tMin ? latest : tMin + 1 } };
 }

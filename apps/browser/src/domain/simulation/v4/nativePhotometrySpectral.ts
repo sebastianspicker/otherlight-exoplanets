@@ -131,7 +131,7 @@ function diskIntensity(
 ): number {
   const mu = Math.sqrt(Math.max(0, 1 - radiusSquared / starRadiusSquared));
   const baseIntensity = limbDarkeningLaw ? intensityNonNegative(mu, limbDarkeningLaw) : 1;
-  const patch = patchFactorAt(x, y, patches, "multiply");
+  const patch = patchFactorAt(x, y, patches);
   const patchFactor = Number.isFinite(patch) ? Math.max(0, patch) : 1;
   const intensity = baseIntensity * patchFactor;
   return Number.isFinite(intensity) && intensity > 0 ? intensity : 0;

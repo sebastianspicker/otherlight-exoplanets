@@ -3,7 +3,7 @@
  */
 import { ensureHiDPICanvas, type SizeInfo } from "../canvas/canvasUtil";
 import { FIGURE_FONTS, figureInk } from "../canvas/figureInk";
-import { type VisibleFluxStats, type VisibleWindow } from "./lightCurvePlotMath";
+import type { VisibleWindow } from "./lightCurvePlotMath";
 import { drawLightCurveSeries } from "./lightCurvePlotSeries";
 import type {
   LightCurveBadge,
@@ -14,13 +14,17 @@ import type {
   LightCurveWindowOverlay,
   ResolvedLightCurvePlotOptions,
 } from "./lightCurvePlotTypes";
-import { drawAxes, type TimeScaleInfo } from "./lightCurvePlotAxes";
+import { drawAxes, fluxAxisWidth, type TimeScaleInfo, xOfTime } from "./lightCurvePlotAxes";
 import {
+  BADGE_ROW_HEIGHT,
   drawComparisonInset,
   drawLegend,
   drawMarkers,
   drawOverlaySeries,
   drawWindowOverlays,
+  hasRadiusLegend,
+  layoutBadges,
+  type PlacedBadge,
 } from "./lightCurvePlotAnnotations";
 import { resolveFluxRange, resolvePlotScale, type PlotLayout, type PlotScale } from "./lightCurvePlotScale";
 
@@ -43,7 +47,6 @@ type LightCurveRenderState = {
   sampleCount: number;
   fluxValues: number[];
   timeValues: number[];
-  fluxStats: VisibleFluxStats;
   timeInfo: TimeScaleInfo;
   scale: PlotScale;
 };
@@ -62,7 +65,8 @@ export function drawLightCurvePlot(args: DrawLightCurvePlotArgs): SizeInfo | und
     comparisonInset,
   } = args;
   const size = ensureHiDPICanvas(canvas, ctx, args.size);
-  const layout = resolvePlotLayout(size);
+  const headerBadges = layoutBadges(ctx, badges, size.cssW);
+  let layout = resolvePlotLayout(size, headerBadges, hasRadiusLegend(overlaySeries));
 
   if (!isDrawableLayout(layout)) return size;
 
@@ -73,16 +77,18 @@ export function drawLightCurvePlot(args: DrawLightCurvePlotArgs): SizeInfo | und
     return size;
   }
 
-  const renderState = resolveLightCurveRenderState({
-    state,
-    opts,
-    visibleWindow,
-    overlaySeries,
-    layout,
-  });
+  const resolveState = (): LightCurveRenderState | null =>
+    resolveLightCurveRenderState({ state, opts, visibleWindow, overlaySeries, layout });
+  let renderState = resolveState();
   if (!renderState) return size;
+  const axisWidth = fluxAxisWidth(ctx, renderState.scale.lo, renderState.scale.hi, layout.plotH);
+  if (axisWidth > layout.marginLeft) {
+    // The flux range does not depend on the plot width, so one more pass settles the layout.
+    layout = { ...layout, marginLeft: axisWidth, plotW: Math.max(1, layout.w - axisWidth - MARGIN_RIGHT) };
+    renderState = resolveState() ?? renderState;
+  }
 
-  drawPlotFrame({ ctx, layout, renderState, opts, overlaySeries, badges });
+  drawPlotFrame({ ctx, layout, renderState, opts, overlaySeries, badges: headerBadges });
   drawClippedPlotContent({
     ctx,
     layout,
@@ -104,10 +110,16 @@ export function drawLightCurvePlot(args: DrawLightCurvePlotArgs): SizeInfo | und
   return size;
 }
 
-function resolvePlotLayout(size: SizeInfo): PlotLayout {
-  const marginLeft = 62;
-  const marginRight = 12;
-  const marginTop = size.cssW < 600 ? 52 : 28;
+const MARGIN_LEFT = 62;
+const MARGIN_RIGHT = 12;
+
+/** The title, the badge rows and the A/B legend each take their own height above the frame. */
+function resolvePlotLayout(size: SizeInfo, badges: PlacedBadge[], radiusLegend: boolean): PlotLayout {
+  const marginLeft = MARGIN_LEFT;
+  const marginRight = MARGIN_RIGHT;
+  const lastBadge = badges[badges.length - 1];
+  const header = lastBadge ? lastBadge.y + BADGE_ROW_HEIGHT + 4 + (radiusLegend ? 20 : 0) : 0;
+  const marginTop = Math.max(size.cssW < 600 ? 52 : 28, header);
   const marginBottom = 40;
   return {
     w: size.cssW,
@@ -133,7 +145,7 @@ function drawPlotBackground(ctx: CanvasRenderingContext2D, layout: PlotLayout, t
   ctx.font = `500 12px ${FIGURE_FONTS.sans}`;
   ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";
-  ctx.fillText(title, layout.marginLeft, 16);
+  ctx.fillText(title, MARGIN_LEFT, 16);
 }
 
 function visibleSampleCount(visibleWindow: VisibleWindow): number {
@@ -184,7 +196,7 @@ function resolveLightCurveRenderState(args: {
   const visibleStart = state.startIndex + visibleWindow.start;
   const visibleEnd = state.startIndex + visibleWindow.end;
   const timeInfo = resolveTimeInfo(visibleWindow, layout);
-  const { range, fluxStats } = resolveFluxRange({
+  const range = resolveFluxRange({
     state,
     opts,
     overlaySeries,
@@ -200,9 +212,8 @@ function resolveLightCurveRenderState(args: {
     sampleCount,
     fluxValues: state.flux,
     timeValues: state.t,
-    fluxStats,
     timeInfo,
-    scale: resolvePlotScale(range, opts, layout, sampleCount),
+    scale: resolvePlotScale(range, opts, layout),
   };
 }
 
@@ -211,7 +222,6 @@ function resolveTimeInfo(visibleWindow: VisibleWindow, layout: PlotLayout): Time
   if (!timeDomain) {
     return {
       haveTime: false,
-      allFiniteTime: false,
       tMin: 0,
       tMax: 0,
       tSpan: 1e-12,
@@ -226,7 +236,6 @@ function resolveTimeInfo(visibleWindow: VisibleWindow, layout: PlotLayout): Time
   const timeScale = layout.plotW / tSpan;
   return {
     haveTime: true,
-    allFiniteTime: timeDomain.allFinite,
     tMin: timeDomain.tMin,
     tMax: timeDomain.tMax,
     tSpan,
@@ -243,10 +252,10 @@ const drawPlotFrame = (args: {
   renderState: LightCurveRenderState;
   opts: ResolvedLightCurvePlotOptions;
   overlaySeries: LightCurveOverlaySeries[];
-  badges: LightCurveBadge[];
+  badges: PlacedBadge[];
 }): void => {
   const { ctx, layout, renderState, opts, overlaySeries, badges } = args;
-  const { scale, timeInfo, fluxStats } = renderState;
+  const { scale, timeInfo } = renderState;
   drawAxes({
     ctx,
     lo: scale.lo,
@@ -261,27 +270,14 @@ const drawPlotFrame = (args: {
     h: layout.h,
   });
 
-  ctx.font = "11px ui-monospace, SFMono-Regular, Menlo, monospace";
   drawLegend({
     ctx,
     overlaySeries,
     badges,
     w: layout.w,
-    marginLeft: layout.marginLeft,
     marginTop: layout.marginTop,
   });
-  drawReferenceLines(ctx, layout, scale, opts, fluxStats);
-};
-
-const drawReferenceLines = (
-  ctx: CanvasRenderingContext2D,
-  layout: PlotLayout,
-  scale: PlotScale,
-  opts: ResolvedLightCurvePlotOptions,
-  fluxStats: VisibleFluxStats,
-): void => {
   drawUnityBaseline(ctx, layout, scale, opts.showUnityBaseline);
-  drawMeanLine(ctx, layout, scale, fluxStats, opts.showMeanLine);
 };
 
 const drawUnityBaseline = (
@@ -298,22 +294,10 @@ const drawUnityBaseline = (
   drawHorizontalGuide(ctx, layout, y1, ink.ink3, [1, 3]);
   ctx.fillStyle = ink.ink3;
   ctx.font = `italic 12px ${FIGURE_FONTS.serif}`;
-  ctx.textAlign = "right";
+  // At the left edge: the legend takes the right one.
+  ctx.textAlign = "left";
   ctx.textBaseline = "bottom";
-  ctx.fillText("F\u2080 = 1", layout.marginLeft + layout.plotW - 8, y1 - 3);
-};
-
-const drawMeanLine = (
-  ctx: CanvasRenderingContext2D,
-  layout: PlotLayout,
-  scale: PlotScale,
-  fluxStats: VisibleFluxStats,
-  enabled: boolean,
-): void => {
-  if (!enabled || fluxStats.finiteCount === 0) return;
-  const yMean = scale.yOf(fluxStats.sum / fluxStats.finiteCount);
-  if (!isYInPlot(yMean, layout)) return;
-  drawHorizontalGuide(ctx, layout, yMean, figureInk().ink3, [6, 3, 1, 3]);
+  ctx.fillText("F\u2080 = 1", layout.marginLeft + 8, y1 - 3);
 };
 
 const isYInPlot = (y: number, layout: PlotLayout): boolean => {
@@ -360,7 +344,7 @@ const drawClippedPlotContent = (args: {
     plotW: layout.plotW,
     plotH: layout.plotH,
   });
-  drawOverlaySeriesSet(ctx, layout, renderState, overlaySeries);
+  drawOverlaySeriesSet(ctx, renderState, overlaySeries);
   if (overlaySeries.some((series) => series.id === "radius-a")) ctx.setLineDash([7, 4]);
   drawPrimarySeries(ctx, layout, renderState);
   ctx.setLineDash([]);
@@ -371,7 +355,6 @@ const drawClippedPlotContent = (args: {
 
 const drawOverlaySeriesSet = (
   ctx: CanvasRenderingContext2D,
-  layout: PlotLayout,
   renderState: LightCurveRenderState,
   overlaySeries: LightCurveOverlaySeries[],
 ): void => {
@@ -381,10 +364,6 @@ const drawOverlaySeriesSet = (
       series,
       yOf: renderState.scale.yOf,
       timeInfo: renderState.timeInfo,
-      marginLeft: layout.marginLeft,
-      plotW: layout.plotW,
-      marginTop: layout.marginTop,
-      plotH: layout.plotH,
     });
   }
 };
@@ -405,34 +384,22 @@ const drawPrimarySeries = (
     timeValues: renderState.timeValues,
     visibleStart: renderState.visibleStart,
     n: renderState.sampleCount,
-    xIndexOffset: renderState.scale.xIndexOffset,
-    indexScale: renderState.scale.indexScale,
     yOffset: renderState.scale.yOffset,
     yScale: renderState.scale.yScale,
     xTimeOffset: renderState.timeInfo.xTimeOffset,
     timeScale: renderState.timeInfo.timeScale,
     plotW: layout.plotW,
-    haveTime: renderState.timeInfo.haveTime,
-    allFiniteTime: renderState.timeInfo.allFiniteTime,
   });
 };
 
 const drawSingleSample = (ctx: CanvasRenderingContext2D, renderState: LightCurveRenderState): void => {
   const firstFlux = renderState.fluxValues[renderState.visibleStart];
-  const x = singleSampleX(renderState);
+  const x = xOfTime(renderState.timeInfo, renderState.timeValues[renderState.visibleStart]);
   const y = renderState.scale.yOffset + firstFlux * renderState.scale.yScale;
   ctx.beginPath();
   ctx.fillStyle = figureInk().traceA;
   ctx.arc(x, y, 3, 0, Math.PI * 2);
   ctx.fill();
-};
-
-const singleSampleX = (renderState: LightCurveRenderState): number => {
-  const { timeInfo, timeValues, visibleStart, scale } = renderState;
-  if (!timeInfo.haveTime) return scale.xIndexOffset;
-  const sampleTime = timeValues[visibleStart];
-  if (!timeInfo.allFiniteTime && !Number.isFinite(sampleTime)) return scale.xIndexOffset;
-  return timeInfo.xTimeOffset + sampleTime * timeInfo.timeScale;
 };
 
 const drawPlotMarkers = (

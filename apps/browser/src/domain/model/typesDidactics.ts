@@ -5,7 +5,8 @@
 type DidacticFormulaValue = {
   id: string;
   title: string;
-  latex: string;
+  /** Plain-text relation, shown as written. */
+  relation: string;
   value: number;
   unit?: string;
 };
@@ -78,22 +79,12 @@ type AssessmentRule =
         | "fluxTransitFactor"
         | "tdvRatio"
         | "rvStar"
-        | "rvPlanet"
-        | "rvRossiterMcLaughlin"
         | "depthObserved"
         | "combinedFluxDrop"
         | "limbDarkeningStrength"
         | "transitCurvatureRatio";
       min?: number;
       max?: number;
-    }
-  | {
-      id: string;
-      label: string;
-      kind: "approx";
-      signal: "depthApprox" | "depthObserved" | "tdvRatio" | "combinedFluxDrop";
-      target: number;
-      tolerance: number;
     }
   | {
       id: string;

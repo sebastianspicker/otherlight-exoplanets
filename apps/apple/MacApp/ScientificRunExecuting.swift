@@ -137,9 +137,22 @@ final class ScientificRunExecuting {
         build: bundleValue("CFBundleVersion")),
       // The exact toolchain that scripts/select-swift-toolchain.sh and CI pin for native builds.
       runtime: .init(name: "Swift", version: "6.3.3"),
-      platform: .init(
-        os: ProcessInfo.processInfo.operatingSystemVersionString, architecture: architecture),
+      platform: .init(os: operatingSystem, architecture: architecture),
       capabilityManifestVersion: "0.2.0-alpha.1")
+  }
+
+  /// Names the operating system with its version; the system string alone omits the name.
+  nonisolated static var operatingSystem: String {
+    "macOS " + ProcessInfo.processInfo.operatingSystemVersionString
+  }
+
+  /// States which time window a run covers and how often it samples.
+  nonisolated static func windowDescription(_ configuration: ScienceAuthoringConfiguration)
+    -> String
+  {
+    String(
+      format: "%.0f to %.0f s, one sample every %.0f s", configuration.startOffsetSec,
+      configuration.endOffsetSec, configuration.sampleCadenceSec)
   }
 
   /// Reads the version the Xcode project wrote into Info.plist, so the manifest never drifts from it.

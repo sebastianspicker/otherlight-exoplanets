@@ -94,6 +94,10 @@ def lifespan(
 
 
 def register_error_handlers(app: Any, validation_type: Any) -> None:
+    from starlette.exceptions import (  # pyright: ignore[reportMissingImports]
+        HTTPException,
+    )
+
     @app.exception_handler(ContractError)
     async def contract_error(_: Any, failure: ContractError):
         return error("invalid-contract", str(failure), 422)
@@ -130,6 +134,16 @@ def register_error_handlers(app: Any, validation_type: Any) -> None:
             "unsupported-media-type",
             "datasets require uncompressed application/vnd.otherlight.science-dataset+json; charset=utf-8",
             415,
+        )
+
+    @app.exception_handler(HTTPException)
+    async def http_error(_: Any, failure: Any):
+        codes = {404: "not-found", 405: "method-not-allowed"}
+        return error(
+            codes.get(failure.status_code, "request-rejected"),
+            str(failure.detail),
+            failure.status_code,
+            headers=failure.headers,
         )
 
     @app.exception_handler(validation_type)
@@ -286,6 +300,10 @@ def create_app(
     app = fastapi(
         title="Otherlight local science backend",
         version=__version__,
+        # The documentation pages would load scripts from a CDN into this origin.
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
         lifespan=lifespan(jobs, owns_service, datasets, owns_datasets),
     )
     register_unexpected_error_boundary(app)

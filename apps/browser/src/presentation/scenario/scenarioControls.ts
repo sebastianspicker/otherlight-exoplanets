@@ -77,6 +77,16 @@ export function wireBootstrapScenarioControls(deps: BootstrapScenarioControlsDep
   } = deps;
   const listenerOptions: AddEventListenerOptions = { signal };
 
+  /** Loads the selected scenario; the apply can still change controls, and the address must name the result. */
+  const applySelection = (): void =>
+    runWithErrorHandling(
+      async () => {
+        await applyActive();
+        writeProductHistory("replace");
+      },
+      { statusEl: warnEl, getSuccessMessage: () => uiWarningText(state.params) ?? "" },
+    );
+
   syncProductModeVisibility(readProductMode(productModeSelect.value));
   syncUiModeVisibility(readUiMode(uiModeSelect.value));
 
@@ -86,11 +96,11 @@ export function wireBootstrapScenarioControls(deps: BootstrapScenarioControlsDep
       const nextMode = readUiMode(uiModeSelect.value);
       syncUiModeVisibility(nextMode);
       syncDebugDom.current();
+      if (nextMode === "normal" && runtimeModeSelect) runtimeModeSelect.value = "realtime";
       writeProductHistory("replace");
 
       if (nextMode !== "normal") return;
 
-      if (runtimeModeSelect) runtimeModeSelect.value = "realtime";
       runWithErrorHandling(
         () =>
           withScenarioApplyGuard(applyGuard, refs, warnEl, async () => {
@@ -109,11 +119,6 @@ export function wireBootstrapScenarioControls(deps: BootstrapScenarioControlsDep
     () => {
       const nextProductMode = readProductMode(productModeSelect.value);
       syncProductModeVisibility(nextProductMode);
-      syncModeNavigation();
-      writeProductHistory("push");
-      setAppStatus(
-        nextProductMode === "lab" ? "Guided Labs workspace selected." : "Simulation workspace selected.",
-      );
       if (nextProductMode === LAB_PRODUCT_MODE_VALUE) {
         uiModeSelect.value = "normal";
         syncUiModeVisibility("normal");
@@ -121,11 +126,13 @@ export function wireBootstrapScenarioControls(deps: BootstrapScenarioControlsDep
         if (runtimeModeSelect) runtimeModeSelect.value = "realtime";
         if (simModeSelect && !simModeSelect.value) simModeSelect.value = PRESET_MODE_VALUE;
       }
+      syncModeNavigation();
+      writeProductHistory("push");
+      setAppStatus(
+        nextProductMode === "lab" ? "Guided Labs workspace selected." : "Simulation workspace selected.",
+      );
       renderDidacticsSurface();
-      runWithErrorHandling(() => applyActive(), {
-        statusEl: warnEl,
-        getSuccessMessage: () => uiWarningText(state.params) ?? "",
-      });
+      applySelection();
     },
     listenerOptions,
   );
@@ -165,10 +172,7 @@ export function wireBootstrapScenarioControls(deps: BootstrapScenarioControlsDep
       if (realSystemMeta) realSystemMeta.textContent = "";
       syncModeNavigation();
       writeProductHistory("push");
-      runWithErrorHandling(() => applyActive(), {
-        statusEl: warnEl,
-        getSuccessMessage: () => uiWarningText(state.params) ?? "",
-      });
+      applySelection();
     },
     listenerOptions,
   );
@@ -184,10 +188,7 @@ export function wireBootstrapScenarioControls(deps: BootstrapScenarioControlsDep
         if (!realSystemSelect.value && realSystemMeta) realSystemMeta.textContent = "";
         syncModeNavigation();
         writeProductHistory("push");
-        runWithErrorHandling(() => applyActive(), {
-          statusEl: warnEl,
-          getSuccessMessage: () => uiWarningText(state.params) ?? "",
-        });
+        applySelection();
       },
       listenerOptions,
     );
@@ -205,10 +206,7 @@ export function wireBootstrapScenarioControls(deps: BootstrapScenarioControlsDep
         }
         syncModeNavigation();
         writeProductHistory("push");
-        runWithErrorHandling(() => applyActive(), {
-          statusEl: warnEl,
-          getSuccessMessage: () => uiWarningText(state.params) ?? "",
-        });
+        applySelection();
       },
       listenerOptions,
     );

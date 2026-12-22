@@ -3,8 +3,8 @@
  * aggregation while keeping numerical state independent of browser controls.
  */
 import { deepClone } from "../../model/clone";
-import type { SimulationFrame } from "../frames";
-import { stepNativeSimulationV4 } from "./nativeEngine";
+import type { FluxComponents, SimulationFrame } from "../frames";
+import { nativeFluxSampleAt, stepNativeSimulationV4, type NativeFluxSample } from "./nativeEngine";
 import type {
   ComputeDidacticSignalsFn,
   EducationScenarioV4,
@@ -24,10 +24,39 @@ export type SimulationRuntimeDependenciesV4 = {
 export type SimulationRuntimeV4 = {
   prepare: () => Promise<void>;
   step: (tObsSec: number) => SimulationFrame;
+  /** The flux of `step(t)` without its timing and velocity work, where the mode allows it. */
+  fluxComponentsAt?: (tObsSec: number) => FluxComponents;
   setMode: (mode: RuntimeModeV4) => void;
   getMode: () => RuntimeModeV4;
   getConfig: () => EducationScenarioV4;
 };
+
+const fluxComponentsOfStep = (step: SimulationFrame): FluxComponents => ({
+  ...step.renderSignals.fluxComponents,
+  total: step.flux.total,
+});
+
+const fluxSampleOfStep = (step: SimulationFrame): NativeFluxSample => ({
+  flux: step.flux,
+  fluxComponents: step.renderSignals.fluxComponents,
+});
+
+function meanFluxComponents(samples: FluxComponents[]): FluxComponents {
+  if (samples.length === 1) return samples[0]!;
+  const mean = { ...samples[0]! };
+  for (const key of Object.keys(mean) as Array<keyof FluxComponents>) {
+    mean[key] = samples.reduce((sum, sample) => sum + (sample[key] ?? 0), 0) / samples.length;
+  }
+  return mean;
+}
+
+/** One light-curve sample. Whole curves go through here: timing every sample costs several times the flux. */
+export function sampleFluxComponents(
+  runtime: Pick<SimulationRuntimeV4, "step" | "fluxComponentsAt">,
+  tObsSec: number,
+): FluxComponents {
+  return runtime.fluxComponentsAt?.(tObsSec) ?? fluxComponentsOfStep(runtime.step(tObsSec));
+}
 
 /** Reference-mode substeps are clamped to this bound, as in the Swift engine. */
 export const MAX_REFERENCE_SUBSTEPS = 25;
@@ -93,12 +122,13 @@ function stepAtTime(args: {
   }
 }
 
+/** The centre substep with the flux averaged over all of them. */
 function aggregateReferenceStep(
   config: EducationScenarioV4,
-  samples: SimulationFrame[],
+  center: SimulationFrame,
+  samples: NativeFluxSample[],
   tObsSec: number,
 ): SimulationFrame {
-  const center = samples[Math.floor(samples.length / 2)]!;
   const flux = {
     total: samples.reduce((sum, step) => sum + step.flux.total, 0) / samples.length,
     transitFactor: samples.reduce((sum, step) => sum + step.flux.transitFactor, 0) / samples.length,
@@ -111,7 +141,7 @@ function aggregateReferenceStep(
     refraction: samples.reduce((sum, step) => sum + (step.flux.refraction ?? 0), 0) / samples.length,
   };
   const decomposition = averageNumericFields(samples.map((step) => step.flux.decomposition));
-  const fluxComponents = averageNumericFields(samples.map((step) => step.renderSignals.fluxComponents));
+  const fluxComponents = averageNumericFields(samples.map((step) => step.fluxComponents));
   const baselineFluxUsed = detachedBinaryBaselineFlux(config) ?? center.debug?.baselineFluxUsed;
   const displayFluxValue = displayFluxValueForConfig(config, flux.total);
 
@@ -181,48 +211,64 @@ export function createSimulationV4(
   const substeps = finiteSubsteps(config.runtime?.referenceSubsteps);
   let conservationBaseline: { energy?: number; angularMomentum?: number } | undefined;
 
+  const step = (tObsSec: number): SimulationFrame => {
+    if (mode === "realtime") {
+      const out = stepAtTime({
+        config,
+        requestedTimeSec: tObsSec,
+        attemptedTimeSec: tObsSec,
+        runtimeMode: mode,
+        executionMode,
+        conservationBaseline,
+        dependencies,
+      });
+      conservationBaseline = out.conservationBaseline;
+      return out.step;
+    }
+
+    // Only the centre substep needs timing and velocities, which cost many times its flux. The
+    // scientific modes still check every substep in full.
+    const times = referenceTimes(tObsSec);
+    const centerIndex = Math.floor(substeps / 2);
+    const baseline = conservationBaseline;
+    const fullStep = (attemptedTimeSec: number): ReturnType<typeof stepAtTime> =>
+      stepAtTime({
+        config,
+        requestedTimeSec: tObsSec,
+        attemptedTimeSec,
+        runtimeMode: mode,
+        executionMode,
+        conservationBaseline: baseline,
+        dependencies,
+      });
+    const out = fullStep(times[centerIndex]!);
+    conservationBaseline = out.conservationBaseline;
+    const samples = times.map((t, index) => {
+      if (index === centerIndex) return fluxSampleOfStep(out.step);
+      return executionMode === "interactive"
+        ? nativeFluxSampleAt(config, t, executionMode)
+        : fluxSampleOfStep(fullStep(t).step);
+    });
+    return aggregateReferenceStep(config, out.step, samples, tObsSec);
+  };
+
+  // Deterministic supersampling around the observation time. 0.2 s is short against any orbital period.
+  const referenceTimes = (tObsSec: number): number[] =>
+    Array.from({ length: substeps }, (_, index) => {
+      const alpha = substeps <= 1 ? 0.5 : index / (substeps - 1);
+      return tObsSec + (alpha - 0.5) * 0.2;
+    });
+
   return {
     prepare: async () => {},
-    step: (tObsSec: number): SimulationFrame => {
-      if (mode === "realtime") {
-        const out = stepAtTime({
-          config,
-          requestedTimeSec: tObsSec,
-          attemptedTimeSec: tObsSec,
-          runtimeMode: mode,
-          executionMode,
-          conservationBaseline,
-          dependencies,
-        });
-        conservationBaseline = out.conservationBaseline;
-        return out.step;
-      }
-
-      // Reference path: deterministic temporal supersampling around observation time.
-      // This is intentionally conservative and stable for benchmark mode.
-      // dt is in seconds; 0.2 s is fine-grained relative to typical orbital periods (hours–days).
-      const dt = 0.2;
-      const samples: SimulationFrame[] = [];
-      const publicStepBaseline = conservationBaseline;
-      const centerIndex = Math.floor(substeps / 2);
-      let nextConservationBaseline = conservationBaseline;
-      for (let i = 0; i < substeps; i++) {
-        const alpha = substeps <= 1 ? 0.5 : i / (substeps - 1);
-        const t = tObsSec + (alpha - 0.5) * dt;
-        const out = stepAtTime({
-          config,
-          requestedTimeSec: tObsSec,
-          attemptedTimeSec: t,
-          runtimeMode: mode,
-          executionMode,
-          conservationBaseline: publicStepBaseline,
-          dependencies,
-        });
-        if (i === centerIndex) nextConservationBaseline = out.conservationBaseline;
-        samples.push(out.step);
-      }
-      conservationBaseline = nextConservationBaseline;
-      return aggregateReferenceStep(config, samples, tObsSec);
+    step,
+    fluxComponentsAt: (tObsSec: number): FluxComponents => {
+      // Scientific modes check every step, so they take whole ones.
+      if (executionMode !== "interactive") return fluxComponentsOfStep(step(tObsSec));
+      const times = mode === "realtime" ? [tObsSec] : referenceTimes(tObsSec);
+      return meanFluxComponents(
+        times.map((t) => nativeFluxSampleAt(config, t, executionMode).fluxComponents),
+      );
     },
     setMode: (next: RuntimeModeV4): void => {
       mode = next;

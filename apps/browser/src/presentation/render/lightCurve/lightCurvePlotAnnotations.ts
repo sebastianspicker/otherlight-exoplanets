@@ -38,6 +38,21 @@ export function collectOverlayRange(
   return Number.isFinite(lo) && Number.isFinite(hi) ? { lo, hi } : null;
 }
 
+/** For each label the window with the largest visible part, the earliest of equals. */
+function widestVisibleWindows(
+  windows: LightCurveWindowOverlay[],
+  { tMin, tMax }: TimeScaleInfo,
+): Map<string | undefined, LightCurveWindowOverlay> {
+  const visibleSec = (overlay: LightCurveWindowOverlay): number =>
+    Math.min(overlay.endSec, tMax) - Math.max(overlay.startSec, tMin);
+  const widest = new Map<string | undefined, LightCurveWindowOverlay>();
+  for (const overlay of windows) {
+    const known = widest.get(overlay.label);
+    if (visibleSec(overlay) > (known ? visibleSec(known) : 0)) widest.set(overlay.label, overlay);
+  }
+  return widest;
+}
+
 export function drawWindowOverlays(args: {
   ctx: CanvasRenderingContext2D;
   windows: LightCurveWindowOverlay[];
@@ -50,8 +65,11 @@ export function drawWindowOverlays(args: {
   const { ctx, windows, timeInfo, marginLeft, marginTop, plotW, plotH } = args;
   if (!timeInfo.haveTime) return;
 
+  // Periodic gaps repeat; naming one of them keeps the labels from overprinting each other.
+  const named = widestVisibleWindows(windows, timeInfo);
   for (const overlay of windows) {
-    drawWindowOverlay({ ctx, overlay, timeInfo, marginLeft, marginTop, plotW, plotH });
+    const label = named.get(overlay.label) === overlay ? overlay.label : undefined;
+    drawWindowOverlay({ ctx, overlay: { ...overlay, label }, timeInfo, marginLeft, marginTop, plotW, plotH });
   }
 }
 
@@ -108,42 +126,69 @@ function drawWindowOverlayLabel(
   ctx.fillText(label, x0 + (x1 - x0) * 0.5, marginTop + 4);
 }
 
+export type PlacedBadge = LightCurveBadge & { x: number; y: number; width: number };
+
+export const BADGE_ROW_HEIGHT = 14;
+const BADGES_LEFT = 62;
+/** Below the figure title. */
+const BADGES_TOP = 24;
+
+/** Wraps the badges into rows; the plot reserves the height they need. */
+export function layoutBadges(
+  ctx: CanvasRenderingContext2D,
+  badges: LightCurveBadge[],
+  w: number,
+): PlacedBadge[] {
+  ctx.font = `11px ${FIGURE_FONTS.mono}`;
+  let x = BADGES_LEFT;
+  let y = BADGES_TOP;
+  return badges.map((badge) => {
+    const width = ctx.measureText(badge.label).width + 18;
+    if (x > BADGES_LEFT && x + width > w - 12) {
+      x = BADGES_LEFT;
+      y += BADGE_ROW_HEIGHT;
+    }
+    const placed = { ...badge, x, y, width };
+    x += width + 6;
+    return placed;
+  });
+}
+
+const legendSeriesOf = (overlaySeries: LightCurveOverlaySeries[]): LightCurveOverlaySeries[] =>
+  overlaySeries.filter((series) => series.includeInLegend !== false);
+
+/** The A/B radius comparison puts its two legend entries above the frame, beside the title. */
+export function hasRadiusLegend(overlaySeries: LightCurveOverlaySeries[]): boolean {
+  const legendSeries = legendSeriesOf(overlaySeries);
+  return legendSeries.length === 2 && legendSeries[0].id === "radius-a";
+}
+
 export function drawLegend(args: {
   ctx: CanvasRenderingContext2D;
   overlaySeries: LightCurveOverlaySeries[];
-  badges: LightCurveBadge[];
+  badges: PlacedBadge[];
   w: number;
-  marginLeft: number;
   marginTop: number;
 }): void {
-  const { ctx, overlaySeries, badges, w, marginLeft, marginTop } = args;
+  const { ctx, overlaySeries, badges, w, marginTop } = args;
   const ink = figureInk();
-  ctx.font = `11px ${FIGURE_FONTS.mono}`;
 
-  let badgeX = marginLeft;
-  let badgeY = marginTop - 20;
   for (const badge of badges) {
-    const width = ctx.measureText(badge.label).width + 18;
-    if (badgeX + width > w - 12) {
-      badgeX = marginLeft;
-      badgeY += 14;
-    }
     ctx.save();
     ctx.fillStyle = ink.chip;
-    ctx.fillRect(badgeX, badgeY, width, 12);
+    ctx.fillRect(badge.x, badge.y, badge.width, 12);
     ctx.fillStyle = inkFor(badge.color, "figure");
-    ctx.fillRect(badgeX + 3, badgeY + 3, 6, 6);
+    ctx.fillRect(badge.x + 3, badge.y + 3, 6, 6);
     ctx.fillStyle = ink.ink2;
     ctx.font = `11px ${FIGURE_FONTS.mono}`;
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
-    ctx.fillText(badge.label, badgeX + 12, badgeY + 1);
+    ctx.fillText(badge.label, badge.x + 12, badge.y + 1);
     ctx.restore();
-    badgeX += width + 6;
   }
 
-  const legendSeries = overlaySeries.filter((series) => series.includeInLegend !== false);
-  const radiusLegend = legendSeries.length === 2 && legendSeries[0].id === "radius-a";
+  const legendSeries = legendSeriesOf(overlaySeries);
+  const radiusLegend = hasRadiusLegend(overlaySeries);
   let legendY = radiusLegend ? marginTop - 20 : marginTop + 4;
   let legendRight = w - 16;
   for (const series of radiusLegend ? [...legendSeries].reverse() : legendSeries) {
