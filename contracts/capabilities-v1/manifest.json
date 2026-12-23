@@ -21,12 +21,12 @@
       "iphone": {
         "status": "experimental",
         "evidence": ["apps/apple/AppTests/OtherlightTests.swift"],
-        "reason": "No Xcode 26.6 iPhone 17 Pro/iOS 26.5 simulator or device gate has been recorded."
+        "reason": "The shared app tests passed the iPhone 17 Pro/iOS 26.5 simulator gate; complete responsive and accessibility review remains pending."
       },
       "ipad": {
         "status": "experimental",
         "evidence": ["apps/apple/AppTests/OtherlightTests.swift"],
-        "reason": "No Xcode 26.6 iPad Pro 13-inch (M5)/iOS 26.5 simulator or device gate has been recorded."
+        "reason": "The shared app tests passed the iPad Pro 13-inch (M5)/iOS 26.5 simulator gate; complete responsive and accessibility review remains pending."
       }
     },
     {
@@ -45,12 +45,12 @@
       "iphone": {
         "status": "experimental",
         "evidence": ["apps/apple/AppTests/OtherlightTests.swift"],
-        "reason": "No Xcode 26.6 iPhone 17 Pro/iOS 26.5 simulator or device gate has been recorded."
+        "reason": "The shared app tests passed the iPhone 17 Pro/iOS 26.5 simulator gate; complete responsive and accessibility review remains pending."
       },
       "ipad": {
         "status": "experimental",
         "evidence": ["apps/apple/AppTests/OtherlightTests.swift"],
-        "reason": "No Xcode 26.6 iPad Pro 13-inch (M5)/iOS 26.5 simulator or device gate has been recorded."
+        "reason": "The shared app tests passed the iPad Pro 13-inch (M5)/iOS 26.5 simulator gate; complete responsive and accessibility review remains pending."
       }
     },
     {
@@ -69,12 +69,12 @@
       "iphone": {
         "status": "experimental",
         "evidence": ["apps/apple/AppTests/OtherlightTests.swift"],
-        "reason": "No Xcode 26.6 iPhone 17 Pro/iOS 26.5 simulator or device gate has been recorded."
+        "reason": "The shared app tests passed the iPhone 17 Pro/iOS 26.5 simulator gate; complete responsive and accessibility review remains pending."
       },
       "ipad": {
         "status": "experimental",
         "evidence": ["apps/apple/AppTests/OtherlightTests.swift"],
-        "reason": "No Xcode 26.6 iPad Pro 13-inch (M5)/iOS 26.5 simulator or device gate has been recorded."
+        "reason": "The shared app tests passed the iPad Pro 13-inch (M5)/iOS 26.5 simulator gate; complete responsive and accessibility review remains pending."
       }
     },
     {
@@ -96,12 +96,12 @@
       "iphone": {
         "status": "experimental",
         "evidence": ["apps/apple/AppTests/OtherlightTests.swift"],
-        "reason": "No Xcode 26.6 iPhone 17 Pro/iOS 26.5 simulator or device gate has been recorded."
+        "reason": "The shared app tests passed the iPhone 17 Pro/iOS 26.5 simulator gate; complete responsive and accessibility review remains pending."
       },
       "ipad": {
         "status": "experimental",
         "evidence": ["apps/apple/AppTests/OtherlightTests.swift"],
-        "reason": "No Xcode 26.6 iPad Pro 13-inch (M5)/iOS 26.5 simulator or device gate has been recorded."
+        "reason": "The shared app tests passed the iPad Pro 13-inch (M5)/iOS 26.5 simulator gate; complete responsive and accessibility review remains pending."
       }
     },
     {
@@ -240,12 +240,12 @@
       "iphone": {
         "status": "experimental",
         "evidence": ["apps/apple/AppTests/OtherlightTests.swift"],
-        "reason": "No Xcode 26.6 iPhone 17 Pro/iOS 26.5 simulator or device gate has been recorded."
+        "reason": "The shared app tests passed the iPhone 17 Pro/iOS 26.5 simulator gate; complete responsive and accessibility review remains pending."
       },
       "ipad": {
         "status": "experimental",
         "evidence": ["apps/apple/AppTests/OtherlightTests.swift"],
-        "reason": "No Xcode 26.6 iPad Pro 13-inch (M5)/iOS 26.5 simulator or device gate has been recorded."
+        "reason": "The shared app tests passed the iPad Pro 13-inch (M5)/iOS 26.5 simulator gate; complete responsive and accessibility review remains pending."
       }
     },
     {
@@ -264,12 +264,12 @@
       "iphone": {
         "status": "experimental",
         "evidence": ["apps/apple/AppTests/OtherlightTests.swift"],
-        "reason": "No Xcode 26.6 iPhone 17 Pro/iOS 26.5 simulator or device gate has been recorded."
+        "reason": "The shared app tests passed the iPhone 17 Pro/iOS 26.5 simulator gate; complete responsive and accessibility review remains pending."
       },
       "ipad": {
         "status": "experimental",
         "evidence": ["apps/apple/AppTests/OtherlightTests.swift"],
-        "reason": "No Xcode 26.6 iPad Pro 13-inch (M5)/iOS 26.5 simulator or device gate has been recorded."
+        "reason": "The shared app tests passed the iPad Pro 13-inch (M5)/iOS 26.5 simulator gate; complete responsive and accessibility review remains pending."
       }
     },
     {
@@ -312,12 +312,12 @@
       "iphone": {
         "status": "experimental",
         "evidence": ["apps/apple/AppTests/OtherlightTests.swift"],
-        "reason": "No Xcode 26.6 iPhone 17 Pro/iOS 26.5 simulator or device gate has been recorded."
+        "reason": "The shared app tests passed the iPhone 17 Pro/iOS 26.5 simulator gate; complete responsive and accessibility review remains pending."
       },
       "ipad": {
         "status": "experimental",
         "evidence": ["apps/apple/AppTests/OtherlightTests.swift"],
-        "reason": "No Xcode 26.6 iPad Pro 13-inch (M5)/iOS 26.5 simulator or device gate has been recorded."
+        "reason": "The shared app tests passed the iPad Pro 13-inch (M5)/iOS 26.5 simulator gate; complete responsive and accessibility review remains pending."
       }
     },
     {
@@ -336,12 +336,12 @@
       "iphone": {
         "status": "experimental",
         "evidence": ["apps/apple/AppTests/OtherlightTests.swift"],
-        "reason": "No Xcode 26.6 iPhone 17 Pro/iOS 26.5 simulator or device gate has been recorded."
+        "reason": "The shared app tests passed the iPhone 17 Pro/iOS 26.5 simulator gate; complete responsive and accessibility review remains pending."
       },
       "ipad": {
         "status": "experimental",
         "evidence": ["apps/apple/AppTests/OtherlightTests.swift"],
-        "reason": "No Xcode 26.6 iPad Pro 13-inch (M5)/iOS 26.5 simulator or device gate has been recorded."
+        "reason": "The shared app tests passed the iPad Pro 13-inch (M5)/iOS 26.5 simulator gate; complete responsive and accessibility review remains pending."
       }
     },
     {
