@@ -622,9 +622,10 @@ final class OtherlightTests: XCTestCase {
     XCTAssertEqual(
       UTType.otherlightWorkspace.identifier, "com.sebastianspicker.Otherlight.workspace")
     XCTAssertEqual(UTType.otherlightWorkspaceFile.preferredFilenameExtension, "otherlight")
+    // Type identifiers ignore case, and the system returns imported ones in lower case.
     XCTAssertEqual(
-      UTType.legacyTransitLabWorkspace.identifier,
-      "com.sebastianspicker.TransitLightCurveLab.workspace")
+      UTType.legacyTransitLabWorkspace.identifier.lowercased(),
+      "com.sebastianspicker.transitlightcurvelab.workspace")
     XCTAssertEqual(UTType.legacyTransitLabWorkspaceFile.preferredFilenameExtension, "transitlab")
     XCTAssertTrue(
       OtherlightWorkspaceDocument.readableContentTypes.contains(.legacyTransitLabWorkspace))

@@ -13,7 +13,7 @@ extension UTType {
   static let otherlightWorkspaceFile = UTType(filenameExtension: "otherlight", conformingTo: .json)!
   /// Preserves the registered legacy identifier when opening Transit Light Curve Lab documents.
   static let legacyTransitLabWorkspace = UTType(
-    exportedAs: "com.sebastianspicker.TransitLightCurveLab.workspace", conformingTo: .json)
+    importedAs: "com.sebastianspicker.TransitLightCurveLab.workspace", conformingTo: .json)
   static let legacyTransitLabWorkspaceFile = UTType(
     filenameExtension: "transitlab", conformingTo: .json)!
 }
