@@ -1,7 +1,8 @@
 /**
  * Resolves occulter geometry and draws the scene overlays.
  */
-import { FIGURE_FONTS, PLATE_INK } from "../canvas/figureInk";
+import { createLabelPlacer, type LabelPlacer } from "./sceneLabels";
+import { PLATE_INK, figureFont, inkFor } from "../canvas/figureInk";
 import type { BrowserScenarioDraft } from "../../../domain/model/types";
 import type { RenderOcculterGeometry, SimulationFrame } from "../../../domain/simulation/frames";
 
@@ -13,7 +14,7 @@ import type { DebugOverlayData } from "./overlays";
 import type { SceneDidacticOverlayState, ScratchPoint, ToPxInto } from "./sceneTypes";
 import type { StarDiskCache } from "./starDisk";
 
-const MONO_FONT = `11px ${FIGURE_FONTS.mono}`;
+const labelFont = (): string => figureFont(12);
 
 type EventMarker = SimulationFrame["renderSignals"]["eventMarkers"][number];
 type TimingMarker = NonNullable<SimulationFrame["renderSignals"]["timingMarkers"]>[number];
@@ -84,7 +85,7 @@ export function drawEventMarkers(args: {
   let y = Math.max(20, cssH - 20 - (activeCount + timingCount) * 18);
 
   ctx.save();
-  ctx.font = MONO_FONT;
+  ctx.font = labelFont();
   for (const marker of markers) {
     if (marker.active) y = drawEventMarkerRow(ctx, marker, x0, y);
   }
@@ -116,7 +117,7 @@ const drawEventMarkerRow = (
   x0: number,
   y: number,
 ): number => {
-  drawMarkerRow(ctx, `event: ${marker.label}`, "rgba(255,255,255,0.90)", x0, y);
+  drawMarkerRow(ctx, `event: ${marker.label}`, PLATE_INK.ink, x0, y);
   return y + 16;
 };
 
@@ -126,13 +127,7 @@ const drawTimingMarkerRow = (
   x0: number,
   y: number,
 ): number => {
-  drawMarkerRow(
-    ctx,
-    `${marker.id}: ${(marker.seconds as number).toFixed(0)} s`,
-    "rgba(255,214,102,0.92)",
-    x0,
-    y,
-  );
+  drawMarkerRow(ctx, `${marker.id}: ${(marker.seconds as number).toFixed(0)} s`, PLATE_INK.ink, x0, y);
   return y + 16;
 };
 
@@ -143,7 +138,7 @@ const drawMarkerRow = (
   x0: number,
   y: number,
 ): void => {
-  ctx.fillStyle = "rgba(20,20,20,0.65)";
+  ctx.fillStyle = "rgba(0,0,0,0.72)";
   ctx.fillRect(x0 - 4, y - 10, ctx.measureText(text).width + 12, 14);
   ctx.fillStyle = color;
   ctx.fillText(text, x0, y);
@@ -155,16 +150,18 @@ export function drawDidacticOverlay(args: {
   scratchPoint: ScratchPoint;
   pixelsPerUnit: number;
   cssW: number;
+  cssH: number;
   /** First badge row [CSS px]; lower while the observer gizmo takes the corner. */
   badgesTop?: number;
   overlay?: SceneDidacticOverlayState;
 }): void {
-  const { ctx, toPxInto, scratchPoint, pixelsPerUnit, cssW, badgesTop = 12, overlay } = args;
+  const { ctx, toPxInto, scratchPoint, pixelsPerUnit, cssW, cssH, badgesTop = 12, overlay } = args;
   if (!overlay) return;
 
-  drawDidacticGhosts({ ctx, toPxInto, scratchPoint, pixelsPerUnit, cssW, overlay });
-  drawDidacticLines({ ctx, toPxInto, scratchPoint, overlay });
-  drawDidacticPoints({ ctx, toPxInto, scratchPoint, overlay });
+  drawDidacticGhosts({ ctx, toPxInto, scratchPoint, pixelsPerUnit, cssW, cssH, overlay });
+  const nameAt = createLabelPlacer(ctx);
+  drawDidacticLines({ ctx, toPxInto, scratchPoint, overlay, nameAt });
+  drawDidacticPoints({ ctx, toPxInto, scratchPoint, overlay, nameAt });
   drawDidacticBadges(ctx, overlay, cssW, badgesTop);
 }
 
@@ -174,11 +171,12 @@ const drawDidacticGhosts = (args: {
   scratchPoint: ScratchPoint;
   pixelsPerUnit: number;
   cssW: number;
+  cssH: number;
   overlay: SceneDidacticOverlayState;
 }): void => {
-  const { ctx, toPxInto, scratchPoint, pixelsPerUnit, cssW, overlay } = args;
+  const { ctx, toPxInto, scratchPoint, pixelsPerUnit, cssW, cssH, overlay } = args;
   for (const [labelIndex, ghost] of (overlay.ghosts ?? []).entries()) {
-    drawGhostGeometry({ ctx, toPxInto, scratchPoint, pixelsPerUnit, ghost, labelIndex, cssW });
+    drawGhostGeometry({ ctx, toPxInto, scratchPoint, pixelsPerUnit, ghost, labelIndex, cssW, cssH });
   }
 };
 
@@ -187,10 +185,11 @@ const drawDidacticLines = (args: {
   toPxInto: ToPxInto;
   scratchPoint: ScratchPoint;
   overlay: SceneDidacticOverlayState;
+  nameAt: LabelPlacer;
 }): void => {
-  const { ctx, toPxInto, scratchPoint, overlay } = args;
+  const { ctx, toPxInto, scratchPoint, overlay, nameAt } = args;
   for (const line of overlay.lines ?? []) {
-    drawDidacticLine(ctx, toPxInto, scratchPoint, line);
+    drawDidacticLine(ctx, toPxInto, scratchPoint, line, nameAt);
   }
 };
 
@@ -199,33 +198,26 @@ const drawDidacticLine = (
   toPxInto: ToPxInto,
   scratchPoint: ScratchPoint,
   line: DidacticLine,
+  nameAt: LabelPlacer,
 ): void => {
-  const p0 = toPxInto(line.x1, line.y1, scratchPoint);
+  // The scratch point is reused for the second end, so the first one is copied.
+  const p0 = { ...toPxInto(line.x1, line.y1, scratchPoint) };
   const p1 = toPxInto(line.x2, line.y2, scratchPoint);
   ctx.save();
-  ctx.strokeStyle = line.color ?? "rgba(255,255,255,0.55)";
-  ctx.lineWidth = 1.2;
-  if (line.dashed) ctx.setLineDash([6, 4]);
   ctx.beginPath();
   ctx.moveTo(p0.x, p0.y);
   ctx.lineTo(p1.x, p1.y);
+  // The dark casing keeps the line readable on the bright star.
+  ctx.strokeStyle = PLATE_INK.sky;
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  ctx.strokeStyle = inkFor(line.color ?? PLATE_INK.ink3, "plate");
+  ctx.lineWidth = 1.5;
+  if (line.dashed) ctx.setLineDash([6, 4]);
   ctx.stroke();
   ctx.setLineDash([]);
-  if (line.label) drawDidacticLineLabel(ctx, line, p0, p1);
+  if (line.label) nameAt(line.label, 0.5 * (p0.x + p1.x), Math.min(p0.y, p1.y) - 4, "center");
   ctx.restore();
-};
-
-const drawDidacticLineLabel = (
-  ctx: CanvasRenderingContext2D,
-  line: DidacticLine,
-  p0: ScratchPoint,
-  p1: ScratchPoint,
-): void => {
-  ctx.fillStyle = line.color ?? "rgba(255,255,255,0.9)";
-  ctx.font = MONO_FONT;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "bottom";
-  ctx.fillText(line.label as string, 0.5 * (p0.x + p1.x), Math.min(p0.y, p1.y) - 4);
 };
 
 const drawDidacticPoints = (args: {
@@ -233,10 +225,11 @@ const drawDidacticPoints = (args: {
   toPxInto: ToPxInto;
   scratchPoint: ScratchPoint;
   overlay: SceneDidacticOverlayState;
+  nameAt: LabelPlacer;
 }): void => {
-  const { ctx, toPxInto, scratchPoint, overlay } = args;
+  const { ctx, toPxInto, scratchPoint, overlay, nameAt } = args;
   for (const point of overlay.points ?? []) {
-    drawDidacticPoint(ctx, toPxInto, scratchPoint, point);
+    drawDidacticPoint(ctx, toPxInto, scratchPoint, point, nameAt);
   }
 };
 
@@ -245,26 +238,16 @@ const drawDidacticPoint = (
   toPxInto: ToPxInto,
   scratchPoint: ScratchPoint,
   point: DidacticPoint,
+  nameAt: LabelPlacer,
 ): void => {
   const p = toPxInto(point.x, point.y, scratchPoint);
   ctx.save();
-  ctx.fillStyle = point.color ?? "rgba(255,214,102,0.95)";
+  ctx.fillStyle = inkFor(point.color ?? PLATE_INK.ink, "plate");
   ctx.beginPath();
   ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
   ctx.fill();
-  if (point.label) drawDidacticPointLabel(ctx, point, p);
+  if (point.label) nameAt(point.label, p.x + 5, p.y - 4, "left");
   ctx.restore();
-};
-
-const drawDidacticPointLabel = (
-  ctx: CanvasRenderingContext2D,
-  point: DidacticPoint,
-  p: ScratchPoint,
-): void => {
-  ctx.font = MONO_FONT;
-  ctx.textAlign = "left";
-  ctx.textBaseline = "bottom";
-  ctx.fillText(point.label as string, p.x + 5, p.y - 4);
 };
 
 const drawDidacticBadges = (
@@ -279,7 +262,7 @@ const drawDidacticBadges = (
   let x = didacticBadgeRowStart(cssW);
   let y = top;
   ctx.save();
-  ctx.font = MONO_FONT;
+  ctx.font = labelFont();
   for (const badge of badges) {
     const next = drawDidacticBadge(ctx, badge, x, y, cssW);
     x = next.x;
@@ -297,10 +280,10 @@ const drawDidacticBadge = (
 ): { x: number; y: number } => {
   const width = ctx.measureText(badge.label).width + 16;
   const pos = didacticBadgePosition(x, y, width, cssW);
-  ctx.fillStyle = "rgba(20,20,20,0.68)";
-  ctx.fillRect(pos.x, pos.y, width, 14);
-  ctx.fillStyle = badge.color ?? "rgba(255,255,255,0.92)";
-  ctx.fillText(badge.label, pos.x + 8, pos.y + 11);
+  ctx.fillStyle = "rgba(0,0,0,0.72)";
+  ctx.fillRect(pos.x, pos.y, width, 16);
+  ctx.fillStyle = inkFor(badge.color ?? PLATE_INK.ink, "plate");
+  ctx.fillText(badge.label, pos.x + 8, pos.y + 12);
   return { x: pos.x + width + 6, y: pos.y };
 };
 

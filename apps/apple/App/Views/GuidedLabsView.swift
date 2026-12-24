@@ -58,7 +58,7 @@ struct GuidedLabsView: View {
         ) { lesson in
           VStack(alignment: .leading, spacing: 3) {
             Text(lesson.title)
-            Text(lesson.objective).font(.caption).foregroundStyle(DeepField.ink2)
+            Text(lesson.objective).font(.caption).foregroundStyle(Theme.ink2)
           }
           .tag(lesson.id)
         }
@@ -77,7 +77,7 @@ struct GuidedLabsView: View {
         } label: {
           VStack(alignment: .leading, spacing: 3) {
             Text(lesson.title)
-            Text(lesson.objective).font(.caption).foregroundStyle(DeepField.ink2)
+            Text(lesson.objective).font(.caption).foregroundStyle(Theme.ink2)
           }
         }
         .accessibilityIdentifier("guided-lab-\(lesson.id)")
@@ -95,7 +95,7 @@ struct GuidedLabsView: View {
       HStack {
         VStack(alignment: .leading) {
           Text(lesson.title)
-          Text(lesson.objective).font(.caption).foregroundStyle(DeepField.ink2)
+          Text(lesson.objective).font(.caption).foregroundStyle(Theme.ink2)
         }
         Spacer()
         if lesson.id == session.selectedLessonID {
@@ -129,16 +129,16 @@ private struct GuidedLabDetail: View {
       VStack(alignment: .leading, spacing: 20) {
         RunningHead(kind: .education)
         if let lesson = lessons.first(where: { $0.id == session.selectedLessonID }) {
-          ScreenTitle(kicker: "Guided Lab", title: lesson.title, subtitle: lesson.objective)
+          ScreenTitle(title: lesson.title, subtitle: lesson.objective)
         }
 
         if let phase = session.currentGuidedPhase {
           VStack(alignment: .leading, spacing: 6) {
-            Rectangle().fill(DeepField.rule).frame(height: 1)
+            Theme.line.frame(height: 1)
             Text("Phase \(session.guidedPhaseIndex + 1) of \(session.guidedPhases.count)")
-              .font(.system(.caption, design: .monospaced))
-              .foregroundStyle(DeepField.accent)
-            Text(phase.title).font(.deepFieldTitle).foregroundStyle(DeepField.ink)
+              .font(.footnote)
+              .foregroundStyle(Theme.ink3)
+            Text(phase.title).font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
               .accessibilityAddTraits(.isHeader)
           }
           ForEach(phase.prompts, id: \.id) { prompt in
@@ -153,9 +153,9 @@ private struct GuidedLabDetail: View {
       }
       .padding(24)
       .frame(maxWidth: 760, alignment: .leading)
-      .buttonStyle(RaisedButtonStyle())
+      .buttonStyle(OutlinedButtonStyle())
     }
-    .spaceGround()
+    .background(Theme.ground)
     .onAppear {
       guard !activatedLesson else { return }
       activatedLesson = true
@@ -168,7 +168,7 @@ private struct GuidedLabDetail: View {
   @ViewBuilder
   private func promptEditor(_ prompt: GuidedLabPrompt) -> some View {
     VStack(alignment: .leading, spacing: 6) {
-      Text(prompt.prompt).font(.deepFieldProse).foregroundStyle(DeepField.ink)
+      Text(prompt.prompt).font(.body).foregroundStyle(Theme.ink)
       TextEditor(
         text: Binding(
           get: { session.guidedResponse(for: prompt.responseKey) },
@@ -184,7 +184,7 @@ private struct GuidedLabDetail: View {
   /// Builds the hint depth picker and its current contextual guidance.
   private var hintControls: some View {
     VStack(alignment: .leading, spacing: 8) {
-      Text("Hint").font(.deepFieldHeading).foregroundStyle(DeepField.ink)
+      Text("Hint").font(.headline).foregroundStyle(Theme.ink)
       VStack(alignment: .leading, spacing: 8) {
         Picker(
           "Level",
@@ -197,9 +197,9 @@ private struct GuidedLabDetail: View {
           }
         }
         .pickerStyle(.segmented)
-        Text(session.guidedHintText).foregroundStyle(DeepField.ink)
+        Text(session.guidedHintText).foregroundStyle(Theme.ink)
       }
-      .marginNote(.caution)
+      .borderedNote()
     }
   }
 
@@ -208,7 +208,7 @@ private struct GuidedLabDetail: View {
     EvidenceSection(title: "A/B comparison") {
       VStack(alignment: .leading, spacing: 6) {
         Text("Record one evidence-based difference between the baseline and current state.")
-          .foregroundStyle(DeepField.ink2)
+          .foregroundStyle(Theme.ink2)
         TextEditor(
           text: Binding(
             get: { session.guidedComparisonObservation },
@@ -227,7 +227,7 @@ private struct GuidedLabDetail: View {
     VStack(alignment: .leading, spacing: 4) {
       ProgressView(value: Double(session.completedLessonIDs.count), total: Double(totalLessons))
       Text("\(session.completedLessonIDs.count) of \(totalLessons) labs completed")
-        .font(.footnote).foregroundStyle(DeepField.ink2)
+        .font(.footnote).foregroundStyle(Theme.ink2)
     }
   }
 }
@@ -253,7 +253,7 @@ private struct GuidedLabProgress: View {
   private func lessonProgress(report: LessonReport?, rubric: GuidedRubricResult) -> some View {
     if let report, let check = report.checks.first {
       Label(check.message, systemImage: check.passed ? "checkmark.circle.fill" : "circle")
-        .foregroundStyle(check.passed ? DeepField.pass : DeepField.ink2)
+        .foregroundStyle(check.passed ? Theme.ink : Theme.ink2)
     } else {
       ProgressView("Waiting for a simulation frame")
     }
@@ -264,7 +264,7 @@ private struct GuidedLabProgress: View {
         "Response rubric: \(rubric.earnedWeight, format: .number)/\(rubric.totalWeight, format: .number)"
       )
       .font(.footnote)
-      .foregroundStyle(DeepField.ink2)
+      .foregroundStyle(Theme.ink2)
     }
   }
 
@@ -284,35 +284,26 @@ private struct GuidedLabProgress: View {
   }
 }
 
-/// Teaches the six relations behind the Education figures, one concept card each.
+/// Teaches the six relations behind the Education figures, one row each.
 ///
-/// Mirrors the Browser field guide in `observatory/templates/fieldGuide.ts`: every card sets its
-/// relation as a displayed equation with a spoken label, explains it while naming its simplifying
-/// assumptions, and points back into the experiment.
+/// Mirrors the Browser field guide in `observatory/templates/fieldGuide.ts`: every row shows its
+/// relation with a spoken label and opens to an explanation that names the simplifying assumptions
+/// and points back into the experiment.
 struct FieldGuide: View {
-  /// Builds the guide heading and an adaptive grid of concept cards.
+  /// Builds the guide heading and the expandable rows.
   var body: some View {
-    VStack(alignment: .leading, spacing: 16) {
-      VStack(alignment: .leading, spacing: 6) {
-        Text("Field guide").instrumentLabel()
-        Text("Reading a light curve").font(.deepFieldTitle).foregroundStyle(DeepField.ink)
-          .accessibilityAddTraits(.isHeader)
-        Text(
-          "Six relations behind every figure on this page. Each is the idealised textbook form; the Education model adds the effects the notes name."
-        )
-        .foregroundStyle(DeepField.ink2)
-        .fixedSize(horizontal: false, vertical: true)
-      }
-      LazyVGrid(
-        columns: [GridItem(.adaptive(minimum: 260), spacing: 12, alignment: .top)],
-        alignment: .leading, spacing: 12
-      ) {
-        ForEach(Array(FieldGuideConcept.all.enumerated()), id: \.element.title) { index, concept in
-          FieldGuideCard(number: index + 1, concept: concept)
-        }
+    EvidenceSection(title: "Six relations behind the light curve") {
+      Text(
+        "Each is the idealised textbook form. The Education model adds the effects the notes name."
+      )
+      .font(.footnote)
+      .foregroundStyle(Theme.ink2)
+      .fixedSize(horizontal: false, vertical: true)
+      ForEach(FieldGuideConcept.all, id: \.title) { concept in
+        Theme.line.frame(height: 1)
+        FieldGuideRow(concept: concept)
       }
     }
-    .padding(.top, 24)
     .accessibilityIdentifier("field-guide")
   }
 }
@@ -359,7 +350,7 @@ private struct FieldGuideConcept {
           "Quadratic limb-darkening law: relative intensity equals one minus u1 times one minus mu, minus u2 times one minus mu squared",
         body:
           "Toward the limb we see higher, cooler layers of the photosphere, so the disk fades at its edge. Here *μ* = cos *θ*, where *θ* is the angle between the local surface normal and the line of sight, and *u*₁, *u*₂ are coefficients fitted for the star and the passband. For a small planet crossing near disk centre, the transit is deeper than the uniform-disk estimate. A chord near the dim limb can instead be shallower.",
-        tryIt: "Look at the plate: the stellar disk dims toward its rim."
+        tryIt: "Look at the sky view: the stellar disk dims toward its rim."
       ),
       FieldGuideConcept(
         title: "Impact parameter",
@@ -369,7 +360,7 @@ private struct FieldGuideConcept {
         body:
           "The sky-projected distance of the planet’s path from the stellar centre, in stellar radii, for a circular orbit of radius *a* seen at inclination *i* (90° is edge-on). A larger *b* means a shorter chord; for 1 − *R*ₚ/*R*★ < *b* < 1 + *R*ₚ/*R*★ the planet grazes the limb; beyond that there is no transit.",
         tryIt:
-          "Watch the planet's path across the plate: a chord farther from the disk centre is shorter, and so is the transit."
+          "Watch the planet's path across the sky view: a chord farther from the disk centre is shorter, and so is the transit."
       ),
       FieldGuideConcept(
         title: "Transit duration",
@@ -391,7 +382,7 @@ private struct FieldGuideConcept {
         body:
           "A lone planet on a Keplerian orbit transits on a strict schedule: epoch *n* falls at *T*₀ + *nP*. A moon pulls the planet around their common barycentre, so transits arrive slightly early or late; the O − C diagram records that rhythm.",
         tryIt:
-          "Pick an exomoon teaching scenario, let several transits pass and read Figure 3, the O-C history."
+          "Pick an exomoon teaching scenario, let several transits pass and read the O-C history."
       ),
       FieldGuideConcept(
         title: "Eclipsing binaries",
@@ -408,41 +399,34 @@ private struct FieldGuideConcept {
   }
 }
 
-/// Sets one concept as a panel: index, title, displayed relation, explanation, and pointer.
-private struct FieldGuideCard: View {
-  let number: Int
+/// Sets one concept as a row that opens to its explanation and pointer.
+private struct FieldGuideRow: View {
   let concept: FieldGuideConcept
 
-  /// Builds the card with the relation between hairlines and a spoken label for it.
+  /// Builds the disclosure with the relation in its label and a spoken label for it.
   var body: some View {
-    VStack(alignment: .leading, spacing: 12) {
-      Text(number < 10 ? "0\(number)" : "\(number)")
-        .instrumentLabel()
-        .accessibilityHidden(true)
-      Text(concept.title).font(.deepFieldHeading).foregroundStyle(DeepField.ink)
-        .accessibilityAddTraits(.isHeader)
-      concept.relation
-        .font(.deepFieldEquation)
-        .foregroundStyle(DeepField.ink)
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(alignment: .top) { Rectangle().fill(DeepField.rule).frame(height: 1) }
-        .overlay(alignment: .bottom) { Rectangle().fill(DeepField.rule).frame(height: 1) }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(concept.relationLabel)
-      Text(bodyText)
-        .font(.subheadline)
-        .foregroundStyle(DeepField.ink2)
-        .fixedSize(horizontal: false, vertical: true)
-      Text(
-        "\(Text("TRY IT").font(.deepFieldLabel).tracking(1).foregroundStyle(DeepField.accent))  \(concept.tryIt)"
-      )
-      .font(.subheadline)
-      .foregroundStyle(DeepField.ink)
+    DisclosureGroup {
+      VStack(alignment: .leading, spacing: 8) {
+        Text(bodyText)
+        Text("\(Text("Try it.").fontWeight(.semibold)) \(concept.tryIt)")
+          .foregroundStyle(Theme.ink)
+      }
+      .foregroundStyle(Theme.ink2)
       .fixedSize(horizontal: false, vertical: true)
+      .frame(maxWidth: 640, alignment: .leading)
+      .padding(.vertical, 8)
+      .frame(maxWidth: .infinity, alignment: .leading)
+    } label: {
+      VStack(alignment: .leading, spacing: 4) {
+        Text(concept.title).font(.headline)
+        concept.relation
+          .font(.equation)
+          .fixedSize(horizontal: false, vertical: true)
+          .accessibilityLabel(concept.relationLabel)
+      }
+      .foregroundStyle(Theme.ink)
+      .multilineTextAlignment(.leading)
     }
-    .deepFieldPanel(padding: 20)
   }
 
   /// Parses the body's inline markdown italics without treating its text as a format string.

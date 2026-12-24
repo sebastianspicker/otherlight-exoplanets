@@ -99,9 +99,9 @@ export function renderPlotControls(): string {
         <label class="inline" for="plotTrackingMode">
           Plot tracking
           <select id="plotTrackingMode" aria-label="Select light curve tracking mode">
-            <option value="fixed">fixed</option>
-            <option value="dynamic" selected>dynamic</option>
-            <option value="live">live</option>
+            <option value="fixed" selected>one computed transit</option>
+            <option value="dynamic">everything since the start</option>
+            <option value="live">latest samples</option>
           </select>
         </label>
 

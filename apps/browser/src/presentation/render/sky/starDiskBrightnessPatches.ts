@@ -9,6 +9,7 @@ export const drawBrightnessPatches = (params: {
   starRadius: number;
   patchStrength: number;
   patches: BrightnessPatch[];
+  viewAngle?: number;
 }): void => {
   const setup = brightnessPatchSetup(params);
   if (!setup) return;
@@ -17,6 +18,11 @@ export const drawBrightnessPatches = (params: {
   ctx.beginPath();
   ctx.arc(centerPx.x, centerPx.y, setup.radiusPx, 0, Math.PI * 2);
   ctx.clip();
+  if (params.viewAngle) {
+    ctx.translate(centerPx.x, centerPx.y);
+    ctx.rotate(params.viewAngle);
+    ctx.translate(-centerPx.x, -centerPx.y);
+  }
   for (const patch of patches) drawBrightnessPatch(ctx, centerPx, pixelsPerUnit, setup.strength, patch);
   ctx.restore();
 };

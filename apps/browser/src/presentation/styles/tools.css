@@ -1,0 +1,302 @@
+/* Below the figures: scenario choice, parameters, display settings and the O-C history. */
+
+.model-toolbox,
+.command-strip {
+  border-top: var(--hair);
+}
+
+.model-toolbox {
+  margin-top: var(--s-6);
+}
+
+.model-tools + .model-tools {
+  border-top: var(--hair);
+}
+
+.model-tools > summary,
+.experiment-tools > summary {
+  min-height: 46px;
+  color: var(--ink);
+  font-size: var(--t-base);
+}
+
+.model-tools[open],
+.experiment-tools[open] {
+  padding-bottom: var(--s-5);
+}
+
+.command-strip__context {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(160px, 240px);
+  align-items: start;
+  gap: var(--s-4) var(--s-6);
+}
+
+.command-strip__context > .inline,
+.scenario-source__panel label,
+.display-controls .inline,
+.oc-history .inline,
+.lab-setup-row .inline,
+.lab-nav--event .inline,
+.lab-compare__row .inline,
+.lab-phase__response .inline,
+.science-run-fields > .inline {
+  display: grid;
+  gap: var(--s-1);
+  min-width: 0;
+  color: var(--ink);
+  font-size: var(--t-sm);
+  font-weight: 600;
+}
+
+.command-strip__context > [data-product-mode="lab"] {
+  grid-column: 1;
+}
+
+.context-description {
+  max-width: 88ch;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+  overflow-wrap: anywhere;
+}
+
+.scenario-source {
+  display: grid;
+  gap: var(--s-3);
+  min-width: 0;
+}
+
+.scenario-source__tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+.scenario-source__panel {
+  display: grid;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
+:is(.scenario-source, .command-strip__context, .lab-setup-row) select {
+  width: 100%;
+  min-width: 0;
+}
+
+.scenario-source__caption {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--t-sm);
+}
+
+.app-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1) var(--s-3);
+  padding-block: var(--s-3);
+  border-top: var(--hair);
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+  overflow-wrap: anywhere;
+}
+
+.app-status:has(#appRetryBtn:not([hidden])) {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.panel-heading {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-3);
+}
+
+.panel-heading__status {
+  color: var(--ink-3);
+  font-size: var(--t-sm);
+}
+
+.parameter-intro {
+  margin: var(--s-1) 0 var(--s-3);
+}
+
+.params,
+#paramForm,
+.advanced-parameter-drawer__content,
+.paramCols {
+  display: grid;
+  gap: var(--s-4);
+}
+
+#quickControlsFieldset {
+  padding: 0;
+  border: 0;
+}
+
+.quickControlsGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: var(--s-1) var(--s-6);
+}
+
+.quickControl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  align-content: start;
+  gap: 0 var(--s-3);
+  padding: var(--s-2) 0 var(--s-2) var(--s-3);
+  border-left: 3px solid transparent;
+}
+
+.quickControlHeader {
+  display: contents;
+}
+
+.quickControlLabel {
+  font-size: var(--t-ui);
+  font-weight: 600;
+}
+
+.quickControlValue {
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+  text-align: right;
+}
+
+.quickControl > input[type="range"],
+.quickControl > .help {
+  grid-column: 1 / -1;
+}
+
+.quickControlCheckbox input[type="checkbox"] {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+/* The lesson names the controls that matter; the others stay usable. */
+.quickControl--focus {
+  border-left-color: var(--ink);
+}
+
+.quickControl--dimmed :is(span, .help) {
+  color: var(--ink-3);
+}
+
+#quickControlsFieldset > legend,
+#quickControlsFieldset > .help {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.advanced-parameter-drawer {
+  border-top: var(--hair);
+}
+
+.advanced-parameter-drawer > summary {
+  min-height: 44px;
+}
+
+.advanced-parameter-drawer > summary .mono {
+  color: var(--ink-3);
+  font-weight: 400;
+}
+
+.paramCols {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: var(--s-4) var(--s-6);
+}
+
+.paramCol {
+  min-width: 0;
+}
+
+.paramActions {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: var(--s-2) 0;
+  border-bottom: var(--hair);
+  background: var(--ground);
+}
+
+#paramForm label {
+  display: grid;
+  align-content: start;
+  gap: var(--s-1);
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+}
+
+#paramForm label.quickControl {
+  gap: 0 var(--s-3);
+  color: var(--ink);
+}
+
+#paramForm label.inline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+}
+
+#paramForm :is(input[type="number"], input[type="text"], select) {
+  width: 100%;
+  min-width: 0;
+  font-size: var(--t-ui);
+}
+
+#paramForm label.inline > :is(input[type="number"], input[type="text"], select) {
+  width: auto;
+  max-width: 60%;
+}
+
+.slider-rows .row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(90px, 140px);
+  align-items: center;
+  gap: var(--s-2);
+  margin: 0;
+}
+
+.slider-rows .name {
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+  overflow-wrap: anywhere;
+}
+
+.display-controls,
+.model-boundary,
+.oc-history {
+  display: grid;
+  gap: var(--s-3);
+  padding: var(--s-3) 0 var(--s-4);
+}
+
+.display-controls .row,
+.oc-history .row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+  align-items: end;
+  gap: var(--s-3);
+  margin: 0;
+}
+
+.display-controls .inline:has(input[type="checkbox"]) {
+  display: flex;
+  align-items: center;
+  min-height: var(--control-h);
+}
+
+#ocCanvas {
+  height: 220px;
+}
+
+.oc-history figcaption p {
+  margin: 0;
+}

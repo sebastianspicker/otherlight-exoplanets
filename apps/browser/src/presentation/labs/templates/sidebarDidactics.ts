@@ -14,8 +14,7 @@ import {
 function renderDidacticPhaseChrome(): string {
   return `
         <header class="lab-rail__header">
-          <p class="eyebrow">Guided Lab</p>
-          <h3 id="labRailTitle" class="sr-only">Lesson workspace</h3>
+          <h3 id="labRailTitle">Guided lab</h3>
         </header>
 
         <div class="lab-rail__setup">

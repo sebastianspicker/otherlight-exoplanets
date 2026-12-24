@@ -12,7 +12,6 @@ function renderScientificWorkspaceHeader(): string {
     >
       <header class="scientific-workspace__header">
         <div class="scientific-workspace__intro">
-          <p class="eyebrow">V5 local execution boundary</p>
           <h2 id="scientificWorkspaceTitle">Scientific workspace</h2>
           <p>
             Runs bounded barycentric Newtonian point-mass calculations through a loopback-only backend
@@ -25,7 +24,7 @@ function renderScientificWorkspaceHeader(): string {
           <strong id="scienceCapabilityStatus" role="status" aria-live="polite">Not checked</strong>
           <code class="scientific-workspace__endpoint">http://127.0.0.1:8765</code>
           <p class="scientific-workspace__status-hint help">
-            Unavailable stays unavailable — Education preview is never substituted.
+            An unavailable service stays unavailable. The Education preview never takes its place.
           </p>
         </aside>
       </header>
@@ -38,7 +37,7 @@ function renderScientificWorkspaceRunAndScope(): string {
         <section class="panel scientific-panel scientific-panel--run" aria-labelledby="scienceRunTitle">
           <div class="scientific-panel__heading">
             <h3 id="scienceRunTitle">Radial-velocity forward run</h3>
-            <p class="eyebrow">Capability-gated job</p>
+            <p class="panel-note"><i class="evidence-mark evidence-mark--run" aria-hidden="true"></i>Scientific run, only when the service reports the capability</p>
           </div>
           <p id="scienceScenarioSummary" class="help">
             The active education scenario will be converted only if its static SI state satisfies the V5
@@ -79,7 +78,7 @@ function renderScientificWorkspaceRunAndScope(): string {
         <section class="panel scientific-panel scientific-panel--scope" aria-labelledby="scienceScopeTitle">
           <div class="scientific-panel__heading">
             <h3 id="scienceScopeTitle">Validated scope</h3>
-            <p class="eyebrow">This alpha only</p>
+            <p class="panel-note">For this alpha</p>
           </div>
           <dl class="science-scope-list">
             <div><dt>Available output</dt><dd>Barycentric radial velocity</dd></div>
@@ -110,7 +109,7 @@ export function renderScientificDatasetWorkspace(
       <section id="scienceDatasetWorkspace" class="panel scientific-panel scientific-panel--datasets" aria-labelledby="scienceDatasetTitle">
         <div class="scientific-panel__heading">
           <h3 id="scienceDatasetTitle">V6 local datasets</h3>
-          <p class="eyebrow">Dataset-only, process memory</p>
+          <p class="panel-note">Kept in process memory, no jobs</p>
         </div>
         <p class="help">
           Import bounded observation-support datasets into the local loopback service. They are removed when
@@ -163,7 +162,7 @@ function renderScientificWorkspaceResult(): string {
       <section class="panel scientific-panel scientific-panel--result" aria-labelledby="scienceResultTitle">
         <div class="scientific-panel__heading">
           <h3 id="scienceResultTitle">Run provenance</h3>
-          <p class="eyebrow">Manifest + artifact</p>
+          <p class="panel-note">Manifest and artifact</p>
         </div>
         <p class="science-artifact-row">
           <a id="scienceArtifactLink" class="science-artifact-link" target="_blank" rel="noopener" hidden>
@@ -172,7 +171,7 @@ function renderScientificWorkspaceResult(): string {
         </p>
         <pre id="scienceResult" class="science-result">No scientific job has completed.</pre>
         <section id="scienceContractReplay" class="science-contract-replay" aria-labelledby="scienceContractReplayTitle" hidden>
-          <h4 id="scienceContractReplayTitle">Deterministic V5 contract replay</h4>
+          <h4 id="scienceContractReplayTitle"><i class="evidence-mark evidence-mark--replay" aria-hidden="true"></i>Deterministic V5 contract replay</h4>
           <p>
             <strong>Fixture/replay only.</strong> <strong>No V5 execution.</strong> This is
             <strong>not a completed local or scientific run.</strong>

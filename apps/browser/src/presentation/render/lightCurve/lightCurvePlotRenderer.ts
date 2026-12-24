@@ -2,7 +2,7 @@
  * Draws the light-curve plot.
  */
 import { ensureHiDPICanvas, type SizeInfo } from "../canvas/canvasUtil";
-import { FIGURE_FONTS, figureInk } from "../canvas/figureInk";
+import { figureFont, figureInk, figureText } from "../canvas/figureInk";
 import type { VisibleWindow } from "./lightCurvePlotMath";
 import { drawLightCurveSeries } from "./lightCurvePlotSeries";
 import type {
@@ -15,8 +15,9 @@ import type {
   ResolvedLightCurvePlotOptions,
 } from "./lightCurvePlotTypes";
 import { drawAxes, fluxAxisWidth, type TimeScaleInfo, xOfTime } from "./lightCurvePlotAxes";
+import { drawContacts, drawCursor } from "./lightCurvePlotCursor";
 import {
-  BADGE_ROW_HEIGHT,
+  badgeRowHeight,
   drawComparisonInset,
   drawLegend,
   drawMarkers,
@@ -40,7 +41,17 @@ type DrawLightCurvePlotArgs = {
   windowOverlays?: LightCurveWindowOverlay[];
   badges?: LightCurveBadge[];
   comparisonInset?: LightCurveComparisonInset;
+  /** Current time, drawn as a line with a dot on each model. */
+  cursorSec?: number;
+  /** The curve is drawn up to this time only. */
+  revealSec?: number;
+  /** First and last contact of the transit in the window. */
+  contacts?: readonly number[];
+  /** Mid-transit, from which the time axis then counts. */
+  timeOriginSec?: number;
 };
+
+export type LightCurveDrawResult = { size: SizeInfo; timeInfo?: TimeScaleInfo };
 
 type LightCurveRenderState = {
   visibleStart: number;
@@ -51,7 +62,7 @@ type LightCurveRenderState = {
   scale: PlotScale;
 };
 
-export function drawLightCurvePlot(args: DrawLightCurvePlotArgs): SizeInfo | undefined {
+export function drawLightCurvePlot(args: DrawLightCurvePlotArgs): LightCurveDrawResult {
   const {
     canvas,
     ctx,
@@ -68,19 +79,19 @@ export function drawLightCurvePlot(args: DrawLightCurvePlotArgs): SizeInfo | und
   const headerBadges = layoutBadges(ctx, badges, size.cssW);
   let layout = resolvePlotLayout(size, headerBadges, hasRadiusLegend(overlaySeries));
 
-  if (!isDrawableLayout(layout)) return size;
+  if (!isDrawableLayout(layout)) return { size };
 
   drawPlotBackground(ctx, layout, opts.title);
 
   if (visibleSampleCount(visibleWindow) < 1) {
     drawAwaitingData(ctx, layout);
-    return size;
+    return { size };
   }
 
   const resolveState = (): LightCurveRenderState | null =>
     resolveLightCurveRenderState({ state, opts, visibleWindow, overlaySeries, layout });
   let renderState = resolveState();
-  if (!renderState) return size;
+  if (!renderState) return { size };
   const axisWidth = fluxAxisWidth(ctx, renderState.scale.lo, renderState.scale.hi, layout.plotH);
   if (axisWidth > layout.marginLeft) {
     // The flux range does not depend on the plot width, so one more pass settles the layout.
@@ -88,15 +99,34 @@ export function drawLightCurvePlot(args: DrawLightCurvePlotArgs): SizeInfo | und
     renderState = resolveState() ?? renderState;
   }
 
-  drawPlotFrame({ ctx, layout, renderState, opts, overlaySeries, badges: headerBadges });
+  const { timeOriginSec, revealSec } = args;
+  drawPlotFrame({ ctx, layout, renderState, opts, timeOriginSec });
+  const traces = resolveTraces(overlaySeries, opts.showsModelA);
+  const legend = {
+    ctx,
+    overlaySeries: traces.legendSeries,
+    badges: headerBadges,
+    w: layout.w,
+    marginTop: layout.marginTop,
+  };
+  // Inside the frame the curve may cross the legend; above it the time lines must not.
+  const legendAboveFrame = hasRadiusLegend(overlaySeries);
+  if (!legendAboveFrame) drawLegend(legend);
+  // A lesson marks the contacts itself, with more detail.
+  if (args.contacts && markers.length === 0) {
+    drawContacts({ ctx, contacts: args.contacts, timeInfo: renderState.timeInfo, frame: layout });
+  }
   drawClippedPlotContent({
     ctx,
     layout,
     renderState,
-    overlaySeries,
+    traces,
     windowOverlays,
     markers,
+    revealSec,
   });
+  drawCurrentTime({ ctx, layout, renderState, traces, tSec: args.cursorSec });
+  if (legendAboveFrame) drawLegend(legend);
   drawComparisonInset({
     ctx,
     inset: comparisonInset,
@@ -107,7 +137,30 @@ export function drawLightCurvePlot(args: DrawLightCurvePlotArgs): SizeInfo | und
     timeInfo: renderState.timeInfo,
   });
 
-  return size;
+  return { size, timeInfo: renderState.timeInfo };
+}
+
+function drawCurrentTime(args: {
+  ctx: CanvasRenderingContext2D;
+  layout: PlotLayout;
+  renderState: LightCurveRenderState;
+  traces: PlotTraces;
+  tSec: number | undefined;
+}): void {
+  const { ctx, layout, renderState, traces, tSec } = args;
+  if (tSec === undefined) return;
+  const { visibleStart, sampleCount, timeValues, fluxValues, timeInfo, scale } = renderState;
+  drawCursor({
+    ctx,
+    tSec,
+    timeInfo,
+    frame: layout,
+    yOf: scale.yOf,
+    times: timeValues.slice(visibleStart, visibleStart + sampleCount),
+    fluxes: fluxValues.slice(visibleStart, visibleStart + sampleCount),
+    color: traces.primaryColor,
+    comparison: traces.overlays.find((series) => series.id === "radius-b"),
+  });
 }
 
 const MARGIN_LEFT = 62;
@@ -118,9 +171,9 @@ function resolvePlotLayout(size: SizeInfo, badges: PlacedBadge[], radiusLegend: 
   const marginLeft = MARGIN_LEFT;
   const marginRight = MARGIN_RIGHT;
   const lastBadge = badges[badges.length - 1];
-  const header = lastBadge ? lastBadge.y + BADGE_ROW_HEIGHT + 4 + (radiusLegend ? 20 : 0) : 0;
-  const marginTop = Math.max(size.cssW < 600 ? 52 : 28, header);
-  const marginBottom = 40;
+  const header = lastBadge ? lastBadge.y + badgeRowHeight() + 4 + (radiusLegend ? figureText(22) : 0) : 0;
+  const marginTop = Math.max(figureText(size.cssW < 600 && radiusLegend ? 44 : 28), header);
+  const marginBottom = figureText(40);
   return {
     w: size.cssW,
     h: size.cssH,
@@ -142,10 +195,10 @@ function drawPlotBackground(ctx: CanvasRenderingContext2D, layout: PlotLayout, t
   ctx.fillRect(0, 0, layout.w, layout.h);
 
   ctx.fillStyle = ink.ink2;
-  ctx.font = `500 12px ${FIGURE_FONTS.sans}`;
+  ctx.font = figureFont(12);
   ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";
-  ctx.fillText(title, MARGIN_LEFT, 16);
+  ctx.fillText(title, MARGIN_LEFT, figureText(16));
 }
 
 function visibleSampleCount(visibleWindow: VisibleWindow): number {
@@ -154,7 +207,7 @@ function visibleSampleCount(visibleWindow: VisibleWindow): number {
 
 function drawAwaitingData(ctx: CanvasRenderingContext2D, layout: PlotLayout): void {
   ctx.fillStyle = figureInk().ink3;
-  ctx.font = `italic 14px ${FIGURE_FONTS.serif}`;
+  ctx.font = figureFont(14);
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   const lines = wrapCanvasText(
@@ -162,7 +215,7 @@ function drawAwaitingData(ctx: CanvasRenderingContext2D, layout: PlotLayout): vo
     "No samples yet \u2014 start the simulation or jump to a transit.",
     Math.max(1, layout.plotW - 24),
   );
-  const lineHeight = 18;
+  const lineHeight = figureText(18);
   const firstY = layout.marginTop + layout.plotH * 0.5 - ((lines.length - 1) * lineHeight) / 2;
   const centerX = layout.marginLeft + layout.plotW * 0.5;
   lines.forEach((line, index) => ctx.fillText(line, centerX, firstY + index * lineHeight));
@@ -251,10 +304,9 @@ const drawPlotFrame = (args: {
   layout: PlotLayout;
   renderState: LightCurveRenderState;
   opts: ResolvedLightCurvePlotOptions;
-  overlaySeries: LightCurveOverlaySeries[];
-  badges: PlacedBadge[];
+  timeOriginSec?: number;
 }): void => {
-  const { ctx, layout, renderState, opts, overlaySeries, badges } = args;
+  const { ctx, layout, renderState, opts, timeOriginSec } = args;
   const { scale, timeInfo } = renderState;
   drawAxes({
     ctx,
@@ -268,15 +320,9 @@ const drawPlotFrame = (args: {
     plotW: layout.plotW,
     plotH: layout.plotH,
     h: layout.h,
+    timeOriginSec,
   });
 
-  drawLegend({
-    ctx,
-    overlaySeries,
-    badges,
-    w: layout.w,
-    marginTop: layout.marginTop,
-  });
   drawUnityBaseline(ctx, layout, scale, opts.showUnityBaseline);
 };
 
@@ -291,13 +337,7 @@ const drawUnityBaseline = (
   if (!isYInPlot(y1, layout)) return;
 
   const ink = figureInk();
-  drawHorizontalGuide(ctx, layout, y1, ink.ink3, [1, 3]);
-  ctx.fillStyle = ink.ink3;
-  ctx.font = `italic 12px ${FIGURE_FONTS.serif}`;
-  // At the left edge: the legend takes the right one.
-  ctx.textAlign = "left";
-  ctx.textBaseline = "bottom";
-  ctx.fillText("F\u2080 = 1", layout.marginLeft + 8, y1 - 3);
+  drawHorizontalGuide(ctx, layout, y1, ink.frame, [1, 3]);
 };
 
 const isYInPlot = (y: number, layout: PlotLayout): boolean => {
@@ -325,14 +365,19 @@ const drawClippedPlotContent = (args: {
   ctx: CanvasRenderingContext2D;
   layout: PlotLayout;
   renderState: LightCurveRenderState;
-  overlaySeries: LightCurveOverlaySeries[];
+  traces: PlotTraces;
   windowOverlays: LightCurveWindowOverlay[];
   markers: LightCurveMarker[];
+  revealSec?: number;
 }): void => {
-  const { ctx, layout, renderState, overlaySeries, windowOverlays, markers } = args;
+  const { ctx, layout, renderState, traces, windowOverlays, markers, revealSec } = args;
+  const shownW =
+    revealSec === undefined
+      ? layout.plotW
+      : Math.max(0, Math.min(layout.plotW, xOfTime(renderState.timeInfo, revealSec) - layout.marginLeft));
   ctx.save();
   ctx.beginPath();
-  ctx.rect(layout.marginLeft, layout.marginTop, layout.plotW, layout.plotH);
+  ctx.rect(layout.marginLeft, layout.marginTop, shownW, layout.plotH);
   ctx.clip();
 
   drawWindowOverlays({
@@ -344,37 +389,59 @@ const drawClippedPlotContent = (args: {
     plotW: layout.plotW,
     plotH: layout.plotH,
   });
-  drawOverlaySeriesSet(ctx, renderState, overlaySeries);
-  if (overlaySeries.some((series) => series.id === "radius-a")) ctx.setLineDash([7, 4]);
-  drawPrimarySeries(ctx, layout, renderState);
+  const { yOf } = renderState.scale;
+  for (const series of traces.overlays)
+    drawOverlaySeries({ ctx, series, yOf, timeInfo: renderState.timeInfo });
+  if (traces.primaryIsDashedA) ctx.setLineDash([7, 4]);
+  drawPrimarySeries(ctx, layout, renderState, traces.primaryColor);
   ctx.setLineDash([]);
   drawPlotMarkers(ctx, layout, renderState, markers);
 
   ctx.restore();
 };
 
-const drawOverlaySeriesSet = (
-  ctx: CanvasRenderingContext2D,
-  renderState: LightCurveRenderState,
-  overlaySeries: LightCurveOverlaySeries[],
-): void => {
-  for (const series of overlaySeries) {
-    drawOverlaySeries({
-      ctx,
-      series,
-      yOf: renderState.scale.yOf,
-      timeInfo: renderState.timeInfo,
-    });
-  }
+type PlotTraces = {
+  overlays: LightCurveOverlaySeries[];
+  legendSeries: LightCurveOverlaySeries[];
+  primaryColor: string;
+  primaryIsDashedA: boolean;
 };
+
+/** In an A/B comparison the plotted samples either are model A or stand beside it as a third line. */
+function resolveTraces(overlaySeries: LightCurveOverlaySeries[], showsModelA: boolean): PlotTraces {
+  const ink = figureInk();
+  const compared = overlaySeries.some((series) => series.id === "radius-a");
+  if (!compared || showsModelA) {
+    const overlays = overlaySeries.filter((series) => series.id !== "radius-a");
+    return {
+      overlays,
+      legendSeries: overlaySeries,
+      primaryColor: ink.traceA,
+      primaryIsDashedA: compared,
+    };
+  }
+  const plotted: LightCurveOverlaySeries = {
+    id: "plotted-series",
+    label: "Plotted series",
+    color: ink.ink2,
+    samples: [],
+  };
+  return {
+    overlays: overlaySeries,
+    legendSeries: [...overlaySeries, plotted],
+    primaryColor: ink.ink2,
+    primaryIsDashedA: false,
+  };
+}
 
 const drawPrimarySeries = (
   ctx: CanvasRenderingContext2D,
   layout: PlotLayout,
   renderState: LightCurveRenderState,
+  color: string,
 ): void => {
   if (renderState.sampleCount === 1) {
-    drawSingleSample(ctx, renderState);
+    drawSingleSample(ctx, renderState, color);
     return;
   }
 
@@ -389,15 +456,20 @@ const drawPrimarySeries = (
     xTimeOffset: renderState.timeInfo.xTimeOffset,
     timeScale: renderState.timeInfo.timeScale,
     plotW: layout.plotW,
+    color,
   });
 };
 
-const drawSingleSample = (ctx: CanvasRenderingContext2D, renderState: LightCurveRenderState): void => {
+const drawSingleSample = (
+  ctx: CanvasRenderingContext2D,
+  renderState: LightCurveRenderState,
+  color: string,
+): void => {
   const firstFlux = renderState.fluxValues[renderState.visibleStart];
   const x = xOfTime(renderState.timeInfo, renderState.timeValues[renderState.visibleStart]);
   const y = renderState.scale.yOffset + firstFlux * renderState.scale.yScale;
   ctx.beginPath();
-  ctx.fillStyle = figureInk().traceA;
+  ctx.fillStyle = color;
   ctx.arc(x, y, 3, 0, Math.PI * 2);
   ctx.fill();
 };

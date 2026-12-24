@@ -1,7 +1,6 @@
 /**
  * Draws light-curve series and their tick layout.
  */
-import { figureInk } from "../canvas/figureInk";
 
 export type DrawSeriesArgs = {
   ctx: CanvasRenderingContext2D;
@@ -14,6 +13,7 @@ export type DrawSeriesArgs = {
   xTimeOffset: number;
   timeScale: number;
   plotW: number;
+  color: string;
 };
 
 /** Tick values from the first nice tick up to `hi`, by index so a float step does not drift. */
@@ -47,11 +47,19 @@ export function formatTickValues(values: readonly number[], range: number): stri
   const largest = Math.max(...values.map(Math.abs));
   if (largest < EXPONENTIAL_FROM) {
     const digits = fixedDigitsForRange(range);
-    return values.map((value) => value.toFixed(digits));
+    return dropSharedZeros(values.map((value) => value.toFixed(digits)));
   }
   // Enough mantissa digits that ticks one step apart (at least range/10) still read differently.
   const digits = Math.min(15, Math.max(1, Math.ceil(Math.log10(largest / range)) + 1));
   return values.map((value) => (value === 0 ? "0" : value.toExponential(digits)));
+}
+
+/** "1.00, 2.00" reads as "1, 2"; the labels of one axis keep the same number of decimals. */
+function dropSharedZeros(labels: string[]): string[] {
+  let trimmed = labels;
+  while (trimmed.length > 0 && trimmed.every((label) => /\.\d*0$/.test(label)))
+    trimmed = trimmed.map((label) => label.slice(0, -1).replace(/\.$/, ""));
+  return trimmed.map((label) => (Number(label) === 0 ? label.replace("-", "") : label));
 }
 
 const EXPONENTIAL_FROM = 1e7;
@@ -69,7 +77,7 @@ function fixedDigitsForRange(range: number): number {
 
 /** Strokes the trace; a non-finite flux marks a data gap, which the line must not bridge. */
 export function drawLightCurveSeries(args: DrawSeriesArgs): void {
-  setupSeriesStroke(args.ctx);
+  setupSeriesStroke(args.ctx, args.color);
   const end = args.visibleStart + args.n;
   let runStart = args.visibleStart;
   for (let index = args.visibleStart; index <= end; index++) {
@@ -80,10 +88,10 @@ export function drawLightCurveSeries(args: DrawSeriesArgs): void {
   args.ctx.stroke();
 }
 
-function setupSeriesStroke(ctx: CanvasRenderingContext2D): void {
+function setupSeriesStroke(ctx: CanvasRenderingContext2D, color: string): void {
   ctx.beginPath();
-  ctx.strokeStyle = figureInk().traceA;
-  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
   ctx.lineJoin = "round";
 }
 

@@ -8,5 +8,5 @@ export function isGitHubPagesRuntime(): boolean {
 export function buildIdentity(): string {
   const version = (import.meta.env.VITE_OTHERLIGHT_VERSION as string | undefined) ?? "dev";
   const commit = import.meta.env.VITE_OTHERLIGHT_COMMIT as string | undefined;
-  return commit ? `${version} · build ${commit}` : version;
+  return commit ? `${version}, build ${commit}` : version;
 }

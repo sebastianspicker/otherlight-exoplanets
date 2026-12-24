@@ -138,7 +138,7 @@ const drawGizmoLabels = (
   ctx.font = th.font;
   ctx.fillText("Viewing direction", 56, 18);
   ctx.font = th.fontSmall;
-  ctx.fillText("line of sight: star → observer", 56, boxH - 36);
+  ctx.fillText("line of sight from star to observer", 56, boxH - 36);
   ctx.fillText(`azimuth φ = ${phiDeg.toFixed(0)}°`, 56, boxH - 22);
   ctx.fillText(`tilt θ = ${thetaDeg.toFixed(0)}°`, 56, boxH - 8);
 };

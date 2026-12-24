@@ -15,26 +15,26 @@ struct SimulationDashboard: View {
         RunningHead(kind: .education)
         HStack(alignment: .firstTextBaseline) {
           ScreenTitle(
-            kicker: "Transit experiment", title: "Simulation",
-            subtitle: "Watch the geometry, read the light, and time each transit.")
+            title: "Planet transit",
+            subtitle: "The sky view stands on the light curve of the same transit.")
           Spacer()
-          Text(session.calculationStatus).font(.callout).foregroundStyle(DeepField.ink2)
+          Text(session.calculationStatus).font(.callout).foregroundStyle(Theme.ink2)
         }
         if let frame = session.frame {
-          SimulationPlotRow(frame: frame, session: session)
-          EvidenceSection(number: "Figure 3", title: "O-C history", key: "milliseconds") {
-            TransitOCChart(
-              history: session.transitEventHistory, transitBody: session.selectedTransitBody
-            )
-            .frame(height: 170)
-          }
-          TimingHistoryControls(session: session)
+          TransitStage(frame: frame, session: session, showsSky: true)
           SimulationFrameSummary(
             frame: frame, isRunning: session.isRunning,
             transitEventCount: session.selectedTransitEventCount,
             latestResidualMilliseconds: session.selectedTransitResidualSummary.latest
           )
           .equatable()
+          EvidenceSection(title: "O-C history", note: "in milliseconds") {
+            TransitOCChart(
+              history: session.transitEventHistory, transitBody: session.selectedTransitBody
+            )
+            .frame(height: 170)
+          }
+          TimingHistoryControls(session: session)
         } else if case .loading = session.displayState {
           ProgressView("Calculating the selected scenario…").frame(
             maxWidth: .infinity, minHeight: 500)
@@ -50,10 +50,12 @@ struct SimulationDashboard: View {
         }
         FieldGuide()
       }
-      .padding(24)
-      .buttonStyle(RaisedButtonStyle())
+      .padding(20)
+      .frame(maxWidth: 1_100, alignment: .leading)
+      .frame(maxWidth: .infinity)
+      .buttonStyle(OutlinedButtonStyle())
     }
-    .spaceGround()
+    .background(Theme.ground)
     .accessibilityIdentifier("simulation-dashboard")
   }
 
@@ -63,11 +65,7 @@ struct SimulationDashboard: View {
 struct DetachedBinaryLabView: View {
   let session: EducationSession
 
-  #if os(iOS)
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-  #endif
-
-  /// Builds the adaptive hypothesis, reveal, sky, and light-curve learning surface.
+  /// Builds the hypothesis, reveal, sky, and light-curve learning surface.
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 24) {
@@ -75,7 +73,7 @@ struct DetachedBinaryLabView: View {
         header
         hypothesisCard
         if let frame = session.frame {
-          adaptivePlots(frame: frame)
+          TransitStage(frame: frame, session: session, showsSky: session.isBinaryLabSkyVisible)
           SimulationFrameSummary(
             frame: frame, isRunning: session.isRunning, includesScene: session.isBinaryLabSkyVisible
           )
@@ -96,10 +94,12 @@ struct DetachedBinaryLabView: View {
         }
         FieldGuide()
       }
-      .padding(24)
-      .buttonStyle(RaisedButtonStyle())
+      .padding(20)
+      .frame(maxWidth: 1_100, alignment: .leading)
+      .frame(maxWidth: .infinity)
+      .buttonStyle(OutlinedButtonStyle())
     }
-    .spaceGround()
+    .background(Theme.ground)
     .accessibilityIdentifier("detached-binary-lab")
   }
 
@@ -107,10 +107,10 @@ struct DetachedBinaryLabView: View {
   private var header: some View {
     HStack(alignment: .firstTextBaseline) {
       ScreenTitle(
-        kicker: "Detached binary lab", title: "Read the light of two stars",
+        title: "Eclipses of a double star",
         subtitle: "Two-star barycentric geometry and luminous-disk overlap.")
       Spacer()
-      Text(session.calculationStatus).font(.callout).foregroundStyle(DeepField.ink2)
+      Text(session.calculationStatus).font(.callout).foregroundStyle(Theme.ink2)
     }
   }
 
@@ -136,11 +136,11 @@ struct DetachedBinaryLabView: View {
 
         if session.isBinaryLabSkyVisible {
           Label("Sky view revealed", systemImage: "eye")
-            .foregroundStyle(DeepField.ink2)
+            .foregroundStyle(Theme.ink2)
         } else {
           Text("The sky view remains hidden until the V4 reveal condition is satisfied.")
             .font(.footnote)
-            .foregroundStyle(DeepField.ink2)
+            .foregroundStyle(Theme.ink2)
           Button("Reveal sky view") { session.revealBinaryLabSky() }
             .disabled(!session.canRevealBinaryLabSky)
             .accessibilityIdentifier("binary-lab-reveal")
@@ -152,92 +152,91 @@ struct DetachedBinaryLabView: View {
           systemImage: session.isParameterEditingLocked ? "lock.fill" : "lock.open"
         )
         .font(.footnote)
-        .foregroundStyle(DeepField.ink2)
+        .foregroundStyle(Theme.ink2)
       }
       .frame(maxWidth: .infinity, alignment: .leading)
     }
   }
-
-  /// Uses a vertical layout on narrow iPhone widths and side-by-side cards where space permits.
-  @ViewBuilder
-  private func adaptivePlots(frame: PresentationFrame) -> some View {
-    #if os(iOS)
-      if horizontalSizeClass == .compact {
-        VStack(spacing: 12) { plotCards(frame: frame) }
-      } else {
-        HStack(spacing: 12) { plotCards(frame: frame) }
-      }
-    #else
-      HStack(spacing: 12) { plotCards(frame: frame) }
-    #endif
-  }
-
-  /// Supplies the same compact-safe plot cards to each platform-specific container.
-  @ViewBuilder
-  private func plotCards(frame: PresentationFrame) -> some View {
-    PlateFrame(label: "Plate 1 · sky plane") {
-      if session.isBinaryLabSkyVisible {
-        SkyCanvas(
-          scene: frame.scene, starRadiusMetres: frame.starRadiusMetres,
-          bodyRadiiMetres: frame.bodyRadiiMetres,
-          zoomMultiplier: session.sceneZoom)
-      } else {
-        ContentUnavailableView(
-          "Sky view is guarded", systemImage: "eye.slash",
-          description: Text("Choose a hypothesis, then reveal the two-star geometry."))
-      }
-    }
-    .frame(height: 280)
-    FigureCard(number: "Figure 2", title: "Relative starlight") {
-      LightCurveCanvas(
-        series: frame.series, history: session.lightCurveHistory,
-        markerTimeSeconds: frame.scene.timeSeconds, markerFlux: frame.scene.flux)
-    }
-    .frame(height: 280)
-  }
 }
 
-/// Arranges the sky and light-curve cards vertically whenever a compact width would clip them.
-private struct SimulationPlotRow: View {
+/// Stacks the sky view directly on the light curve, so that both read along one time axis.
+private struct TransitStage: View {
   let frame: PresentationFrame
   let session: EducationSession
+  let showsSky: Bool
 
-  #if os(iOS)
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-  #endif
-
-  /// Selects a compact-safe vertical stack or the regular horizontal plot layout.
+  /// Builds sky, curve, axis title, legend and the sentence about the shared axis.
   var body: some View {
-    #if os(iOS)
-      if horizontalSizeClass == .compact {
-        VStack(spacing: 12) { plotCards }
-      } else {
-        HStack(spacing: 12) { plotCards }
-      }
-    #else
-      HStack(spacing: 12) { plotCards }
-    #endif
+    VStack(alignment: .leading, spacing: 0) {
+      sky.aspectRatio(3.3, contentMode: .fit)
+      LightCurveCanvas(
+        series: frame.series, history: session.lightCurveHistory,
+        markerTimeSeconds: frame.scene.timeSeconds, markerFlux: frame.scene.flux
+      )
+      .frame(height: 260)
+      Text(LightCurveTimeUnit(domain: frame.series.lightCurveDomain, track: frame.series.track).title)
+        .font(.caption)
+        .foregroundStyle(Theme.ink2)
+        .frame(maxWidth: .infinity)
+      legend.padding(.top, 8)
+      Text(axisNote).font(.footnote).foregroundStyle(Theme.ink2).padding(.top, 8)
+    }
   }
 
-  /// Supplies identically sized plot cards to either adaptive container.
+  /// Shows the sky, or says why it is hidden.
   @ViewBuilder
-  private var plotCards: some View {
-    PlateFrame(label: "Plate 1 · sky plane") {
+  private var sky: some View {
+    if showsSky {
       SkyCanvas(
-        scene: frame.scene,
-        starRadiusMetres: frame.starRadiusMetres,
-        bodyRadiiMetres: frame.bodyRadiiMetres,
-        zoomMultiplier: session.sceneZoom)
+        scene: frame.scene, starRadiusMetres: frame.starRadiusMetres,
+        bodyRadiiMetres: frame.bodyRadiiMetres, zoomMultiplier: session.sceneZoom,
+        track: frame.series.track, domain: frame.series.lightCurveDomain)
+    } else {
+      Text("The sky is hidden. Choose a hypothesis from the light curve, then reveal it.")
+        .foregroundStyle(Theme.ink2)
+        .multilineTextAlignment(.center)
+        .padding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay {
+          Rectangle().strokeBorder(
+            Theme.lineStrong, style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+        }
     }
-    .frame(height: 280)
-    FigureCard(number: "Figure 2", title: "Relative starlight") {
-      LightCurveCanvas(
-        series: frame.series,
-        history: session.lightCurveHistory,
-        markerTimeSeconds: frame.scene.timeSeconds,
-        markerFlux: frame.scene.flux)
+  }
+
+  /// Names the curve and the dots of recorded frames.
+  private var legend: some View {
+    HStack(spacing: 16) {
+      HStack(spacing: 6) {
+        Theme.modelA.frame(width: 22, height: 2)
+        Text(
+          session.isDetachedBinaryLab
+            ? "Model flux, relative to both stars together" : "Model flux, relative to the star alone")
+      }
+      HStack(spacing: 6) {
+        Circle().fill(Theme.ink3).frame(width: 5, height: 5)
+        Text("Recorded frames")
+      }
     }
-    .frame(height: 280)
+    .font(.caption)
+    .foregroundStyle(Theme.ink2)
+    .accessibilityElement(children: .combine)
+  }
+
+  /// Says whether both figures share the time axis, and why not otherwise.
+  private var axisNote: String {
+    guard showsSky else { return "The curve covers one whole orbit." }
+    if session.isDetachedBinaryLab {
+      return "The sky view shows both stars on their orbit. It does not share the time axis."
+    }
+    if session.sceneZoom != 1 { return "Manual zoom is on, so the sky view keeps its own scale." }
+    guard let track = frame.series.track else {
+      return "The planet does not cross the star here, so the sky view keeps its own scale."
+    }
+    return SkyAlignment.sharesAxis(
+      track: track, domain: frame.series.lightCurveDomain, timeSeconds: frame.scene.timeSeconds)
+      ? "Sky view and light curve share one time axis from first to last contact."
+      : "This orbit bends too much during the transit for one time axis. The sky view keeps its own scale."
   }
 }
 
@@ -288,7 +287,7 @@ private struct SimulationFrameSummary: View, Equatable {
       if let timingSummary { Text(timingSummary) }
     }
     .font(.caption)
-    .foregroundStyle(DeepField.ink2)
+    .foregroundStyle(Theme.ink2)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(accessibilitySummary)
   }
@@ -339,7 +338,7 @@ private struct TimingHistoryControls: View {
   /// Counts what was recorded and says how to go on after a clear.
   private var historyStatus: String {
     let counts =
-      "\(session.selectedTransitEventCount) \(session.selectedTransitBody.rawValue) events · \(session.lightCurveHistory.samples.count) accepted frames"
+      "\(session.selectedTransitEventCount) \(session.selectedTransitBody.rawValue) events, \(session.lightCurveHistory.samples.count) accepted frames"
     return session.transitEventHistory.isHeldByClear(for: session.selectedTransitBody)
       ? counts + ". Cleared transits are recorded again after Jump to Transit or Reset." : counts
   }
@@ -361,7 +360,7 @@ private struct TimingHistoryControls: View {
         }
         .frame(maxWidth: 240)
         Text(historyStatus)
-          .foregroundStyle(DeepField.ink2)
+          .foregroundStyle(Theme.ink2)
       }
       GridRow {
         Text("Latest O-C")
@@ -385,7 +384,7 @@ private struct TimingHistoryControls: View {
       }
     }
     .font(.caption)
-    .marginNote()
+    .borderedNote()
   }
 
   #if os(iOS)
@@ -405,7 +404,7 @@ private struct TimingHistoryControls: View {
         }
         .pickerStyle(.segmented)
         Text(historyStatus)
-          .foregroundStyle(DeepField.ink2)
+          .foregroundStyle(Theme.ink2)
         LabeledContent(
           "Latest O-C", value: formatted(residuals.latest))
         LabeledContent("RMS O-C", value: formatted(residuals.rms))
@@ -417,7 +416,7 @@ private struct TimingHistoryControls: View {
         }
       }
       .font(.caption)
-      .marginNote()
+      .borderedNote()
     }
   #endif
 
@@ -427,25 +426,3 @@ private struct TimingHistoryControls: View {
     return String(format: "%.3f ms", value)
   }
 }
-
-/// Sets a plot as a numbered figure panel on the surface ground, with an instrument-label number.
-private struct FigureCard<Content: View>: View {
-  let number: String
-  let title: String
-  @ViewBuilder let content: Content
-
-  /// Builds the figure number, title, and caller-supplied plot content.
-  var body: some View {
-    VStack(alignment: .leading, spacing: 4) {
-      Text(number).instrumentLabel()
-      Text(title).font(.deepFieldTitle).foregroundStyle(DeepField.ink)
-        .accessibilityAddTraits(.isHeader)
-      content
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .clipped()
-    }
-    .deepFieldPanel(padding: 12)
-  }
-}
-
-/// Selects the navigation presentation used by the same guided-lab content.

@@ -1,6 +1,6 @@
 /** Renders labelled timing markers on the light-curve plot. */
 
-import { FIGURE_FONTS, figureInk, inkFor } from "../canvas/figureInk";
+import { figureFont, figureInk, figureText, inkFor } from "../canvas/figureInk";
 import { type TimeScaleInfo, xOfTime } from "./lightCurvePlotAxes";
 import type { LightCurveMarker } from "./lightCurvePlotTypes";
 
@@ -53,7 +53,7 @@ function visibleMarkerX(
 
 function drawMarker(args: MarkerDrawArgs): void {
   const { ctx, marker, x, yOf, marginLeft, marginTop, plotW, plotH, rows } = args;
-  const color = marker.color ? inkFor(marker.color, "figure") : figureInk().caution;
+  const color = marker.color ? inkFor(marker.color, "figure") : figureInk().ink2;
   ctx.save();
   drawMarkerLine({ ctx, marker, x, color, marginTop, plotH });
   const label = markerLabelPosition(marker, rows, marginTop, plotH);
@@ -69,11 +69,11 @@ function markerLabelPosition(
   plotH: number,
 ): { alignBottom: boolean; y: number } {
   if (marker.align === "bottom") {
-    const y = marginTop + plotH - 14 - rows.bottom * 12;
+    const y = marginTop + plotH - figureText(16) - rows.bottom * figureText(14);
     rows.bottom += 1;
     return { alignBottom: true, y };
   }
-  const y = marginTop + 6 + rows.top * 12;
+  const y = marginTop + 6 + rows.top * figureText(14);
   rows.top += 1;
   return { alignBottom: false, y };
 }
@@ -108,11 +108,11 @@ function drawMarkerLabel(args: {
   plotW: number;
 }): void {
   const { ctx, text, x, yLabel, color, marginLeft, plotW } = args;
-  ctx.font = `11px ${FIGURE_FONTS.mono}`;
+  ctx.font = figureFont(12);
   ctx.fillStyle = figureInk().chip;
   const width = ctx.measureText(text).width + 10;
   const textX = Math.max(marginLeft + width * 0.5, Math.min(marginLeft + plotW - width * 0.5, x));
-  ctx.fillRect(textX - width * 0.5, yLabel - 1, width, 12);
+  ctx.fillRect(textX - width * 0.5, yLabel - 1, width, figureText(14));
   ctx.fillStyle = color;
   ctx.textAlign = "center";
   ctx.textBaseline = "top";

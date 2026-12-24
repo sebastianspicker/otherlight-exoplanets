@@ -34,6 +34,22 @@ export function syncSliderMirrorsFromInputs(): void {
   }
 }
 
+/** Seconds in which the plotted window should play at the speed offered first. */
+const COMFORTABLE_PLAY_SEC = 45;
+
+/** Offers the smallest speed boost that plays the window in reasonable time, unless the learner chose one. */
+export function offerSpeedBoost(
+  refs: { timeSpeed?: HTMLInputElement; timeSpeedMultiplier?: HTMLSelectElement | null },
+  windowSec: number,
+): void {
+  const select = refs.timeSpeedMultiplier;
+  const speed = toFiniteNumber(refs.timeSpeed?.value, 0);
+  if (!select?.options || select.dataset.chosen !== undefined || !(speed > 0)) return;
+  const boosts = Array.from(select.options, (option) => Number(option.value));
+  const needed = windowSec / speed / COMFORTABLE_PLAY_SEC;
+  select.value = String(boosts.find((boost) => boost >= needed) ?? Math.max(...boosts));
+}
+
 export function readTimeSpeed(
   timeSpeed: HTMLInputElement,
   timeSpeedVal?: HTMLElement | null,

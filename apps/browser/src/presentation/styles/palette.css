@@ -1,0 +1,57 @@
+/* Generated from design/palette.json by scripts/build-palette.mjs. Do not edit. */
+
+:root {
+  --ground: #1c1d1f;
+  --raised: #292b2e;
+  --well: #121314;
+  --ink: #f4f5f6;
+  --ink-2: #c6c9cd;
+  --ink-3: #a5a9af;
+  --on-ink: #121314;
+  --line: #3b3e42;
+  --line-strong: #686c72;
+  --field: #8b8f96;
+  --star-ink: #ffb81c;
+  --model-a: #2f9bff;
+  --model-b: #ff4f9a;
+  --fault: #b3261e;
+  --on-fault: #fff;
+  --fault-line: #ff7b72;
+  --sky: #000;
+  --star: #ffb81c;
+  --sky-ink: #f4f5f6;
+  --sky-ink-3: #a5a9af;
+  --sky-line: #46494e;
+  --sky-a: #2f9bff;
+  --sky-b: #ff4f9a;
+
+  color-scheme: dark;
+}
+
+:root[data-theme="projector"] {
+  --ground: #fff;
+  --raised: #eff0f1;
+  --well: #fff;
+  --ink: #111214;
+  --ink-2: #33363a;
+  --ink-3: #54585e;
+  --on-ink: #fff;
+  --line: #d3d5d8;
+  --line-strong: #85898f;
+  --field: #6b6f75;
+  --star-ink: #8a5a00;
+  --model-a: #0062b1;
+  --model-b: #b8005c;
+  --fault: #b3261e;
+  --on-fault: #fff;
+  --fault-line: #b3261e;
+  --sky: #000;
+  --star: #ffb81c;
+  --sky-ink: #f4f5f6;
+  --sky-ink-3: #a5a9af;
+  --sky-line: #46494e;
+  --sky-a: #2f9bff;
+  --sky-b: #ff4f9a;
+
+  color-scheme: light;
+}

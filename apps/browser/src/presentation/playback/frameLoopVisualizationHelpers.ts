@@ -3,6 +3,7 @@
  */
 import type { FixedPreviewKey, FixedPreviewPresentation } from "./fixedPreviewCache";
 import type { ChromaticOverlay } from "./chromaticOverlay";
+import type { ComputedWindow } from "./transitWindow";
 import type { FluxComponents, SimulationFrame } from "../../domain/simulation/frames";
 import type { Canvas2DRenderer } from "../render/sky/canvas2d";
 import type { LightCurvePlot } from "../render/lightCurve/lightCurvePlot";
@@ -29,6 +30,8 @@ export type FrameLoopVisualizationState = {
   fixedPreviewKey?: FixedPreviewKey;
   fixedPreviewPresentation?: FixedPreviewPresentation;
   previewGeneration?: number;
+  /** Time window of the computed curve and the transit in it. */
+  computedWindow?: ComputedWindow;
   chromaticOverlay?: ChromaticOverlay;
   fixedPlotYRange?: { lo: number; hi: number };
   fixedPlotYRangeMode?: string | null;
@@ -44,6 +47,8 @@ export type FrameLoopVisualizationState = {
   comparisonInset?: LightCurveComparisonInset;
   comparisonGhosts?: SceneGhostGeometry[];
   comparisonBadges?: LightCurveBadge[];
+  /** Radius of planet B over planet A while the A/B curves are shown. */
+  comparisonRadiusRatio?: number;
 };
 
 export type VisualizationSetters = {

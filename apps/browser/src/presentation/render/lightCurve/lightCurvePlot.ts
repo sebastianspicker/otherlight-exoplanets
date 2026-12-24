@@ -21,7 +21,9 @@ import {
   pushLightCurveSample,
 } from "./lightCurvePlotBuffer";
 import type { VisibleWindow } from "./lightCurvePlotMath";
+import type { TimeScaleInfo } from "./lightCurvePlotAxes";
 import { drawLightCurvePlot } from "./lightCurvePlotRenderer";
+import type { PlotTimeAxis } from "../sky/timeAlignment";
 import type {
   LightCurveBadge,
   LightCurveComparisonInset,
@@ -50,9 +52,18 @@ export type LightCurveHistorySnapshot = {
   timeSec: number[];
 };
 
+/** The transit in the window, from which the time axis counts. */
+export type LightCurveTransit = { centreSec: number; ingressSec: number; egressSec: number };
+
 type LightCurveTrackingOptions = Pick<ResolvedLightCurvePlotOptions, "trackingMode" | "liveWindowSamples">;
 type LightCurveScaleOptions = Pick<ResolvedLightCurvePlotOptions, "yQuantiles" | "yPadFrac" | "manualYRange">;
-type LightCurveDisplayOptions = Pick<ResolvedLightCurvePlotOptions, "showUnityBaseline" | "title">;
+type LightCurveDisplayOptions = Pick<
+  ResolvedLightCurvePlotOptions,
+  "showUnityBaseline" | "title" | "showsModelA"
+>;
+
+/** Smallest flux range shown during a lesson, so that a flat start does not look like a signal. */
+const MIN_REVEALED_SPAN = 0.01;
 
 export class LightCurvePlot {
   private ctx: CanvasRenderingContext2D;
@@ -64,6 +75,10 @@ export class LightCurvePlot {
   private windowOverlays: LightCurveWindowOverlay[] = [];
   private badges: LightCurveBadge[] = [];
   private comparisonInset?: LightCurveComparisonInset;
+  private cursorSec?: number;
+  private revealSec?: number;
+  private transit?: LightCurveTransit;
+  private timeInfo?: TimeScaleInfo;
   private detachResizeObserver: () => void;
   /** Set by the composition root so a paused plot repaints after a container resize. */
   onResize?: () => void;
@@ -123,7 +138,7 @@ export class LightCurvePlot {
     const snapshot: LightCurveAccessibleSnapshot = { sampleCount: 0 };
     for (let index = startIndex; index < flux.length; index++) {
       const value = flux[index];
-      if (!Number.isFinite(value)) continue;
+      if (!Number.isFinite(value) || !this.isRevealed(t[index])) continue;
       snapshot.sampleCount++;
       snapshot.timeMinSec ??= t[index];
       snapshot.timeMaxSec = t[index];
@@ -137,7 +152,9 @@ export class LightCurvePlot {
   buildCsv(): string {
     const snapshot = this.createHistorySnapshot();
     const rows = snapshot.flux.flatMap((flux, index) =>
-      Number.isFinite(flux) ? [`${snapshot.timeSec[index]},${flux}`] : [],
+      Number.isFinite(flux) && this.isRevealed(snapshot.timeSec[index])
+        ? [`${snapshot.timeSec[index]},${flux}`]
+        : [],
     );
     return `time_s,flux\n${rows.join("\n")}${rows.length > 0 ? "\n" : ""}`;
   }
@@ -162,24 +179,65 @@ export class LightCurvePlot {
     this.comparisonInset = inset;
   }
 
+  /** Marks the current time in the plot; undefined where the newest sample already is it. */
+  setCursor(tSec: number | undefined): void {
+    this.cursorSec = tSec;
+  }
+
+  /** Shows a computed curve only up to a time, so that a lesson does not give its answer away. */
+  setReveal(tSec: number | undefined): void {
+    this.revealSec = tSec;
+  }
+
+  setTransit(transit: LightCurveTransit | undefined): void {
+    this.transit = transit;
+  }
+
+  /** The horizontal scale of the last drawing, for the sky view above it. */
+  timeAxis(): PlotTimeAxis | undefined {
+    if (!this.timeInfo?.haveTime) return undefined;
+    const { tMin, tMax, timeScale, xTimeOffset, plotW } = this.timeInfo;
+    return { tMin, tMax, pxPerSec: timeScale, xAtZero: xTimeOffset, plotW };
+  }
+
+  /** While a lesson reveals the curve, its hidden depth must not show in the axis either. */
+  private revealedOptions(): ResolvedLightCurvePlotOptions {
+    if (this.revealSec === undefined) return this.opts;
+    const { fluxMin, fluxMax } = this.getAccessibleSnapshot();
+    if (fluxMin === undefined || fluxMax === undefined) return { ...this.opts, manualYRange: undefined };
+    const span = Math.max(fluxMax - fluxMin, MIN_REVEALED_SPAN * Math.abs(fluxMax));
+    return { ...this.opts, manualYRange: { lo: fluxMax - 1.08 * span, hi: fluxMax + 0.08 * span } };
+  }
+
+  private isRevealed(tSec: number): boolean {
+    return this.revealSec === undefined || tSec <= this.revealSec;
+  }
+
   private getVisibleWindowInfo(): VisibleWindow {
     return getVisibleWindowInfo(this.state, this.opts);
   }
 
   draw(): void {
-    this.size = drawLightCurvePlot({
+    const { transit } = this;
+    const drawn = drawLightCurvePlot({
       canvas: this.canvas,
       ctx: this.ctx,
       size: this.size,
       state: this.state,
-      opts: this.opts,
+      opts: this.revealedOptions(),
       visibleWindow: this.getVisibleWindowInfo(),
       overlaySeries: this.overlaySeries,
-      markers: this.markers,
+      markers: this.markers.filter((marker) => this.isRevealed(marker.tSec)),
       windowOverlays: this.windowOverlays,
       badges: this.badges,
       comparisonInset: this.comparisonInset,
+      cursorSec: this.cursorSec,
+      revealSec: this.revealSec,
+      contacts: transit && [transit.ingressSec, transit.egressSec].filter((t) => this.isRevealed(t)),
+      timeOriginSec: transit?.centreSec,
     });
+    this.size = drawn.size;
+    this.timeInfo = drawn.timeInfo;
   }
 }
 
@@ -215,6 +273,7 @@ function resolveLightCurveScaleOptions(opts: LightCurvePlotOptions): LightCurveS
 function resolveLightCurveDisplayOptions(opts: LightCurvePlotOptions): LightCurveDisplayOptions {
   return {
     showUnityBaseline: defaultOption(opts.showUnityBaseline, true),
+    showsModelA: defaultOption(opts.showsModelA, true),
     title: defaultOption(opts.title, "Flux (normalized)"),
   };
 }

@@ -1,6 +1,6 @@
 /** Renders the comparison-model inset for the light-curve plot. */
 
-import { FIGURE_FONTS, figureInk, inkFor } from "../canvas/figureInk";
+import { figureFont, figureInk, inkFor } from "../canvas/figureInk";
 import { isFiniteTimedFlux, type TimeScaleInfo } from "./lightCurvePlotAxes";
 import type { LightCurveComparisonInset } from "./lightCurvePlotTypes";
 
@@ -100,7 +100,7 @@ function drawComparisonInsetPanel(
   ctx.lineWidth = 1;
   ctx.strokeRect(x0 + 0.5, y0 + 0.5, w - 1, h - 1);
   ctx.fillStyle = ink.ink2;
-  ctx.font = `11px ${FIGURE_FONTS.sans}`;
+  ctx.font = figureFont(12);
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
   // The largest difference gives the curve its scale; the panel is too small for an axis.

@@ -50,14 +50,19 @@ guard, and URL history and workspace restoration keep the visible source in sync
 with the accepted context. Status messages wrap in full, including their
 recovery actions. A playback button's text is also its accessible name.
 
-The Education observatory uses a two-column experiment surface: sky and playback
-beside the radius inputs, then the light curve and geometric reference. A is
-read-only accepted state, and Adjust model opens the full authoring controls. B
-changes one radius in an independent Education runtime. Comparing pauses
-playback and focuses the curves around an estimated transit; because the search
-is bounded it can miss short or eccentric events, so "nothing found" is a
-recoverable state rather than proof that no transit exists. Clearing the
-comparison restores the detailed overlays.
+The Education observatory stacks the sky view on the light curve, with the radius
+inputs beside them. Both figures share the time axis wherever the planet's path
+allows it; the [design system](DESIGN.md) states the rule. A is read-only accepted
+state. B changes one radius in an independent Education runtime, and its curve
+follows the slider. Simulation opens on this comparison at mid-transit without
+recording it. Compare pauses playback, returns to an estimated transit and records
+the comparison for the lesson; because the search is bounded it can miss short or
+eccentric events, so "nothing found" is a recoverable state rather than proof that
+no transit exists. Hiding B restores the detailed overlays.
+
+The plot shows one computed window by default. The other two plot modes record
+samples during playback. In Guided Labs the computed curve, its summary and its CSV
+end at the current time.
 
 Hypothesis, Experiment, and Interpretation map to the existing lesson phases.
 Entering the radius task from Simulation selects the Kepler depth step on the
@@ -69,10 +74,11 @@ lesson report; saving a workspace includes accepted state and responses but
 excludes B, curve histories, and run artifacts. The light-curve CSV exports the
 active model's plotted series, not both comparison overlays.
 
-The masthead keeps document actions and shows the Education/Scientific profile
-switch and the Simulation/Guided Labs switch in plain view. A running head below
-it states which kind of evidence is on screen. More experiments opens scenario
-and catalog selection. Model
+The header keeps document actions and shows the Education/Scientific profile
+switch and the Simulation/Guided Labs switch in plain view. Projector view changes
+to the light theme and is kept in the address only. The evidence line below states
+which kind of evidence is on screen. Change scenario opens scenario and catalog
+selection. Model
 controls, playback settings, and diagnostics use native disclosures. At narrow
 widths figures and inputs stack, and focus and invalid drafts stay available.
 
@@ -97,8 +103,8 @@ only after the loopback adapter validates a terminal result.
 
 Keep controls quiet and the scientific evidence primary. Use local assets and
 the self-hosted typefaces described in the [design system](DESIGN.md); never
-load fonts or images from a third party. Avoid ornamental motion, effects that obscure state changes, and
-continuous redraw work while a simulation is paused or hidden. Dense layouts
+load fonts or images from a third party. Avoid ornamental motion, effects that
+obscure state changes, and continuous redraw work while a simulation is paused or hidden. Dense layouts
 suit comparison; explanatory space suits a learner working through a causal
 relationship.
 

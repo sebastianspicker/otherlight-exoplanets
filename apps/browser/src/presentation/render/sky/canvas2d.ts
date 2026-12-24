@@ -28,22 +28,13 @@ import {
   type DebugOverlayToggles,
 } from "./overlays";
 import type { SceneDidacticOverlayState } from "./sceneTypes";
+import { drawSharedContacts, drawSharedTimeLine } from "./sharedAxisLines";
+import type { SharedTimeAxis, SkyView } from "./timeAlignment";
+import { rotateGeometry, rotateOverlay } from "./viewRotation";
 
 export type { DebugOverlayData, DebugOverlayToggles } from "./overlays";
 
 export type Canvas2DRendererOptions = {
-  /**
-   * Background fill for the main view.
-   * Default: the Deep Field sky plate color.
-   */
-  background?: string;
-
-  /**
-   * If true, draw faint x/y axes through the center.
-   * Default: true.
-   */
-  showAxes?: boolean;
-
   /**
    * If true, recompute the scene scale every frame.
    * Default: false (fit once, then keep scale stable until invalidated).
@@ -57,14 +48,6 @@ function getCanvas2DContext(canvas: HTMLCanvasElement): CanvasRenderingContext2D
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Canvas2DRenderer: 2D context unavailable.");
   return ctx;
-}
-
-function resolveCanvas2DRendererOptions(opts: Canvas2DRendererOptions): Required<Canvas2DRendererOptions> {
-  return {
-    background: rendererOptionDefault(opts.background, PLATE_INK.sky),
-    showAxes: rendererOptionDefault(opts.showAxes, true),
-    autoFitScene: rendererOptionDefault(opts.autoFitScene, false),
-  };
 }
 
 function rendererOptionDefault<T>(value: T | undefined, fallback: T): T {
@@ -81,20 +64,32 @@ function rendererCssSize(
   };
 }
 
-function sceneMaxExtent(params: BrowserScenarioDraft, step: SimulationFrame): number {
-  let maxExtent = toFinitePositiveOr(params.star?.r, 1);
-  for (const geometry of resolveOcculterGeometry(params, step)) {
-    maxExtent = Math.max(maxExtent, geometryMaxExtent(geometry));
+/** Half width and half height of the scene in metres. */
+type SceneExtent = { x: number; y: number };
+
+function sceneExtent(params: BrowserScenarioDraft, geometries: RenderOcculterGeometry[]): SceneExtent {
+  const rStar = toFinitePositiveOr(params.star?.r, 1);
+  const extent = { x: orbitReach(params, rStar), y: rStar };
+  for (const geometry of geometries) {
+    const radii = geometryExtentRadii(geometry);
+    extent.x = Math.max(extent.x, finiteAbs(geometry.center.x) + radii.x);
+    extent.y = Math.max(extent.y, finiteAbs(geometry.center.y) + radii.y);
   }
-  return Math.max(maxExtent, 1e-6);
+  return extent;
 }
 
-function geometryMaxExtent(geometry: RenderOcculterGeometry): number {
-  const x = Math.abs(Number.isFinite(geometry.center.x) ? geometry.center.x : 0);
-  const y = Math.abs(Number.isFinite(geometry.center.y) ? geometry.center.y : 0);
-  const radii = geometryExtentRadii(geometry);
-  return Math.max(x + radii.x, y + radii.y);
+/** Beyond this many star radii a wide orbit would shrink the star to a dot. */
+const MAX_REACH_IN_STAR_RADII = 8;
+
+/** How far the planet gets from the star, so that it stays in view after the scale is fitted once. */
+function orbitReach(params: BrowserScenarioDraft, rStar: number): number {
+  const orbit = params.planet?.orbit;
+  if (!orbit || typeof orbit === "function") return rStar;
+  const apoapsis = toFinitePositiveOr(orbit.a, rStar) * (1 + finiteAbs(orbit.e)) + params.planet.r;
+  return Math.max(rStar, Math.min(apoapsis, MAX_REACH_IN_STAR_RADII * rStar));
 }
+
+const finiteAbs = (value: number): number => (Number.isFinite(value) ? Math.abs(value) : 0);
 
 function geometryExtentRadii(geometry: RenderOcculterGeometry): { x: number; y: number } {
   if (geometry.kind === "circle") {
@@ -111,11 +106,9 @@ function geometryExtentRadii(geometry: RenderOcculterGeometry): { x: number; y: 
   return { x: r, y: r };
 }
 
-function sceneScaleForSize(cssW: number, cssH: number, maxExtent: number): number {
-  const padFrac = 0.12;
-  const usableHalfWidth = Math.max(1, cssW * 0.5 * (1 - padFrac));
-  const usableHalfHeight = Math.max(1, cssH * 0.5 * (1 - padFrac));
-  return Math.max(1e-12, Math.min(usableHalfWidth, usableHalfHeight) / maxExtent);
+function sceneScaleForSize(cssW: number, cssH: number, extent: SceneExtent): number {
+  const usable = 0.5 * (1 - 0.12);
+  return Math.max(1e-12, Math.min((cssW * usable) / extent.x, (cssH * usable) / extent.y));
 }
 
 export class Canvas2DRenderer {
@@ -140,14 +133,14 @@ export class Canvas2DRenderer {
    */
   public pixelsPerUnit = 1.2;
   private basePixelsPerUnit = 1.2;
-  /** Short canvas side the scale was fitted or last rescaled for. */
-  private fittedShortSide = 0;
+  /** Scene size the scale was fitted for, kept to rescale with the canvas. */
+  private fittedExtent?: SceneExtent;
+  private view: SkyView = { viewAngle: 0 };
   private zoomMultiplier = 1;
 
   /** Debug overlay toggles (visual-only). */
   public debug: DebugOverlayToggles = defaultDebugOverlayToggles();
 
-  private opts: Required<Canvas2DRendererOptions>;
   private starDiskCache = new StarDiskCache();
   // Bound once: the draw helpers take these per body per frame.
   private readonly boundToPxInto = this.toPxInto.bind(this);
@@ -165,8 +158,7 @@ export class Canvas2DRenderer {
     opts: Canvas2DRendererOptions = {},
   ) {
     this.ctx = getCanvas2DContext(canvas);
-    this.opts = resolveCanvas2DRendererOptions(opts);
-    this.autoFitScene = this.opts.autoFitScene;
+    this.autoFitScene = opts.autoFitScene ?? false;
 
     this.detachResizeObserver = attachCanvasResizeObserver(this.canvas, () => this.onResize?.());
     this.size = ensureHiDPICanvas(this.canvas, this.ctx, this.size);
@@ -202,6 +194,19 @@ export class Canvas2DRenderer {
     this.setZoomMultiplier(1);
   }
 
+  /** Turns the view with the motion and, near a transit, takes its scale from the plot below. */
+  public setView(view: SkyView): void {
+    const turned = view.viewAngle !== this.view.viewAngle;
+    const leavesSharedAxis = this.view.shared !== undefined && view.shared === undefined;
+    if (turned || leavesSharedAxis) this.hasSceneScale = false;
+    this.view = view;
+  }
+
+  /** Manual zoom breaks the shared scale, so the view then keeps its own. */
+  private sharedAxis(): SharedTimeAxis | undefined {
+    return this.zoomMultiplier === 1 ? this.view.shared : undefined;
+  }
+
   public setDidacticOverlay(overlay?: SceneDidacticOverlayState): void {
     this.didacticOverlay = overlay;
   }
@@ -220,44 +225,22 @@ export class Canvas2DRenderer {
     return out;
   }
 
-  private fitSceneScale(params: BrowserScenarioDraft, step: SimulationFrame): void {
+  private fitSceneScale(params: BrowserScenarioDraft, geometries: RenderOcculterGeometry[]): void {
     const { cssW, cssH } = rendererCssSize(this.size, this.canvas);
     if (!(cssW > 0 && cssH > 0)) return;
-    this.basePixelsPerUnit = sceneScaleForSize(cssW, cssH, sceneMaxExtent(params, step));
-    this.pixelsPerUnit = this.basePixelsPerUnit * this.zoomMultiplier;
-    this.fittedShortSide = Math.min(cssW, cssH);
+    this.fittedExtent = sceneExtent(params, geometries);
+    this.applyFittedScale(cssW, cssH, this.fittedExtent);
   }
 
-  /** Keeps the fitted extent in view across a resize; the fit is proportional to the short side. */
+  private applyFittedScale(cssW: number, cssH: number, extent: SceneExtent): void {
+    this.basePixelsPerUnit = sceneScaleForSize(cssW, cssH, extent);
+    this.pixelsPerUnit = this.basePixelsPerUnit * this.zoomMultiplier;
+  }
+
+  /** Keeps the fitted extent in view across a resize. */
   private rescaleSceneToCanvas(): void {
     const { cssW, cssH } = rendererCssSize(this.size, this.canvas);
-    const shortSide = Math.min(cssW, cssH);
-    if (!(shortSide > 0 && this.fittedShortSide > 0) || shortSide === this.fittedShortSide) return;
-    this.basePixelsPerUnit *= shortSide / this.fittedShortSide;
-    this.pixelsPerUnit = this.basePixelsPerUnit * this.zoomMultiplier;
-    this.fittedShortSide = shortSide;
-  }
-
-  private drawAxes(): void {
-    if (!this.opts.showAxes) return;
-
-    const ctx = this.ctx;
-    const cssW = this.size?.cssW ?? 0;
-    const cssH = this.size?.cssH ?? 0;
-    if (!(cssW > 0 && cssH > 0)) return;
-
-    // A dashed reticle through the plate centre, like an eyepiece crosshair.
-    ctx.save();
-    ctx.strokeStyle = "rgba(160,176,214,0.11)";
-    ctx.lineWidth = 1;
-    ctx.setLineDash([2, 6]);
-    ctx.beginPath();
-    ctx.moveTo(0, cssH * 0.5);
-    ctx.lineTo(cssW, cssH * 0.5);
-    ctx.moveTo(cssW * 0.5, 0);
-    ctx.lineTo(cssW * 0.5, cssH);
-    ctx.stroke();
-    ctx.restore();
+    if (cssW > 0 && cssH > 0 && this.fittedExtent) this.applyFittedScale(cssW, cssH, this.fittedExtent);
   }
 
   private drawStar(params: BrowserScenarioDraft, tSec: number): void {
@@ -271,6 +254,7 @@ export class Canvas2DRenderer {
       x: 0,
       y: 0,
       r: params.star.r,
+      viewAngle: this.view.viewAngle,
       variant: "primary",
       tSec,
       resolveSecondaryStarParams: this.boundResolveSecondaryStarParams,
@@ -317,50 +301,47 @@ export class Canvas2DRenderer {
     });
   }
 
-  private prepareFrame(params: BrowserScenarioDraft, step: SimulationFrame): SizeInfo {
+  private prepareFrame(params: BrowserScenarioDraft, geometries: RenderOcculterGeometry[]): SizeInfo {
     this.size = ensureHiDPICanvas(this.canvas, this.ctx, this.size);
     this.updateViewportCenter();
-    this.updateSceneScaleIfNeeded(params, step);
+    const shared = this.sharedAxis();
+    if (shared) {
+      this.pixelsPerUnit = shared.pixelsPerUnit;
+      this.viewportCx = shared.starX;
+    } else {
+      this.updateSceneScaleIfNeeded(params, geometries);
+    }
     return this.size;
   }
 
-  private updateSceneScaleIfNeeded(params: BrowserScenarioDraft, step: SimulationFrame): void {
+  private updateSceneScaleIfNeeded(params: BrowserScenarioDraft, geometries: RenderOcculterGeometry[]): void {
     if (!(this.autoFitScene || !this.hasSceneScale)) return this.rescaleSceneToCanvas();
-    this.fitSceneScale(params, step);
+    this.fitSceneScale(params, geometries);
     this.hasSceneScale = true;
   }
 
   private drawFrameBackground(cssW: number, cssH: number): void {
-    const ctx = this.ctx;
-    ctx.clearRect(0, 0, cssW, cssH);
-    ctx.fillStyle = this.opts.background;
-    ctx.fillRect(0, 0, cssW, cssH);
-    if (this.opts.background !== PLATE_INK.sky) return;
-    // A faint, static sky glow behind the star keeps the plate from reading as a flat void.
-    const glow = ctx.createRadialGradient(
-      cssW * 0.5,
-      cssH * 0.5,
-      0,
-      cssW * 0.5,
-      cssH * 0.5,
-      Math.hypot(cssW, cssH) * 0.5,
-    );
-    glow.addColorStop(0, PLATE_INK.skyGlow);
-    glow.addColorStop(1, PLATE_INK.sky);
-    ctx.fillStyle = glow;
-    ctx.fillRect(0, 0, cssW, cssH);
+    this.ctx.fillStyle = PLATE_INK.sky;
+    this.ctx.fillRect(0, 0, cssW, cssH);
+  }
+
+  /** The body whose motion sets the view: the planet, or the companion star of a binary. */
+  private viewGeometries(params: BrowserScenarioDraft, step: SimulationFrame): RenderOcculterGeometry[] {
+    const { viewAngle } = this.view;
+    const geometries = resolveOcculterGeometry(params, step);
+    return viewAngle === 0 ? geometries : geometries.map((item) => rotateGeometry(item, viewAngle));
   }
 
   private resolveFrameObserverDir(params: BrowserScenarioDraft, step: SimulationFrame): Vec3 {
     return normalizeObserverDirSafe(step.renderSignals.orbitFrames.observerDir ?? params.observer?.dir);
   }
 
-  private prepareSceneDrawList(params: BrowserScenarioDraft, step: SimulationFrame): Drawable[] {
+  private prepareSceneDrawList(geometries: RenderOcculterGeometry[]): Drawable[] {
     const drawList = this.drawList;
     let drawCount = 0;
     this.setStarDrawItem(drawList, drawCount);
     drawCount++;
-    for (const geometry of resolveOcculterGeometry(params, step)) {
+    for (const geometry of geometries) {
       this.setOcculterDrawItem(drawList, drawCount, geometry);
       drawCount++;
     }
@@ -424,9 +405,18 @@ export class Canvas2DRenderer {
       scratchPoint: this.scratchPoint0,
       pixelsPerUnit: this.pixelsPerUnit,
       cssW,
+      cssH,
       badgesTop: showsGizmo ? observerGizmoBottom(cssH) + 8 : 12,
-      overlay: this.didacticOverlay,
+      overlay: rotateOverlay(this.didacticOverlay, this.view.viewAngle),
     });
+  }
+
+  /** Joins the planet to its moment on the time axis below. */
+  private drawTimeLine(shared: SharedTimeAxis, geometries: RenderOcculterGeometry[], cssH: number): void {
+    const planet = geometries.find((geometry) => geometry.body === "planet");
+    if (!planet) return;
+    const { x, y } = this.toPxInto(planet.center.x, planet.center.y, this.scratchPoint0);
+    drawSharedTimeLine(this.ctx, shared, { x, y }, cssH);
   }
 
   private drawDebugOverlayForFrame(size: SizeInfo, observerDir: Vec3, step: SimulationFrame): void {
@@ -435,12 +425,15 @@ export class Canvas2DRenderer {
 
   /** Render one canonical simulation frame. */
   drawFrame(params: BrowserScenarioDraft, step: SimulationFrame): void {
-    const size = this.prepareFrame(params, step);
+    const geometries = this.viewGeometries(params, step);
+    const size = this.prepareFrame(params, geometries);
     this.drawFrameBackground(size.cssW, size.cssH);
-    this.drawAxes();
+    const shared = this.sharedAxis();
+    if (shared) drawSharedContacts(this.ctx, shared, size.cssH);
 
     const observerDir = this.resolveFrameObserverDir(params, step);
-    this.drawSceneDrawList(this.prepareSceneDrawList(params, step), params, step.tObsSec);
+    this.drawSceneDrawList(this.prepareSceneDrawList(geometries), params, step.tObsSec);
+    if (shared) this.drawTimeLine(shared, geometries, size.cssH);
     this.drawEventMarkers(step);
     this.drawDidacticOverlayForFrame(size);
     this.drawDebugOverlayForFrame(size, observerDir, step);

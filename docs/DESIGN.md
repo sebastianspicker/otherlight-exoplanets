@@ -1,158 +1,166 @@
 # Design system
 
-## Direction: Deep Field
+## Direction: shared axis
 
-The Browser is a dark observatory. Near-black space carries a small number of
-raised, hairline-ruled panels; text is starlight; a single ice-blue accent means
-"your change". Astronomy's two kinds of visual evidence keep their places: the
-sky view is **Plate 1**, the deepest surface, with registration marks and an
-envelope line, and the light curve is **Figure 2**, a framed figure with inward
-ticks and a numbered label. An evidence line under the masthead always states
-which kind of evidence is on screen, and a field guide below the experiment
-teaches the relations behind every figure.
+The sky view stands directly on the light curve, and both use one horizontal
+time axis. A learner changes the radius of planet B and sees the planet, the dip
+under it and the number on one screen. Everything else is quiet so that these
+three things stay readable.
 
-The look is minimal on purpose: no starfields, glass cards or decorative
-imagery, and no glow beyond a soft focus ring and the trace-B key sample. Depth comes from three surface steps, hairlines and one
-faint, static sky glow behind the page and the plate.
+Two rules follow from this:
 
-## Foundations
+- **Hue means data.** The interface is neutral. Amber is starlight, blue is
+  model A, magenta is model B, and red is an error. Nothing else has a hue.
+- **No colour works alone.** A is dashed and B is solid, evidence kinds have a
+  word and a shape, and an error has a sentence.
 
-Tokens live in `apps/browser/src/presentation/styles/deep-field/tokens.css`.
-Canvas figures mirror the same roles in
-`apps/browser/src/presentation/render/canvas/figureInk.ts`; change both
-together.
+## Colour
 
-| Role        | Value     | Use                                                     |
-| ----------- | --------- | ------------------------------------------------------- |
-| Space       | `#07090d` | Page ground, under a faint zenith glow                  |
-| Surface     | `#0d1017` | Panels and the figure canvas ground                     |
-| Surface 2/3 | `#131824` | Default buttons, active segments, tooltips (`#1a2030`)  |
-| Plate       | `#03050a` | The sky canvas, the deepest surface                     |
-| Ink         | `#e9ecf2` | Text, trace A (dashed), the Start button                |
-| Ink 2 / 3   | `#b4bccb` | Supporting copy / labels and units (`#8e97aa`, ≥ 5.5:1) |
-| Rules       | 10–30 % α | Hairlines between regions; fields use `#5b6580` (≥ 3:1) |
-| Accent      | `#8ab4ff` | "Your change": trace B, current phase, focus, primary   |
-| Starlight   | `#f4cf8a` | Brand mark and the Scientific / model-boundary marker   |
-| Caution     | `#e8c26e` | Model notes and replay boundary, on a faint wash        |
-| Fault       | `#ff8f86` | Invalid input and failures, on a faint wash             |
-| Pass        | `#7fd6a4` | Passed lesson checks, the status dot                    |
+`design/palette.json` is the only place where a colour is written down.
+`pnpm design:build` generates the Browser stylesheet, the canvas palette and the
+Apple colour sets from it. `pnpm design:check`, part of `ci:lint`, fails when a
+generated file differs or a pair falls below its contrast limit.
 
-The interface is dark only (`color-scheme: dark`). Ink is above 13:1 on every
-surface, ink 2 above 8:1, and ink 3 above 5.5:1.
+| Role                 | Dark (default)                  | Projector                       | Use                                      |
+| -------------------- | ------------------------------- | ------------------------------- | ---------------------------------------- |
+| Ground, raised, well | `#1c1d1f`, `#292b2e`, `#121314` | `#ffffff`, `#eff0f1`, `#ffffff` | Page; default buttons; fields and code   |
+| Ink, ink 2, ink 3    | `#f4f5f6`, `#c6c9cd`, `#a5a9af` | `#111214`, `#33363a`, `#54585e` | Text; supporting text; labels and units  |
+| Line, strong, field  | `#3b3e42`, `#686c72`, `#8b8f96` | `#d3d5d8`, `#85898f`, `#6b6f75` | Regions; plot frame; field borders       |
+| Model A              | `#2f9bff`                       | `#0062b1`                       | The accepted model, dashed when compared |
+| Model B              | `#ff4f9a`                       | `#b8005c`                       | The learner's change, solid              |
+| Starlight            | `#ffb81c`                       | `#ffb81c` on the sky            | Star disc and brand mark                 |
+| Fault                | white on `#b3261e`              | white on `#b3261e`              | Errors only                              |
+| Sky                  | `#000000`                       | `#000000`                       | The sky view, black in both themes       |
 
-### Type
+Ink reaches 7:1 on every surface, ink 3 and the model colours 4.5:1 on the
+ground, and field borders 3:1.
 
-- **Atkinson Hyperlegible Next** sets the interface and headings: labels,
-  controls, lesson prose, help. It was designed for legibility at small sizes.
-- **STIX Two Text** sets the display titles, equations and variables, where its
-  mathematical italic matters.
-- **Atkinson Hyperlegible Mono** sets readouts, tick labels and serialized
-  evidence, and the small tracked capitals used as instrument labels
-  (section kickers, figure numbers, readout labels). Use these labels sparingly.
+The projector theme is for bright rooms: light ground, larger text and larger
+controls. The Browser keeps it in the address only (`?view=projector`), so a
+teacher can share the link and nothing is written to browser storage. The Apple
+apps keep it as a setting on the device.
 
-All three are OFL-licensed, subset, variable WOFF2 files under
-`styles/deep-field/fonts/`, loaded with `font-display: swap` from the app's own
-origin. Sizes: 11, 12, 13, 14 (controls), 15, 17, 20, 24, 32, a 34–56 px
-display size, and a 28–38 px size for the depth equation. Plate labels drop to
-10 px on phones.
+## Type
 
-### Space, shape, depth, motion
+- **Atkinson Hyperlegible Next** sets the whole interface, with tabular figures.
+  It was made for legibility, which suits small screens and projectors.
+- **STIX Two Text** sets equations and variables only.
+- **Atkinson Hyperlegible Mono** sets code, JSON and hashes only.
 
-- Space follows a 4 px base: 4, 8, 12, 16, 24, 32, 48, 72.
-- Regions are panels (14 px radius, 1 px hairline, a soft lift shadow); controls
-  use an 8 px radius; segmented controls and playback buttons are pills.
-  Panels never nest inside panels: inside a panel, rows are divided by
-  hairlines and wells (inset `rgb(3 5 10 / 45%)` grounds).
-- Transitions run 180 ms on `cubic-bezier(0.2, 0, 0, 1)` and only change
-  colour, border or a focus ring. There are no entrance animations. Reduced
-  motion removes transitions; reduced transparency makes the masthead opaque.
+All three are subset, variable WOFF2 files under
+`apps/browser/src/presentation/styles/fonts/`, served from the app's own origin
+under the SIL Open Font License. Sizes are 12, 13, 14, 15, 17, 20 and 24 px, and
+15 to 29 px in the projector theme. Canvas labels grow with the theme too.
+
+There are no tracked capitals, no small labels above headings and no numbering
+of figures. Only the three lesson phases are numbered, because they are a
+sequence. A title says what the screen shows, for example "Planet size and
+transit depth".
+
+## Shape and space
+
+Space follows a 4 px base: 4, 8, 12, 16, 24, 32, 48. Regions are separated by
+space and one line, not by panels. Buttons, fields and notes have a 4 px radius.
+There are no shadows, gradients or entrance animations.
+
+## Brand
+
+The O of the wordmark is a star disc, and its off-centre counter is the planet.
+That O alone is the logo. The other letters are outlines of Atkinson
+Hyperlegible Next. Files are in `apps/browser/public/brand/`:
+
+| File                                   | Use                                     |
+| -------------------------------------- | --------------------------------------- |
+| `otherlight-mark.svg`                  | Logo, amber, on dark or light           |
+| `otherlight-wordmark.svg`              | Wordmark on dark grounds                |
+| `otherlight-*-black.svg`, `-white.svg` | One colour, for light grounds and print |
+| `social-preview.png`                   | Link preview, 1280 × 640                |
+
+The favicon, the touch icon and the app icons use the same mark.
+
+## The shared axis
+
+`render/sky/timeAlignment.ts` in the Browser and `SkyAlignment` in the Apple apps
+follow one rule:
+
+- **Window.** The plot reaches at least 1.3 transit durations and two star
+  diameters of travel to each side of mid-transit, and contains the moon's
+  contacts. The star is then at most a quarter as wide as the plot. A binary
+  shows one orbit, starting 0.15 orbits before mid-eclipse.
+- **View.** The sky view is turned until the planet moves to the right, and
+  scaled until one second on the plot is the distance the planet covers in it.
+  This changes the drawing only, never the model.
+- **Limit.** Between first and last contact, the planet may be off its time by at
+  most 1 % of the plot width. Above that, or with manual zoom, without a transit,
+  for a binary, or at a time outside the window, the sky view keeps its own scale
+  and one sentence below the figures says why.
+
+The current time and the first and last contact are lines through both figures.
+Time counts in hours from mid-transit, or in days for a whole orbit.
+
+## Behaviour
+
+- **Simulation** opens on a computed comparison of A and B at mid-transit. B
+  starts at half the radius of A, which blocks a quarter of the light. This
+  first comparison is display only: a lesson report never lists a comparison the
+  learner did not make. A model that takes too long waits for Compare.
+- **B follows its slider** while it moves. Slow models update on release.
+- **Playback** in Simulation stops at the end of the window. The time slider
+  under the curve moves the planet and the time line without computing a curve.
+- **Guided Labs** show the curve, its axis range, the event names and the CSV
+  only up to the current time, because the rest would give away the answer. A
+  comparison the learner asks for is shown whole. In a lab, moving B changes the
+  numbers, and Compare computes the curve.
+- **Warnings** appear once, as a sentence that begins with "Model limit". The
+  technical text is behind a disclosure.
+
+## Components
+
+- **Evidence line.** Open circle "Education preview", dashed circle "Fixture
+  replay", filled circle "Scientific run".
+- **Buttons.** The primary button is ink on the ground, one per region. Default
+  buttons have an outline. Quiet actions are underlined text.
+- **Navigation.** The current profile and workspace have a thick underline. The
+  phases are one segmented control.
+- **Fields.** Native controls on the well ground with a 3:1 border. A read-only
+  field has no box. An invalid field keeps its text, gets a fault border and
+  says what is wrong.
+- **Notes.** Model limits and replay boundaries have a border and begin with a
+  word. They have no colour.
+- **Focus.** A two-tone ring that shows on every ground and on the sky.
+- **Figures.** Every canvas has a text summary. Labels on the sky have a dark
+  edge and do not cover each other.
+- **Field guide.** Six expandable rows with the relation, a short explanation
+  that names its assumptions, and what to try. The Browser copy is in
+  `observatory/templates/fieldGuide.ts`.
 
 ## Layout
 
-The desktop Education page is a spread of panels: a wide evidence column holds
-Plate 1 (with the playback toolbar and simulation details) and Figure 2, and a
-narrower instrument column holds the controlled inputs (A and B) and the depth
-equation with its results table. In the Hypothesis and Interpretation phases,
-and in binary lessons, the lesson moves into the instrument column. Phase and
-system selectors are wrapped in `:where()` so they win by source order, not by
-specificity. Below the spread sit the model tools, the scenario strip, the field
-guide and the colophon. The masthead is sticky and translucent on wide screens.
+On wide screens the two figures, the time slider and playback share one column.
+Their height follows the window, so that the figures, B and the depths fit on the
+first screen from 1024 × 768 upwards. A 360 px column beside them holds A and B
+or, in Guided Labs, the lesson.
 
-At 860 px and below the page becomes one column with its own reading order:
-plate, radius inputs, figure, results, lesson, notes, tools. In Hypothesis and
-Interpretation the lesson task comes first, and the masthead scrolls away
-instead of staying sticky. At 600 px controls grow to 44 px. At 200% zoom every task reflows without horizontal
-page scrolling.
-
-## Components and states
-
-- **Buttons.** A default button is a quiet raised surface; the primary button is
-  the accent (one per surface: Compare A and B, Apply parameters, Next phase,
-  Run V5 job); Start is an ink-filled pill that turns into an accent outline
-  while playing; a quiet action is underlined text.
-- **Navigation.** The profile switch (Education/Scientific) is a segmented pill
-  because it changes the kind of evidence. The workspace switch
-  (Simulation/Guided Labs) and scenario-source tabs use accent underlines. Phases
-  form a numbered stepper; the current phase gets an accent rule and a filled
-  number.
-- **Traces.** A is ink, dashed, and B is the accent, solid. The radius inputs
-  and results table repeat these line samples, so colour never carries the
-  meaning alone.
-- **Fields.** Native controls are used throughout, set as inset wells with a
-  3:1 border and an accent focus ring. Range sliders have a hairline track and
-  a starlight thumb. A read-only field has a dashed border. An invalid field
-  keeps its draft and gets a fault wash and ring.
-- **Notes.** Model limits, replay boundaries and hints are margin notes (a 3 px
-  left rule on a faint wash), never alert boxes. A fixture replay is always set
-  apart with the caution rule and plain text: "Fixture/replay only".
-- **Figures.** Every canvas keeps a textual summary. Readouts are a row of
-  instrument tiles.
-- **Field guide.** Six concept cards (depth, limb darkening, impact parameter,
-  duration, transit timing, eclipsing binaries), each with its relation set as
-  a displayed equation (`role="math"` plus a spoken label), a short explanation
-  that names its simplifying assumptions, and a "Try it" pointer back into the
-  experiment. Copy lives in
-  `apps/browser/src/presentation/observatory/templates/fieldGuide.ts`.
+At 900 px and below the page is one column: figures, playback, B and the depths
+first, then the lesson and the tools. Coarse pointers get 44 px targets. Forced
+colours, reduced motion and reflow at 320 px are supported.
 
 ## Content
 
-Use short, literal labels and calm instructional prose. Name contract versions,
-model limits, unavailable capabilities and provenance wherever they affect how a
-result is read. Never call an Education output or a checked-in fixture replay a
-scientific run.
+Use short, literal labels and plain sentences. Name contract versions, model
+limits, unavailable capabilities and provenance where they affect how a result
+is read. Never call an Education output or a fixture replay a scientific run.
 
-## Platform adaptation
+## Apple apps
 
-SwiftUI surfaces keep the same hierarchy, semantics, colour roles and evidence
-distinctions while using platform-native navigation, controls, Dynamic Type,
-focus behaviour and accessibility APIs. Matching the Browser pixel for pixel is
-not a goal; matching it in behaviour and information is.
+The iPhone, iPad and Mac apps use the same roles, evidence marks, stage and
+sentences with native navigation, controls and Dynamic Type. A pixel match with
+the Browser is not a goal.
 
-The Apple app (`apps/apple/App`, shared by the iOS, iPadOS and macOS targets and
-by the `OtherlightMac` host) uses Deep Field too:
-
-- Colour roles are named colour sets in `apps/apple/App/Assets.xcassets/DeepField/`,
-  one universal value each because the interface is dark only: Space, Surface,
-  Surface2, Surface3, Plate, Well, Ink, Ink2, Ink3, OnAccent, Rule, RuleStrong,
-  PlateRule, FieldBorder, FigureFrame, Accent, AccentStrong, Starlight, Caution,
-  CautionWash, Fault, FaultWash, Pass, PlateInk and PlateInk3. Values match
-  `tokens.css` and `figureInk.ts`; change all three together. Both app scenes
-  apply `.preferredColorScheme(.dark)`.
-- The system serif (New York) stands in for STIX Two for display titles and
-  equations, and SF and SF Mono stand in for Atkinson Hyperlegible Next and
-  Mono. All three scale with Dynamic Type.
-- `apps/apple/App/Views/PlateFigureStyle.swift` (named before the port) holds
-  the `DeepField` roles and the shared surfaces: the evidence line with its
-  accent or starlight marker, the accent kicker and serif screen title, panels
-  (Surface, 1 pt hairline, 14 pt radius), Plate 1 on the Plate ground with
-  registration marks and an envelope line, numbered figure sections, margin
-  notes (a 3 pt left rule on a neutral, caution or fault wash), inset-well text
-  fields with a field border and accent focus ring, the accent primary button
-  (one per surface, dark text) and the raised Surface 2 default button.
-- Figures draw the model curve in ink (trace A) and accepted samples, the
-  current-time marker and O-C points in the accent (trace B), inside a
-  figure-frame hairline with inward ticks.
-- The field guide's six concept cards follow the Education dashboard and the
-  detached-binary lab, with the same copy as the Browser; each relation is set
-  as serif text with a spoken accessibility label.
-- Navigation stays native: split views, inspectors, tab bars, and system forms.
+- `apps/apple/App/Views/DesignSystem.swift` holds the roles (`Theme`), the
+  evidence line, titles, sections, fields and the two button styles.
+- The generated colour sets are in `App/Assets.xcassets/Palette/`: the dark value
+  is the default, the light value is the projector theme.
+- The system face sets the interface; New York sets equations.
+- Sky and curve are one stacked stage in every size. The apps have no comparison
+  of A and B, so their single curve is a solid line in the colour of model A.

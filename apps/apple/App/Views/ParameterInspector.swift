@@ -24,6 +24,7 @@ struct ParameterInspector: View {
           }
         }
         .pickerStyle(.segmented)
+        ProjectorToggle()
       }
       if session.isDetachedBinaryLab {
         Section("Detached-binary lab") {
@@ -31,7 +32,7 @@ struct ParameterInspector: View {
             "Education preview. These controls affect only the portable primary-star photometry model."
           )
           .font(.footnote)
-          .foregroundStyle(DeepField.ink2)
+          .foregroundStyle(Theme.ink2)
           if session.isParameterEditingLocked {
             Label(
               "Choose a hypothesis in the lab before parameter controls unlock.",
@@ -40,7 +41,7 @@ struct ParameterInspector: View {
             .accessibilityIdentifier("binary-lab-parameters-locked")
           } else {
             Label("Parameter controls unlocked by your hypothesis.", systemImage: "lock.open")
-              .foregroundStyle(DeepField.ink2)
+              .foregroundStyle(Theme.ink2)
           }
         }
         if !session.isParameterEditingLocked {
@@ -91,7 +92,7 @@ struct ParameterInspector: View {
               error: session.draftValidationErrors[.gridResolution], identifier: "grid-resolution")
             Text("Higher resolution improves limb coverage but increases calculation cost.")
               .font(.footnote)
-              .foregroundStyle(DeepField.ink2)
+              .foregroundStyle(Theme.ink2)
             draftField(
               "Limb darkening u1", text: $session.draftLimbDarkeningU1,
               error: session.draftValidationErrors[.limbDarkeningU1],
@@ -166,7 +167,7 @@ struct ParameterInspector: View {
                 : "Interactive mode evaluates the current observation time directly."
             )
             .font(.footnote)
-            .foregroundStyle(DeepField.ink2)
+            .foregroundStyle(Theme.ink2)
           }
         }
       }
@@ -177,13 +178,15 @@ struct ParameterInspector: View {
             : "Apply validates drafts; the latest valid frame remains visible if a calculation fails."
         )
         .font(.footnote)
-        .foregroundStyle(DeepField.ink2)
+        .foregroundStyle(Theme.ink2)
       }
     }
     .formStyle(.grouped)
     .scrollContentBackground(.hidden)
     .padding()
-    .surfaceGround()
+    .background(Theme.ground)
+    // A switch keeps its white knob visible on a mid grey.
+    .tint(Theme.field)
     .frame(minWidth: 260)
   }
 
@@ -200,7 +203,10 @@ struct ParameterInspector: View {
     if let error {
       Text(error)
         .font(.footnote)
-        .foregroundStyle(DeepField.fault)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 2)
+        .foregroundStyle(Theme.onFault)
+        .background(Theme.fault)
         .accessibilityIdentifier("\(identifier)-error")
     }
   }

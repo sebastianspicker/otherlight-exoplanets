@@ -51,6 +51,8 @@ import { createBootstrapApplyParams } from "../presentation/scenario/applyParams
 import { wireBootstrapScenarioControls } from "../presentation/scenario/scenarioControls";
 import { wireBootstrapResetHandlers } from "../presentation/scenario/resetHandlers";
 import { finalizeBootstrapStartup } from "./startup";
+import { PLOT_CAPACITY } from "../presentation/playback/frameLoopSamplingConfig";
+import { wireProjectorView } from "../presentation/shell/projectorView";
 import { wireFigureFonts } from "../presentation/shell/figureFonts";
 import { currentDidacticSignals } from "../application/runtime/didacticSignals";
 import { lessonEventTiming } from "../application/runtime/lessonEventTiming";
@@ -119,7 +121,7 @@ export async function initApp(): Promise<void> {
   const defaultPreset = getPresetById("default");
   const defaultScenario = cloneParams(defaultPreset.params);
   const renderer = new Canvas2DRenderer(skyCanvas, { autoFitScene: false });
-  const plot = new LightCurvePlot(lcCanvas, 900, { trackingMode: "dynamic" });
+  const plot = new LightCurvePlot(lcCanvas, PLOT_CAPACITY, { trackingMode: "fixed" });
 
   const appState = createBootstrapAppState(defaultScenario);
 
@@ -210,6 +212,8 @@ export async function initApp(): Promise<void> {
       if (changed) renderOcPanel();
     },
     renderOcPanel,
+    isLabActive: () => isLabProductModeActive(refs),
+    onWindowEnd: () => setAppStatus("End of this transit. Start plays it again."),
   });
   renderer.onResize = frame.invalidate;
   plot.onResize = frame.invalidate;
@@ -366,7 +370,7 @@ export async function initApp(): Promise<void> {
     applyCurrentUiParams,
     setParamsDirty,
     syncBinaryUi,
-    setRunning: (running) => frame.setRunning(running),
+    setRunning: (running) => (running ? frame.play() : frame.setRunning(false)),
     resetSimTimeAndLC: frame.resetSimTimeAndLC,
     warnEl: warnVal,
     signal: teardownController.signal,
@@ -449,6 +453,15 @@ export async function initApp(): Promise<void> {
   document.getElementById("main")?.addEventListener("change", () => frame.invalidate(), listenerOptions);
   wireOcControls();
 
+  refs.timeScrub?.addEventListener(
+    "input",
+    () => frame.scrubTo(Number(refs.timeScrub?.value)),
+    listenerOptions,
+  );
+  wireProjectorView(() => {
+    frame.invalidate();
+    renderOcPanel();
+  }, teardownController.signal);
   wireTooltipDismissal(teardownController.signal);
   wireParamSliders(refs, { signal: teardownController.signal });
   wireEnableHandlers(refs, { signal: teardownController.signal });

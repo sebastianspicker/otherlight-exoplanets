@@ -1,12 +1,78 @@
 // Verifies durable native playback, diagnostic history, guided-state, and export behavior.
 import TransitCore
 import TransitEducation
+import TransitVisualization
 import XCTest
 
 @testable import Otherlight
 
 /// Verifies bounded local history, playback policy, export data, and workspace restoration.
 final class SimulationHistoryTests: XCTestCase {
+  /// Ensures the planet stands above its own time on the curve wherever the figures share an axis.
+  func testSkyViewSharesTheTimeAxisOfTheLightCurve() throws {
+    var aligned = 0
+    for option in EducationScenarioPolicy.options() {
+      let scenario = try XCTUnwrap(EducationScenarioPolicy.scenario(id: option.id))
+      let center = PlaybackClockPolicy.transitFocus(for: scenario)
+      let window = TransitWindow(scenario: scenario, centerSeconds: center)
+      XCTAssertTrue(window.bounds.contains(center), option.id)
+      guard let track = window.track else { continue }
+      let domain = LightCurveDomain(
+        firstTimeSeconds: window.bounds.lowerBound, lastTimeSeconds: window.bounds.upperBound,
+        lowerFlux: 0.9, upperFlux: 1)
+      guard
+        let alignment = SkyAlignment(
+          track: track, domain: domain, timeSeconds: track.ingressSeconds, width: 1_000)
+      else { continue }
+      aligned += 1
+      var engine = try SimulationEngine(scenario: scenario)
+      let points = try engine.step(at: track.ingressSeconds).skyPoints
+      let planet = try XCTUnwrap(points.first { $0.body == "planet" }).position
+      let along = planet.x * cos(track.viewAngle) + planet.y * sin(track.viewAngle)
+      let x = alignment.starX + along * alignment.pointsPerMetre
+      XCTAssertEqual(x, alignment.cursorX, accuracy: 10, option.id)
+      XCTAssertEqual(alignment.contactX[0], alignment.cursorX, accuracy: 0.01, option.id)
+      let starWidth = 2 * scenario.star.radiusMetres * alignment.pointsPerMetre
+      XCTAssertLessThanOrEqual(starWidth, 0.2501 * 952, option.id)
+    }
+    XCTAssertGreaterThan(aligned, 0)
+  }
+
+  /// Ensures a time outside the plot or a strongly bent path keeps the sky view on its own scale.
+  func testSkyViewKeepsItsOwnScaleWhenOneAxisWouldMislead() throws {
+    let bent = try XCTUnwrap(
+      TransitTrack(centerSeconds: 0, ingressSeconds: -100, egressSeconds: 100) { time in
+        .init(x: time + 0.0005 * time * time, y: 0, z: 0)
+      })
+    let straight = try XCTUnwrap(
+      TransitTrack(centerSeconds: 0, ingressSeconds: -100, egressSeconds: 100) { time in
+        .init(x: time, y: 0, z: 0)
+      })
+    let domain = LightCurveDomain(
+      firstTimeSeconds: -200, lastTimeSeconds: 200, lowerFlux: 0.9, upperFlux: 1)
+    XCTAssertFalse(SkyAlignment.sharesAxis(track: bent, domain: domain, timeSeconds: 0))
+    XCTAssertTrue(SkyAlignment.sharesAxis(track: straight, domain: domain, timeSeconds: 0))
+    XCTAssertFalse(SkyAlignment.sharesAxis(track: straight, domain: domain, timeSeconds: 201))
+  }
+
+  /// Ensures the axis counts from mid-transit, or in the model time that the summary names.
+  func testLightCurveAxisNamesTheTimesOfTheSummary() throws {
+    let day = 86_400.0
+    let orbit = LightCurveDomain(
+      firstTimeSeconds: -1.5 * day, lastTimeSeconds: 8.5 * day, lowerFlux: 0.6, upperFlux: 1)
+    let days = LightCurveTimeUnit(domain: orbit, track: nil)
+    XCTAssertEqual(days.title, "Time in days")
+    XCTAssertEqual(days.value(0), 0)
+    XCTAssertEqual(days.seconds(2), 2 * day)
+    let track = try XCTUnwrap(
+      TransitTrack(centerSeconds: 7_200, ingressSeconds: 3_600, egressSeconds: 10_800) { time in
+        .init(x: time, y: 0, z: 0)
+      })
+    XCTAssertEqual(LightCurveTimeUnit(domain: orbit, track: track).value(10_800), 1)
+    let ticks = AxisTicks(lower: 0.9332, upper: 1.0079, maximum: 5)
+    XCTAssertEqual(ticks.values.map(ticks.label), ["0.94", "0.96", "0.98", "1.00"])
+  }
+
   /// Ensures light-curve history rejects nonfinite values and preserves ordered bounded samples.
   func testLightCurveKeepsFiniteChronologicalDeduplicatedCapacity() {
     var history = LightCurveHistory()

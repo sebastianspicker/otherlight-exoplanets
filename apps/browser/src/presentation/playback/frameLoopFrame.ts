@@ -11,6 +11,8 @@ import {
   readCurrentPlotModes,
   rebuildFixedPlotSafely,
   recordDynamicPlotSample,
+  readPreviewOptions,
+  reportStep,
   setRuntimeStatusWarning,
   setWarningText,
   trySimulationStep,
@@ -23,6 +25,7 @@ import {
   pushPlotSample,
   pushHistorySamples,
 } from "./frameLoopVisualizationHelpers";
+import { leavesWindow } from "./transitWindow";
 import type { AppSimulationRuntime } from "../../application/runtime/v4Runtime";
 
 const advanceFrameTime = (ctx: FrameLoopContext, now: number): number => {
@@ -31,8 +34,19 @@ const advanceFrameTime = (ctx: FrameLoopContext, now: number): number => {
   const speed = readTimeSpeed(ctx.refs.timeSpeed, ctx.refs.timeSpeedVal, ctx.refs.timeSpeedMultiplier);
   const dtSim = ctx.state.running ? dtReal * speed : 0;
   if (ctx.state.running) ctx.state.t += dtSim;
+  if (ctx.state.running) stopAtWindowEnd(ctx);
   return dtSim;
 };
+
+/** The simulation plays one transit; guided labs run on, since lessons can need several. */
+function stopAtWindowEnd(ctx: FrameLoopContext): void {
+  const window = ctx.state.computedWindow;
+  if (!window || ctx.isLabActive?.() || readCurrentPlotModes(ctx).trackingMode !== "fixed") return;
+  if (ctx.state.t < window.endSec) return;
+  ctx.state.t = window.endSec;
+  ctx.setRunning(false);
+  ctx.onWindowEnd?.();
+}
 
 const frameStep = (
   ctx: FrameLoopContext,
@@ -68,14 +82,22 @@ const resetFramePlotIfModeChanged = (ctx: FrameLoopContext, modes: PlotModes): v
   ctx.state.lastPlotMode = null;
 };
 
-const shouldRebuildFixedFramePlot = (ctx: FrameLoopContext, modes: PlotModes): boolean => {
+const shouldRebuildFixedFramePlot = (
+  ctx: FrameLoopContext,
+  modes: PlotModes,
+  step: SimulationFrame,
+): boolean => {
   if (modes.trackingMode !== "fixed") return false;
+  const window = ctx.state.computedWindow;
+  if (window && ctx.isLabActive?.() && leavesWindow(window, step)) {
+    invalidateFixedPreview(ctx.state);
+  }
   const key = fixedPreviewKey(
     ctx.getSimulation(),
     ctx.getParams(),
     modes.plotMode,
     ctx.state,
-    ctx.refs.clampSmearedFlux?.checked ?? false,
+    readPreviewOptions(ctx),
   );
   if (matchesFixedPreview(ctx.state.fixedPreviewFailedKey, key)) return false;
   return ctx.state.lastPlotTrackingMode !== "fixed" || !matchesFixedPreview(ctx.state.fixedPreviewKey, key);
@@ -102,7 +124,12 @@ const sampleFramePlot = (
 ): FrameSampleResult => {
   const { simulation, params, modes, step, dtSim } = args;
   const shouldSample = shouldSampleFrame(ctx, modes);
-  if (!shouldSample) return { fluxForPlot: ctx.state.lastFluxForPlot, shouldSample };
+  // The computed plot takes no samples; its readout then shows the flux of the step itself.
+  const lastFlux =
+    modes.trackingMode === "fixed"
+      ? displayFluxFromStep(step, ctx.state.displayFluxScale)
+      : ctx.state.lastFluxForPlot;
+  if (!shouldSample) return { fluxForPlot: lastFlux, shouldSample };
 
   try {
     const fluxForPlot = ctx.sampleFluxForPlot(
@@ -199,7 +226,7 @@ export function frameForContext(ctx: FrameLoopContext, now: number): void {
   }
 
   resetFramePlotIfModeChanged(ctx, modes);
-  if (shouldRebuildFixedFramePlot(ctx, modes)) {
+  if (shouldRebuildFixedFramePlot(ctx, modes, step)) {
     rebuildFixedPlotSafely(ctx, simulation, params, modes.plotMode, step);
   } else if (modes.trackingMode === "fixed") {
     refreshFixedFramePresentation(ctx, simulation, params);
@@ -209,7 +236,7 @@ export function frameForContext(ctx: FrameLoopContext, now: number): void {
   applyDynamicVisualizationForFrame(ctx, simulation, params, modes, step);
   drawFrameSafely(ctx, params, step, modes.plotMode, sample.fluxForPlot);
   // A fixed preview takes no plot samples, but lessons and the transit history still follow the time.
-  if (sample.shouldSample || (modes.trackingMode === "fixed" && dtSim > 0))
-    ctx.onSampleStep(step, ctx.state.t);
+  if (sample.shouldSample || (modes.trackingMode === "fixed" && ctx.state.t !== ctx.state.lastReportedT))
+    reportStep(ctx, step);
   ctx.queueNextFrame();
 }

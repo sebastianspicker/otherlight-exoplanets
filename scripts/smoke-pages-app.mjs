@@ -188,9 +188,9 @@ async function fetchPageAssets({ scriptPaths, stylePaths, faviconPath }) {
 async function assertPageAssetReferences(chunkSources, styleSources) {
   for (const source of chunkSources) assertNoOriginRootAssetReference(source, "Browser JavaScript chunk");
   for (const source of styleSources) assertNoOriginRootAssetReference(source, "Browser stylesheet");
-  // The shell renders an inline brand mark, so the shipped brand file is verified
+  // The shell renders an inline wordmark, so the shipped brand file is verified
   // by availability rather than by a bundle reference.
-  const brandPath = `${basePath}brand/otherlight-signal-eclipse.svg`;
+  const brandPath = `${basePath}brand/otherlight-wordmark.svg`;
   const brandResponse = await fetchAsset(brandPath, "Browser brand");
   assertContentType(brandResponse, /image\/svg\+xml/i, "Browser brand");
 }
@@ -206,7 +206,7 @@ async function assertScreenshotTour() {
   assert.match(html, /Screenshot tour/, "Screenshot tour is missing its heading");
   assertNoOriginRootAssetReference(html, "Screenshot tour HTML");
   assert.ok(
-    html.includes("./assets/otherlight-signal-eclipse.svg"),
+    html.includes("./assets/otherlight-wordmark.svg"),
     "Screenshot tour does not reference the brand asset",
   );
   for (const image of TOUR_IMAGES) {

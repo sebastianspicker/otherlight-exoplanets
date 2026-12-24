@@ -1,0 +1,129 @@
+/* Guided labs: one phase at a time beside the figures it asks about. */
+
+.lab-rail {
+  display: grid;
+  align-content: start;
+  gap: var(--s-3);
+}
+
+.lab-rail__header h3 {
+  font-size: var(--t-md);
+}
+
+.lab-setup-grid,
+.lab-rail__actions,
+.lab-rail__evidence {
+  display: grid;
+  gap: var(--s-3);
+}
+
+.lab-setup-row,
+.lab-compare__row,
+.lab-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--s-2) var(--s-3);
+}
+
+.lab-setup-row .inline,
+.lab-nav--event .inline {
+  flex: 1 1 160px;
+}
+
+.lab-setup-row .lab-setup-check {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  min-height: var(--control-h);
+}
+
+.lab-rail__summary {
+  color: var(--ink-2);
+  font-size: var(--t-base);
+}
+
+.lab-rail__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-3);
+}
+
+.lab-vocab-tag {
+  color: var(--ink);
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+
+.lab-phase {
+  display: grid;
+  gap: var(--s-2);
+}
+
+.lesson-progress {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--t-sm);
+}
+
+#didPhaseTitle {
+  font-size: var(--t-lg);
+}
+
+#didPhasePrompt {
+  color: var(--ink);
+  font-size: var(--t-md);
+  line-height: 1.45;
+}
+
+.lab-phase__example,
+.lab-evidence-block,
+.lab-phase__result,
+.lab-phase__observations {
+  padding-left: var(--s-3);
+  border-left: 3px solid var(--line-strong);
+  color: var(--ink);
+  font-size: var(--t-sm);
+}
+
+:is(.lab-phase__result, .lab-phase__observations, .lab-evidence-block):empty {
+  display: none;
+}
+
+#didResponseComposer {
+  display: grid;
+  gap: var(--s-3);
+}
+
+.lesson-report-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-4);
+}
+
+.check-item {
+  font-weight: 600;
+}
+
+.check-pass::before {
+  content: "✓ ";
+}
+
+.check-fail::before {
+  content: "○ ";
+}
+
+.lab-compare__out {
+  max-height: 220px;
+  margin: var(--s-3) 0 0;
+  padding: var(--s-3);
+  overflow: auto;
+  border: var(--hair);
+  background: var(--well);
+  white-space: pre-wrap;
+}
+
+.lab-compare__out:empty {
+  display: none;
+}

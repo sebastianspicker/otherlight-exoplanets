@@ -1,6 +1,8 @@
 /**
  * Renders the header, profile navigation, and workspace actions.
  */
+import { renderWordmark } from "./wordmark";
+
 /** Browser file-picker compatibility: the current extension, legacy extension, and plain JSON. */
 export const WORKSPACE_FILE_ACCEPT = ".otherlight,.transitlab,application/json";
 
@@ -15,13 +17,7 @@ export function renderHeaderTemplate(
   return `
     <header class="app-header">
       <div class="masthead">
-        <div class="brand-lockup">
-          <svg class="brand-mark" viewBox="0 0 40 40" fill="none" aria-hidden="true" focusable="false">
-            <circle class="brand-mark__star" cx="17" cy="20" r="14" stroke-width="1.5" />
-            <circle class="brand-mark__body" cx="27" cy="20" r="7" stroke-width="1.25" />
-          </svg>
-          <h1>Otherlight</h1>
-        </div>
+        ${renderWordmark()}
 
         <div class="workspace-switch">
           <nav class="profile-nav" aria-label="Calculation profile">
@@ -57,10 +53,11 @@ export function renderHeaderTemplate(
 
       <p class="running-head">
         <span data-product-profile="education">
-          <em>Education preview</em> — a teaching model with stated limits, computed on this device.
+          <i class="evidence-mark evidence-mark--preview" aria-hidden="true"></i>
+          <strong>Education preview</strong> A teaching model with stated limits, computed on this device.
         </span>
         <span data-product-profile="scientific" hidden>
-          <em>Scientific workspace</em> — a strict V5 boundary for loopback execution or a labelled hosted fixture replay. Never an Education substitute.
+          <strong>Scientific workspace</strong> This is a strict V5 boundary for loopback execution or a labelled hosted fixture replay. It never substitutes the Education model.
         </span>
       </p>
       <p id="workspaceStatus" class="workspace-status" data-product-profile="scientific" role="status" aria-live="polite" aria-atomic="true" hidden></p>
@@ -74,8 +71,9 @@ export function renderHeaderTemplate(
 export function renderWorkspaceActions(): string {
   return `
       <div class="workspace-actions">
+        <button id="projectorBtn" type="button" aria-pressed="false">Projector<span class="wide-only"> view</span></button>
         <button id="workspaceOpenBtn" type="button" aria-controls="workspaceFileInput">Open…</button>
-        <button id="workspaceSaveBtn" type="button">Save workspace</button>
+        <button id="workspaceSaveBtn" type="button">Save<span class="wide-only"> workspace</span></button>
         <input id="workspaceFileInput" type="file" accept="${WORKSPACE_FILE_ACCEPT}" hidden />
       </div>
   `;

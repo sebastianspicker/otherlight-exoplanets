@@ -157,7 +157,7 @@ function renderDatasetList(
     const title = document.createElement("strong");
     title.textContent = dataset.kind;
     const facts = document.createElement("span");
-    facts.textContent = `${dataset.sampleCount.toLocaleString()} samples · content ${dataset.contentSha256} · source ${dataset.sourceByteSha256}`;
+    facts.textContent = `${dataset.sampleCount.toLocaleString()} samples, content ${dataset.contentSha256}, source ${dataset.sourceByteSha256}`;
     details.append(title, facts);
     const actions = document.createElement("div");
     actions.className = "science-dataset-item__actions";

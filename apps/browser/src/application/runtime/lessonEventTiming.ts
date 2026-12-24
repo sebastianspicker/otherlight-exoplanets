@@ -29,7 +29,8 @@ export function lessonEventTiming(
   return timing ?? frame.timing;
 }
 
-function transitPeriodSec(simulation: AppSimulationRuntime): number {
+/** Period of the planet, or of the stars in a binary. */
+export function transitPeriodSec(simulation: AppSimulationRuntime): number {
   const { bodies, orbits } = simulation.getConfig();
   return bodies.planets[0]?.orbit.period ?? orbits.binary.period;
 }

@@ -3,7 +3,8 @@
  */
 import { fixedPreviewKey } from "./fixedPreviewCache";
 import type { BrowserScenarioDraft } from "../../domain/model/types";
-import type { SimulationFrame } from "../../domain/simulation/frames";
+import type { RenderOcculterGeometry, SimulationFrame } from "../../domain/simulation/frames";
+import type { SceneGhostGeometry } from "../render/sky/sceneTypes";
 import type { Canvas2DRenderer } from "../render/sky/canvas2d";
 import type { LightCurvePlot } from "../render/lightCurve/lightCurvePlot";
 import type {
@@ -12,7 +13,6 @@ import type {
 } from "../render/lightCurve/lightCurvePlotTypes";
 import { createInstrumentNoiseState } from "../../domain/photometry/instrumentNoise";
 import { getInstrumentCfgFromPhotometry, type NoiseState } from "../../application/runtime/noise";
-import { nextTransitStep } from "../../application/runtime/lessonEventTiming";
 import type { AppSimulationRuntime } from "../../application/runtime/v4Runtime";
 import {
   buildGapWindowOverlays,
@@ -26,6 +26,7 @@ import {
   FIXED_PLOT_MIN_HALF_WINDOW_SEC,
   FIXED_PLOT_SAMPLE_COUNT,
 } from "./frameLoopSamplingConfig";
+import { computeTransitWindow, type ComputedWindow } from "./transitWindow";
 import { buildEpochGhosts } from "./frameLoopDynamicVisualization";
 import {
   buildVisualizationSetters,
@@ -43,54 +44,27 @@ export function clearFixedComparisonRange(state: FrameLoopVisualizationState, pl
   plot.setOptions({ manualYRange: undefined });
 }
 
-function deriveFixedPlotWindow(
-  step0: SimulationFrame,
-  params: BrowserScenarioDraft,
-): { startSec: number; endSec: number } {
-  const timing = step0.timing;
-  const centreSec = finiteOr(timing?.planetTransitCenterSec, step0.tObsSec);
-  const durationSec = fixedPlotDurationSec(timing);
-  const eventExtentSec = fixedPlotEventExtentSec(timing, centreSec);
+/** Without a transit the window is wide enough to show slow changes. */
+function windowWithoutTransit(tSec: number, params: BrowserScenarioDraft): ComputedWindow {
   const cadenceSec = finitePositive(params.star.photometry?.cadenceSec) ?? 60;
-  const halfWindowSec = Math.max(
-    FIXED_PLOT_MIN_HALF_WINDOW_SEC,
-    cadenceSec * 256,
-    durationSec * 6,
-    eventExtentSec + durationSec * 2,
-  );
-  return { startSec: centreSec - halfWindowSec, endSec: centreSec + halfWindowSec };
+  const halfWindowSec = Math.max(FIXED_PLOT_MIN_HALF_WINDOW_SEC, cadenceSec * FIXED_PLOT_SAMPLE_COUNT);
+  return { startSec: tSec - halfWindowSec, endSec: tSec + halfWindowSec };
 }
 
-function finitePositiveOrZero(value: unknown): number {
-  return finitePositive(value) ?? 0;
-}
-
-function finiteOr(value: number | undefined, fallback: number): number {
-  return Number.isFinite(value) ? (value as number) : fallback;
-}
-
-function fixedPlotDurationSec(timing: SimulationFrame["timing"]): number {
-  return Math.max(
-    finitePositiveOrZero(timing?.planetTransitDurationSec),
-    finitePositiveOrZero(timing?.moonTransitDurationSec),
-  );
-}
-
-/** Largest distance of a contact from the window centre. */
-function fixedPlotEventExtentSec(timing: SimulationFrame["timing"], centreSec: number): number {
-  const contacts = [
-    timing?.planetIngressSec,
-    timing?.planetEgressSec,
-    timing?.moonIngressSec,
-    timing?.moonEgressSec,
-  ];
-  return Math.max(...contacts.map((contactSec) => Math.abs(finiteOr(contactSec, centreSec) - centreSec)));
-}
-
-/** The frame the preview is built around: the current one, or a later one while the planet is behind the star. */
-function previewAnchorStep(simulation: AppSimulationRuntime, current: SimulationFrame): SimulationFrame {
-  if (current.timing?.planetTransitCenterSec !== undefined) return current;
-  return nextTransitStep(simulation, current) ?? current;
+/** The range of the plotted curve, widened for a comparison that reaches further. */
+function rangeWithComparison(
+  range: { lo: number; hi: number } | undefined,
+  comparison: LightCurveOverlaySeries[] | undefined,
+): { lo: number; hi: number } | undefined {
+  if (!range || !comparison) return range;
+  let { lo, hi } = range;
+  for (const { samples } of comparison)
+    for (const { flux } of samples) {
+      if (flux < lo) lo = flux;
+      if (flux > hi) hi = flux;
+    }
+  const pad = 0.02 * (hi - lo);
+  return { lo: lo < range.lo ? lo - pad : range.lo, hi: hi > range.hi ? hi + pad : range.hi };
 }
 
 export function rebuildFixedPlot(args: {
@@ -111,6 +85,8 @@ export function rebuildFixedPlot(args: {
   ) => number;
   step0?: SimulationFrame;
   clampSmearedFlux?: boolean;
+  /** Draws the parts of the flux next to the total. */
+  showComponents?: boolean;
 }): void {
   const { simulation, params, plotMode, state, plot, renderer, sampleFluxForPlot, step0 } = args;
   state.fixedPreviewKey = undefined;
@@ -119,12 +95,14 @@ export function rebuildFixedPlot(args: {
     clearFixedComparisonRange(state, plot);
   }
 
-  const anchorStep = previewAnchorStep(simulation, step0 ?? simulation.step(0));
-  const focusedSamples = state.comparisonCurveSeries?.find((series) => series.id === "radius-a")?.samples;
-  const { startSec, endSec } = focusedSamples?.length
-    ? { startSec: focusedSamples[0].t, endSec: focusedSamples[focusedSamples.length - 1].t }
-    : deriveFixedPlotWindow(anchorStep, params);
-  const sampleCount = Math.max(32, FIXED_PLOT_SAMPLE_COUNT);
+  const current = step0 ?? simulation.step(0);
+  const window =
+    computeTransitWindow(simulation, params.star.r, current) ?? windowWithoutTransit(current.tObsSec, params);
+  const { startSec, endSec } = window;
+  state.computedWindow = window;
+  plot.setTransit?.(window.track);
+  const anchorStep = window.track ? simulation.step(window.track.centreSec) : current;
+  const sampleCount = window.sampleCount ?? FIXED_PLOT_SAMPLE_COUNT;
   const spanSec = Math.max(1, endSec - startSec);
   const previewNoiseState = createInstrumentNoiseState(state.noise.noiseSeed);
   const previewSamples: Array<{ flux: number; tSec: number }> = [];
@@ -138,9 +116,9 @@ export function rebuildFixedPlot(args: {
   const config = simulation.getConfig();
   plot.clear();
   for (let i = 0; i < sampleCount; i++) {
-    const frac = sampleCount === 1 ? 0 : i / (sampleCount - 1);
+    const frac = i / (sampleCount - 1);
     const tSec = startSec + frac * spanSec;
-    const dtSec = i === 0 ? 0 : spanSec / Math.max(1, sampleCount - 1);
+    const dtSec = i === 0 ? 0 : spanSec / (sampleCount - 1);
     const components = sampleFluxComponents(simulation, tSec);
     const physicalFlux = displayFluxValueForConfig(config, components.total);
     const measuredFlux = sampleFluxForPlot(simulation, params, "measured", tSec, dtSec, previewNoiseState, {
@@ -183,7 +161,7 @@ export function rebuildFixedPlot(args: {
             samples: physicalPreview,
           } satisfies LightCurveOverlaySeries,
         ]
-      : measuredPreview.length > 0
+      : getInstrumentCfgFromPhotometry(params.star.photometry)?.enabled
         ? [
             {
               id: "measured-trace-fixed",
@@ -196,11 +174,16 @@ export function rebuildFixedPlot(args: {
           ]
         : []),
   );
-  overlaySeries.push(...componentOverlaySeriesFromSamples(componentPreview, state.displayFluxScale));
+  if (args.showComponents) {
+    overlaySeries.push(...componentOverlaySeriesFromSamples(componentPreview, state.displayFluxScale));
+  }
   state.fixedPreviewPresentation = { anchorStep, times, overlaySeries };
   if (state.chromaticOverlay) state.chromaticOverlay.compose(overlaySeries, times, true);
   refreshFixedPlotPresentation({ simulation, params, state, plot, renderer });
-  state.fixedPreviewKey = fixedPreviewKey(simulation, params, plotMode, state, args.clampSmearedFlux);
+  state.fixedPreviewKey = fixedPreviewKey(simulation, params, plotMode, state, {
+    clampSmearedFlux: args.clampSmearedFlux,
+    showComponents: args.showComponents,
+  });
 }
 
 /** Refreshes time-dependent annotations and comparisons without sampling another preview. */
@@ -219,6 +202,7 @@ export function refreshFixedPlotPresentation(args: {
   const setters = buildVisualizationSetters(plot, renderer);
   const { radiusComparison, overlaySeries } = fixedPresentationSeries(state, preview.overlaySeries);
   const badges = fixedPreviewBadges(params, state, currentStep);
+  plot.setOptions({ manualYRange: rangeWithComparison(state.fixedPlotYRange, state.comparisonCurveSeries) });
   if (state.chromaticOverlay) state.chromaticOverlay.updateBase(overlaySeries);
   else setters.setOverlaySeries(overlaySeries);
   setters.setWindowOverlays(
@@ -228,11 +212,13 @@ export function refreshFixedPlotPresentation(args: {
     }),
   );
   setters.setBadges(badges);
-  setters.setMarkers(radiusComparison ? [] : buildLightCurveMarkers(anchorStep));
+  // Across a whole orbit the names of one eclipse would cover the eclipse itself.
+  const wholeOrbit = state.computedWindow?.sampleCount !== undefined;
+  setters.setMarkers(radiusComparison || wholeOrbit ? [] : buildLightCurveMarkers(anchorStep));
   setters.setComparisonInset(state.comparisonInset);
   setters.setSceneOverlay(
     radiusComparison
-      ? { ghosts: state.comparisonGhosts }
+      ? { ghosts: radiusGhosts(currentStep, state.comparisonRadiusRatio) }
       : buildSceneDidacticOverlay({
           params,
           step: currentStep,
@@ -241,6 +227,25 @@ export function refreshFixedPlotPresentation(args: {
           extraBadges: badges,
         }),
   );
+}
+
+/** The outlines of planet A and B at the planet's present place; only the radius differs. */
+function radiusGhosts(step: SimulationFrame, ratio = 1): SceneGhostGeometry[] {
+  type Outline = SceneGhostGeometry["geometry"][number];
+  const scaled = (item: RenderOcculterGeometry, scale: number): Outline | undefined => {
+    if (item.body !== "planet" || item.kind === "ring") return undefined;
+    return item.kind === "circle"
+      ? { ...item, radius: item.radius * scale }
+      : { ...item, rx: item.rx * scale, ry: item.ry * scale };
+  };
+  const outline = (scale: number): Outline[] =>
+    step.renderSignals.occulterGeometry
+      .map((item) => scaled(item, scale))
+      .filter((item): item is Outline => item !== undefined);
+  return [
+    { label: "A", color: "#9ddcff", geometry: outline(1) },
+    { label: "B", color: "#f3cf87", geometry: outline(ratio) },
+  ];
 }
 
 function fixedPresentationSeries(

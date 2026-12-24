@@ -41,6 +41,7 @@ generic glass dashboard, or a framework-demo card grid. Specifically, avoid:
 - ornamental animation, gradient text, and broad drop shadows;
 - excessive pill-shaped readouts and ambiguous model language;
 - custom controls that throw away familiar platform behavior;
+- slogans, decorative numbering, and colour that carries no data;
 - scientific plots whose meaning exists only as pixels.
 
 ## Design principles

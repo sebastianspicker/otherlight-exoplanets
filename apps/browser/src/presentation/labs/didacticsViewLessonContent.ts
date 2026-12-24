@@ -41,7 +41,7 @@ export const renderPhaseProgress = (
   const phaseIndex = Math.max(0, Math.min(runtime.learning.phaseIndex ?? 0, Math.max(phases.length - 1, 0)));
   const stepNumber = Math.max(0, runtime.learning.stepIndex) + 1;
   progress.textContent = signals
-    ? `Step ${stepNumber} of ${lesson.steps.length} · Phase ${phaseIndex + 1} of ${Math.max(phases.length, 1)}`
+    ? `Step ${stepNumber} of ${lesson.steps.length}, phase ${phaseIndex + 1} of ${Math.max(phases.length, 1)}`
     : "Choose a lesson to begin.";
 };
 
@@ -212,11 +212,11 @@ const appendCheckRows = (
 ): void => {
   const row = document.createElement("div");
   row.className = `check-item ${check.passed ? "check-pass" : "check-fail"}`;
-  row.textContent = `${check.passed ? "On target" : "Still adjusting"} · ${check.statusText ?? check.label}`;
+  row.textContent = `${check.passed ? "On target" : "Still adjusting"}: ${check.statusText ?? check.label}`;
   container.appendChild(row);
   const detail = document.createElement("div");
   detail.className = "help";
-  detail.textContent = `Observed ${signalText(check.observed)} · Expected ${check.expected ?? "not stated"}`;
+  detail.textContent = `Observed ${signalText(check.observed)}; expected ${check.expected ?? "not stated"}`;
   container.appendChild(detail);
 };
 

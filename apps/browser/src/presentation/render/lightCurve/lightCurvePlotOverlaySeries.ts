@@ -29,7 +29,7 @@ function canDrawOverlaySeries(series: LightCurveOverlaySeries, timeInfo: TimeSca
 function configureOverlayStroke(ctx: CanvasRenderingContext2D, series: LightCurveOverlaySeries): void {
   ctx.strokeStyle = inkFor(series.color, "figure");
   ctx.globalAlpha = Number.isFinite(series.alpha) ? Math.min(1, Math.max(0.1, series.alpha as number)) : 0.9;
-  ctx.lineWidth = Number.isFinite(series.width) ? Math.max(0.75, series.width as number) : 1.3;
+  ctx.lineWidth = Number.isFinite(series.width) ? Math.max(0.75, series.width as number) : 2;
   if (series.style === "dashed") ctx.setLineDash([7, 4]);
   else if (series.style === "dotted") ctx.setLineDash([2, 5]);
 }

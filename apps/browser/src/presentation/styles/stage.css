@@ -1,0 +1,302 @@
+/*
+ * The title row and the stage: the sky view stands directly on the light curve, and both use one
+ * horizontal time axis. Heights follow the window so that the stage and the side column fit together.
+ */
+
+/* The same two columns as the stage below, so the phases stand over the side column. */
+.observatory-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto var(--side-w);
+  align-items: center;
+  gap: var(--s-2) var(--s-6);
+  padding: var(--s-2) 0;
+}
+
+.observatory-heading h2 {
+  font-size: var(--t-lg);
+  line-height: 1.2;
+}
+
+#observatorySubtitle {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+}
+
+.scenario-now {
+  display: grid;
+  grid-template-columns: auto auto;
+  column-gap: var(--s-3);
+  max-width: 34ch;
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--t-sm);
+  line-height: 1.35;
+}
+
+.scenario-now strong {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  color: var(--ink);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  order: 1;
+}
+
+.scenario-now .text-action {
+  justify-self: end;
+  min-height: 0;
+  font-size: var(--t-sm);
+}
+
+/* The phases are a real sequence, so they keep their numbers. */
+.figure-words button {
+  justify-self: start;
+}
+
+.experiment-phases {
+  display: flex;
+  min-width: 0;
+}
+
+.experiment-phases button {
+  flex: 1 1 auto;
+  padding: 0 var(--s-2);
+  border-color: var(--line-strong);
+  border-radius: 0;
+  color: var(--ink-2);
+}
+
+.experiment-phases button + button {
+  margin-left: -1px;
+}
+
+.experiment-phases button:first-child {
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+
+.experiment-phases button:last-child {
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+.experiment-phases button[aria-current="step"] {
+  background: var(--raised);
+  color: var(--ink);
+  box-shadow: inset 0 -3px 0 var(--ink);
+}
+
+.mainGrid {
+  display: grid;
+  grid-template:
+    "stage side" auto
+    "notes side" 1fr / minmax(0, 1fr) var(--side-w);
+  gap: 0 var(--s-6);
+}
+
+.mainLeft {
+  grid-area: stage;
+  min-width: 0;
+}
+
+.sidebar {
+  grid-area: side;
+  min-width: 0;
+}
+
+.stage-notes {
+  grid-area: notes;
+  min-width: 0;
+}
+
+.scientific-figure {
+  margin: 0;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+}
+
+#skyCanvas {
+  height: calc(var(--stage-h) * var(--sky-share));
+  background: var(--sky);
+}
+
+.sky-figure {
+  position: relative;
+}
+
+#skyCanvas.skyCanvas--hidden {
+  visibility: hidden;
+}
+
+/* The summary below says the same for screen readers. */
+.sky-figure:has(.skyCanvas--hidden)::after {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  padding: var(--s-4);
+  border: 1px dashed var(--line-strong);
+  color: var(--ink-2);
+  content: "The sky is hidden. Choose a hypothesis from the light curve, then reveal it.";
+  text-align: center;
+}
+
+#lcCanvas {
+  height: calc(var(--stage-h) * (1 - var(--sky-share)));
+}
+
+/* The slider runs exactly under the plot frame; half a thumb hangs over at each end. */
+.time-scrub {
+  width: calc(var(--plot-width, 100%) + 16px);
+  margin-left: calc(var(--plot-left, 0px) - 8px);
+}
+
+.time-scrub input {
+  display: block;
+}
+
+.runtime-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-4);
+  padding: var(--s-1) 0 var(--s-2);
+}
+
+.runtime-toolbar > h2 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.runtime-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-4);
+}
+
+#btnStart {
+  min-width: 104px;
+}
+
+#btnStart::before {
+  width: 10px;
+  height: 11px;
+  background: currentcolor;
+  content: "";
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 11'%3E%3Cpath d='M0 0 10 5.5 0 11Z'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+
+#btnStart[aria-pressed="true"]::before {
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 11'%3E%3Cpath d='M0 0h3.5v11H0zM6.5 0H10v11H6.5z'/%3E%3C/svg%3E");
+}
+
+.playback-settings {
+  margin-left: auto;
+}
+
+.playback-settings[open] {
+  flex-basis: 100%;
+  margin-left: 0;
+}
+
+.runtime-fields .inline {
+  max-width: 100%;
+}
+
+.runtime-fields select {
+  min-width: 0;
+}
+
+.runtime-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3) var(--s-5);
+  margin-top: var(--s-2);
+}
+
+#timeSpeed {
+  width: 140px;
+}
+
+.figure-note {
+  margin: 0 0 var(--s-3);
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+}
+
+/* A model limit or a failure, in words; the border sets it apart, not a colour. */
+.runtime-warning {
+  display: block;
+  margin: 0;
+  padding: var(--s-2) var(--s-3);
+  border: var(--hair-strong);
+  color: var(--ink);
+  font-size: var(--t-sm);
+}
+
+.runtime-warning-detail {
+  margin-top: var(--s-1);
+}
+
+.figure-words {
+  display: grid;
+  gap: var(--s-1);
+  max-width: 88ch;
+  margin-top: var(--s-3);
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+}
+
+.figure-words p {
+  margin: 0;
+}
+
+.figure-diagnostics {
+  margin-top: var(--s-2);
+}
+
+.runtime-readouts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2) var(--s-5);
+  margin: var(--s-2) 0 var(--s-3);
+}
+
+.runtime-readouts > span {
+  display: grid;
+}
+
+.readout-label {
+  color: var(--ink-3);
+  font-size: var(--t-sm);
+}
+
+.observatory-footer,
+.app-colophon {
+  color: var(--ink-3);
+  font-size: var(--t-sm);
+}
+
+.observatory-footer {
+  margin-top: var(--s-6);
+  padding-top: var(--s-4);
+  border-top: var(--hair);
+}
+
+.observatory-footer p,
+.app-colophon p {
+  margin: 0;
+}
+
+.app-colophon {
+  margin-block: var(--s-1) var(--s-6);
+}

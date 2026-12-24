@@ -34,7 +34,7 @@ function traceSilhouette(args: BodyDrawArgs): void {
   ctx.ellipse(p.x, p.y, rxPx, ryPx, rotation, 0, Math.PI * 2);
 }
 
-/** Fills the body: a dark silhouette while it covers the star, otherwise its own colour. */
+/** Fills the body: a dark silhouette while it covers the star, otherwise an outlined grey disc. */
 export function drawBody(args: BodyDrawArgs): void {
   const { ctx, geometry, rStar } = args;
   const { x, y, z } = geometry.center;
@@ -44,6 +44,11 @@ export function drawBody(args: BodyDrawArgs): void {
   traceSilhouette(args);
   ctx.fillStyle = transitSilhouette ? PLATE_INK.sky : bodyColor(geometry.body);
   ctx.fill();
+  if (!transitSilhouette) {
+    ctx.strokeStyle = PLATE_INK.ink3;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
   ctx.restore();
 }
 
@@ -63,6 +68,6 @@ export function drawOcclusionHint(args: BodyDrawArgs): void {
 }
 
 function bodyColor(body: "planet" | "moon" | "star"): string {
-  if (body === "star") return "#f5b04c";
-  return body === "planet" ? "#4cc9f0" : "#b8c0cc";
+  if (body === "star") return PLATE_INK.star;
+  return body === "planet" ? PLATE_INK.line : PLATE_INK.ink3;
 }

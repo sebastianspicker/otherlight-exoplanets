@@ -1,7 +1,7 @@
 /**
  * Draws the O-C plot frame.
  */
-import { FIGURE_FONTS, figureInk } from "../render/canvas/figureInk";
+import { figureFont, figureInk, figureText } from "../render/canvas/figureInk";
 import type { OcBody, OcTrendMode, OcUnit } from "./ocPlotTypes";
 
 export type OcPlotPoint = {
@@ -77,7 +77,7 @@ export function drawOcPlotFrame(context: DrawOcPlotContext): void {
 }
 
 function ocPlotLayout(w: number, h: number): OcPlotLayout {
-  const m = { l: 46, r: 12, t: 14, b: 28 };
+  const m = { l: 12, r: 12, t: figureText(24), b: figureText(28) };
   return {
     w,
     h,
@@ -104,7 +104,7 @@ function noOcEventsText(context: DrawOcPlotContext): string {
 
 function drawNoOcEvents(ctx: CanvasRenderingContext2D, layout: OcPlotLayout, text: string): void {
   ctx.fillStyle = figureInk().ink3;
-  ctx.font = `italic 13px ${FIGURE_FONTS.serif}`;
+  ctx.font = figureFont(12);
   ctx.fillText(text, layout.x0 + 8, layout.m.t + 16);
 }
 
@@ -141,7 +141,7 @@ function ocPlotScales(layout: OcPlotLayout, bounds: OcPlotBounds): OcPlotScales 
 function drawFitOverlay(context: DrawFitOverlayContext): void {
   if (context.trendMode !== "fit" || !context.fit || context.pointsY.length < 2) return;
   context.ctx.save();
-  context.ctx.strokeStyle = figureInk().caution;
+  context.ctx.strokeStyle = figureInk().measured;
   context.ctx.lineWidth = 1;
   context.ctx.setLineDash([5, 4]);
   context.ctx.beginPath();
@@ -177,10 +177,11 @@ function drawOcPolyline(ctx: CanvasRenderingContext2D, pointsY: OcPlotPoint[], s
 }
 
 function drawOcMarkers(ctx: CanvasRenderingContext2D, pointsY: OcPlotPoint[], scales: OcPlotScales): void {
-  ctx.fillStyle = figureInk().traceB;
+  // The timing belongs to the accepted model, so it wears the colour of A.
+  ctx.fillStyle = figureInk().traceA;
   for (const p of pointsY) {
     ctx.beginPath();
-    ctx.arc(scales.sx(p.x), scales.sy(p.y), 2.6, 0, Math.PI * 2);
+    ctx.arc(scales.sx(p.x), scales.sy(p.y), 4, 0, Math.PI * 2);
     ctx.fill();
   }
 }
@@ -193,9 +194,9 @@ function drawOcLabels(
   trendMode: OcTrendMode,
 ): void {
   ctx.fillStyle = figureInk().ink2;
-  ctx.font = `11px ${FIGURE_FONTS.mono}`;
+  ctx.font = figureFont(12);
   const label = trendMode === "detrended" ? `detrended O-C [${unit}]` : `O-C [${unit}]`;
-  ctx.fillText(label, 8, layout.m.t + 10);
+  ctx.fillText(label, layout.x0, layout.m.t - 8);
   ctx.fillText(String(bounds.xMin.toFixed(0)), layout.x0, layout.h - 8);
   const xText = String(bounds.xMax.toFixed(0));
   ctx.fillText(xText, layout.x0 + layout.pw - ctx.measureText(xText).width, layout.h - 8);

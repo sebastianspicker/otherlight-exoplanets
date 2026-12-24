@@ -11,8 +11,7 @@ struct OtherlightApp: App {
   var body: some Scene {
     WindowGroup("Otherlight") {
       OtherlightWorkspace()
-        .tint(DeepField.accent)
-        .preferredColorScheme(.dark)
+        .themedScene()
     }
   }
 }

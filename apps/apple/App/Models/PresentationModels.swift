@@ -163,6 +163,8 @@ struct SeriesSnapshot: Sendable, Equatable {
   /// This remains separate from `oc`, which is an illustrative teaching proxy.
   let timingDiagnosticSteps: [EducationStep]
   let lightCurveDomain: LightCurveDomain
+  /// The planet's motion across the star, when the sky view can share the time axis.
+  let track: TransitTrack?
 }
 
 /// Maps the sky-point body identifiers of a scenario to their physical radii.
@@ -263,22 +265,106 @@ struct CalculationRequestBuilder: Sendable {
   }
 }
 
+/// Describes the planet's nearly even motion across the star, which lets the sky share the time axis.
+struct TransitTrack: Sendable, Equatable {
+  let centerSeconds: Double
+  let ingressSeconds: Double
+  let egressSeconds: Double
+  /// Sky speed at mid-transit in metres per second.
+  let speed: Double
+  /// Direction of motion at mid-transit, turned to the right for display.
+  let viewAngle: Double
+  /// Position along the motion at mid-transit, measured from the centre of the star.
+  let alongMetres: Double
+  /// Largest gap between the planet and its time on the axis from first to last contact.
+  let mismatchMetres: Double
+
+  /// Measures the motion from sky positions; nil when the planet does not move across the star.
+  init?(
+    centerSeconds: Double, ingressSeconds: Double, egressSeconds: Double,
+    position: (Double) throws -> Vector3
+  ) rethrows {
+    let probe = (egressSeconds - ingressSeconds) / 1_000
+    guard probe > 0 else { return nil }
+    let before = try position(centerSeconds - probe)
+    let after = try position(centerSeconds + probe)
+    let velocity = ((after.x - before.x) / (2 * probe), (after.y - before.y) / (2 * probe))
+    let speed = hypot(velocity.0, velocity.1)
+    let angle = atan2(velocity.1, velocity.0)
+    let along = { (point: Vector3) in point.x * cos(angle) + point.y * sin(angle) }
+    let alongCenter = along(try position(centerSeconds))
+    let mismatch = try [ingressSeconds, egressSeconds].map { time in
+      abs(along(try position(time)) - alongCenter - speed * (time - centerSeconds))
+    }.max()
+    guard speed > 0, speed.isFinite, let mismatch, mismatch.isFinite else { return nil }
+    self.centerSeconds = centerSeconds
+    self.ingressSeconds = ingressSeconds
+    self.egressSeconds = egressSeconds
+    self.speed = speed
+    viewAngle = angle
+    alongMetres = alongCenter
+    mismatchMetres = mismatch
+  }
+}
+
+/// Chooses the plotted and played time around one transit by the rule the Browser uses.
+struct TransitWindow: Sendable, Equatable {
+  let bounds: ClosedRange<Double>
+  let track: TransitTrack?
+
+  /// Shows a binary's whole orbit, or a transit wide enough to draw the star a quarter as wide as
+  /// the plot. Without a transit the window is a fixed part of the orbit.
+  init(scenario: EducationScenarioV4, centerSeconds: Double) {
+    if let period = scenario.detachedBinary?.relativeOrbit.periodSeconds {
+      // Part of the orbit before mid-eclipse, so that the first eclipse is whole as well.
+      let start = centerSeconds - 0.15 * period
+      bounds = start...(start + max(period, 1))
+      track = nil
+      return
+    }
+    let resolved = try? Self.transit(of: scenario, near: centerSeconds)
+    track = resolved?.track
+    let half = resolved?.halfSpanSeconds ?? scenario.planet.orbit.periodSeconds * 0.09
+    bounds = (centerSeconds - half)...(centerSeconds + half)
+  }
+
+  /// Solves the contacts and the motion between them with a few engine steps.
+  private static func transit(
+    of scenario: EducationScenarioV4, near centerSeconds: Double
+  ) throws -> (track: TransitTrack, halfSpanSeconds: Double)? {
+    var engine = try SimulationEngine(scenario: scenario)
+    let timing = try engine.step(at: centerSeconds).transitTiming
+    guard let ingress = timing.planetIngressSec, let egress = timing.planetEgressSec,
+      let track = try TransitTrack(
+        centerSeconds: centerSeconds, ingressSeconds: ingress, egressSeconds: egress,
+        position: { time in
+          let points = try engine.step(at: time).skyPoints
+          return points.first { $0.body == "planet" }?.position ?? .init(x: 0, y: 0, z: 0)
+        })
+    else { return nil }
+    let contacts = [ingress, egress, timing.moonIngressSec, timing.moonEgressSec].compactMap { $0 }
+    let extent = contacts.map { abs($0 - centerSeconds) }.max() ?? 0
+    let half = max(
+      1.3 * (egress - ingress), 4 * scenario.star.radiusMetres / track.speed, 1.1 * extent)
+    return half.isFinite ? (track, half) : nil
+  }
+}
+
 /// Constrains playback to a transit-centered interval and a safe elapsed-time budget.
 struct PlaybackClockPolicy: Sendable {
   static let interval = Duration.nanoseconds(16_666_667)
   static let maximumElapsedSeconds = 0.25
 
+  /// Seconds in which normal speed plays the whole window, however long the orbit is.
+  static let windowPlaySeconds = 12.0
+
   let bounds: ClosedRange<Double>
-  let periodSeconds: Double
   let centerSeconds: Double
 
-  /// Derives a stable transit window from the scenario's orbital period.
+  /// Plays exactly the window that the light curve plots.
   init(scenario: EducationScenarioV4) {
-    let center = Self.transitFocus(for: scenario)
-    centerSeconds = center
-    let halfSpan = scenario.planet.orbit.periodSeconds * 0.09
-    bounds = (center - halfSpan)...(center + halfSpan)
-    periodSeconds = scenario.planet.orbit.periodSeconds
+    centerSeconds = Self.transitFocus(for: scenario)
+    bounds = TransitWindow(scenario: scenario, centerSeconds: centerSeconds).bounds
   }
 
   /// Returns the engine's estimated transit centre used to center plots and playback.
@@ -294,7 +380,7 @@ struct PlaybackClockPolicy: Sendable {
     let elapsed = min(max(elapsedSeconds, 0), Self.maximumElapsedSeconds)
     let width = bounds.upperBound - bounds.lowerBound
     guard width > 0 else { return bounds.lowerBound }
-    let advanced = timeSeconds + elapsed * speed.rawValue * periodSeconds / 16
+    let advanced = timeSeconds + elapsed * speed.rawValue * width / Self.windowPlaySeconds
     let remainder = (advanced - bounds.lowerBound).truncatingRemainder(dividingBy: width)
     return bounds.lowerBound + (remainder >= 0 ? remainder : remainder + width)
   }

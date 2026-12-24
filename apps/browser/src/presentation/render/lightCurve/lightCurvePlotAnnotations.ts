@@ -1,16 +1,8 @@
 /**
- * Annotation and overlay rendering helpers for the light-curve plot.
- *
- * Exports:
- *  - `collectOverlayRange`: computes the flux extent of visible overlay series.
- *  - `drawOverlaySeries`: renders a single overlay series onto the plot.
- *  - `drawWindowOverlays`: renders shaded time-window overlays (e.g. transit windows).
- *  - `drawMarkers`: renders labelled vertical timing markers.
- *  - `drawLegend`: renders the overlay series legend and badge row.
- *  - `drawComparisonInset`: renders the small comparison-model inset panel.
+ * Annotations of the light-curve plot: shaded time windows, badges and the legend.
  */
 
-import { FIGURE_FONTS, figureInk, inkFor } from "../canvas/figureInk";
+import { figureFont, figureInk, figureText, inkFor } from "../canvas/figureInk";
 import type {
   LightCurveBadge,
   LightCurveOverlaySeries,
@@ -120,7 +112,7 @@ function drawWindowOverlayLabel(
 ): void {
   ctx.fillStyle = figureInk().ink2;
   ctx.globalAlpha = 1;
-  ctx.font = `11px ${FIGURE_FONTS.mono}`;
+  ctx.font = figureFont(12);
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
   ctx.fillText(label, x0 + (x1 - x0) * 0.5, marginTop + 4);
@@ -128,10 +120,10 @@ function drawWindowOverlayLabel(
 
 export type PlacedBadge = LightCurveBadge & { x: number; y: number; width: number };
 
-export const BADGE_ROW_HEIGHT = 14;
+export const badgeRowHeight = (): number => figureText(16);
 const BADGES_LEFT = 62;
 /** Below the figure title. */
-const BADGES_TOP = 24;
+const BADGES_TOP = 26;
 
 /** Wraps the badges into rows; the plot reserves the height they need. */
 export function layoutBadges(
@@ -139,14 +131,14 @@ export function layoutBadges(
   badges: LightCurveBadge[],
   w: number,
 ): PlacedBadge[] {
-  ctx.font = `11px ${FIGURE_FONTS.mono}`;
+  ctx.font = figureFont(12);
   let x = BADGES_LEFT;
-  let y = BADGES_TOP;
+  let y = figureText(BADGES_TOP);
   return badges.map((badge) => {
     const width = ctx.measureText(badge.label).width + 18;
     if (x > BADGES_LEFT && x + width > w - 12) {
       x = BADGES_LEFT;
-      y += BADGE_ROW_HEIGHT;
+      y += badgeRowHeight();
     }
     const placed = { ...badge, x, y, width };
     x += width + 6;
@@ -157,10 +149,10 @@ export function layoutBadges(
 const legendSeriesOf = (overlaySeries: LightCurveOverlaySeries[]): LightCurveOverlaySeries[] =>
   overlaySeries.filter((series) => series.includeInLegend !== false);
 
-/** The A/B radius comparison puts its two legend entries above the frame, beside the title. */
+/** The A/B radius comparison puts its legend entries above the frame, beside the title. */
 export function hasRadiusLegend(overlaySeries: LightCurveOverlaySeries[]): boolean {
   const legendSeries = legendSeriesOf(overlaySeries);
-  return legendSeries.length === 2 && legendSeries[0].id === "radius-a";
+  return legendSeries[0]?.id === "radius-a";
 }
 
 export function drawLegend(args: {
@@ -176,11 +168,11 @@ export function drawLegend(args: {
   for (const badge of badges) {
     ctx.save();
     ctx.fillStyle = ink.chip;
-    ctx.fillRect(badge.x, badge.y, badge.width, 12);
+    ctx.fillRect(badge.x, badge.y, badge.width, figureText(14));
     ctx.fillStyle = inkFor(badge.color, "figure");
-    ctx.fillRect(badge.x + 3, badge.y + 3, 6, 6);
+    ctx.fillRect(badge.x + 3, badge.y + figureText(7) - 3, 6, 6);
     ctx.fillStyle = ink.ink2;
-    ctx.font = `11px ${FIGURE_FONTS.mono}`;
+    ctx.font = figureFont(12);
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
     ctx.fillText(badge.label, badge.x + 12, badge.y + 1);
@@ -189,31 +181,32 @@ export function drawLegend(args: {
 
   const legendSeries = legendSeriesOf(overlaySeries);
   const radiusLegend = hasRadiusLegend(overlaySeries);
-  let legendY = radiusLegend ? marginTop - 20 : marginTop + 4;
+  const row = figureText(14);
+  let legendY = radiusLegend ? marginTop - figureText(22) : marginTop + 4;
   let legendRight = w - 16;
   for (const series of radiusLegend ? [...legendSeries].reverse() : legendSeries) {
     const text = series.label;
-    ctx.font = `11px ${FIGURE_FONTS.mono}`;
-    const width = ctx.measureText(text).width + 26;
+    ctx.font = figureFont(12);
+    const width = ctx.measureText(text).width + 34;
     const x = legendRight - width;
     ctx.save();
     ctx.fillStyle = ink.chip;
-    ctx.fillRect(x, legendY, width, 12);
+    ctx.fillRect(x, legendY, width, row);
     ctx.strokeStyle = inkFor(series.color, "figure");
     ctx.lineWidth = series.style === "dashed" ? 1.5 : 2;
     if (series.style === "dashed") ctx.setLineDash([7, 4]);
     else if (series.style === "dotted") ctx.setLineDash([2, 5]);
     ctx.beginPath();
-    ctx.moveTo(x + 2, legendY + 6);
-    ctx.lineTo(x + 18, legendY + 6);
+    ctx.moveTo(x + 2, legendY + row / 2);
+    ctx.lineTo(x + 25, legendY + row / 2);
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.fillStyle = ink.ink;
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
-    ctx.fillText(text, x + 23, legendY + 1);
+    ctx.fillText(text, x + 31, legendY + 1);
     ctx.restore();
     if (radiusLegend) legendRight = x - 16;
-    else legendY += 14;
+    else legendY += row + 2;
   }
 }

@@ -94,6 +94,9 @@ export type StarDiskRenderOptions = {
    */
   outlineStyle?: { strokeStyle?: string; lineWidth?: number };
 
+  /** Turn of the sky view [rad], which the patches follow. */
+  viewAngle?: number;
+
   /**
    * Visualize brightness patches (spots/faculae) if configured in params.star.photometry.
    */
@@ -273,6 +276,7 @@ function drawStarDiskPatches(
     starRadius: state.rStar,
     patchStrength: starDiskOptionDefault(opts.patchStrength, 0.65),
     patches,
+    viewAngle: opts.viewAngle,
   });
 }
 

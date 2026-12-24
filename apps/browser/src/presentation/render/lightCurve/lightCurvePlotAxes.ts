@@ -1,13 +1,9 @@
 /**
- * Axis and tick rendering for the light-curve plot.
- *
- * Exports:
- *  - `TimeScaleInfo`: shared layout descriptor used by axes and annotations.
- *  - `xOfTime`: converts a time value to a canvas x-coordinate.
- *  - `drawAxes`: draws the framed figure, inward ticks, faint flux rules and labels.
+ * Axis and tick rendering for the light-curve plot: the frame, inward ticks, flux lines and labels,
+ * and the time scale the other drawing steps share.
  */
 
-import { FIGURE_FONTS, figureInk } from "../canvas/figureInk";
+import { figureFont, figureInk } from "../canvas/figureInk";
 import { computeTickValues, formatTickValues } from "./lightCurvePlotSeries";
 
 /** Inward tick length in CSS pixels. */
@@ -37,20 +33,27 @@ export function isFiniteTimedFlux(
   return !timeDomain || (sample.t >= timeDomain.tMin && sample.t <= timeDomain.tMax);
 }
 
-const TICK_FONT = `11px ${FIGURE_FONTS.mono}`;
-/** Room for the rotated axis title: its half height, its distance from the edge and a gap. */
-const Y_TITLE_ROOM = 24;
+/** Counts time from mid-transit in hours; without an origin the axis shows plain time in a unit that fits. */
+function timeUnit(
+  originSec: number | undefined,
+  spanSec: number,
+): { origin: number; seconds: number; title: string } {
+  if (originSec !== undefined) return { origin: originSec, seconds: 3600, title: "Hours from mid-transit" };
+  return spanSec >= 2 * 86_400
+    ? { origin: 0, seconds: 86_400, title: "Time (days)" }
+    : { origin: 0, seconds: 1, title: "Time (s)" };
+}
 
 const fluxTicks = (lo: number, hi: number, plotH: number): number[] =>
   computeTickValues(lo, hi, Math.min(6, Math.floor(plotH / 36)));
 
-/** The left margin that keeps the widest flux label clear of the axis title. */
+/** The left margin that holds the widest flux label. */
 export function fluxAxisWidth(ctx: CanvasRenderingContext2D, lo: number, hi: number, plotH: number): number {
   const ticks = fluxTicks(lo, hi, plotH);
   if (ticks.length === 0) return 0;
-  ctx.font = TICK_FONT;
+  ctx.font = figureFont(12);
   const widest = Math.max(...formatTickValues(ticks, hi - lo).map((label) => ctx.measureText(label).width));
-  return Math.ceil(Y_TITLE_ROOM + widest + 6);
+  return Math.ceil(widest + 14);
 }
 
 export function drawAxes(args: {
@@ -65,11 +68,13 @@ export function drawAxes(args: {
   plotW: number;
   plotH: number;
   h: number;
+  /** Mid-transit when the axis counts from it. */
+  timeOriginSec?: number;
 }): void {
   const { ctx, lo, hi, yRange, yOf, timeInfo, marginLeft, marginTop, plotW, plotH, h } = args;
   const ink = figureInk();
 
-  // Journal figure: a closed frame with inward ticks on all four sides.
+  // A closed frame with inward ticks on all four sides, as in a published figure.
   ctx.strokeStyle = ink.frame;
   ctx.lineWidth = 1;
   ctx.setLineDash([]);
@@ -77,7 +82,7 @@ export function drawAxes(args: {
 
   const yTicks = fluxTicks(lo, hi, plotH);
   const yLabels = formatTickValues(yTicks, yRange);
-  ctx.font = TICK_FONT;
+  ctx.font = figureFont(12);
   ctx.textAlign = "right";
   ctx.textBaseline = "middle";
 
@@ -92,7 +97,7 @@ export function drawAxes(args: {
     ctx.stroke();
 
     ctx.beginPath();
-    ctx.strokeStyle = ink.tick;
+    ctx.strokeStyle = ink.frame;
     ctx.moveTo(marginLeft, yPos);
     ctx.lineTo(marginLeft + TICK, yPos);
     ctx.moveTo(marginLeft + plotW - TICK, yPos);
@@ -103,20 +108,23 @@ export function drawAxes(args: {
     ctx.fillText(yLabels[index]!, marginLeft - 6, yPos);
   }
 
+  const unit = timeUnit(args.timeOriginSec, timeInfo.tMax - timeInfo.tMin);
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
   if (timeInfo.haveTime) {
-    const xTicks = computeTickValues(timeInfo.tMin, timeInfo.tMax, Math.min(8, Math.floor(plotW / 95)));
-    const tickSpan = Math.max(1e-12, timeInfo.tMax - timeInfo.tMin);
+    const inUnits = (tSec: number): number => (tSec - unit.origin) / unit.seconds;
+    const first = inUnits(timeInfo.tMin);
+    const xTicks = computeTickValues(first, inUnits(timeInfo.tMax), Math.min(8, Math.floor(plotW / 95)));
+    const tickSpan = Math.max(1e-12, inUnits(timeInfo.tMax) - first);
     const tickScale = plotW / tickSpan;
-    const tickOffset = marginLeft - timeInfo.tMin * tickScale;
+    const tickOffset = marginLeft - first * tickScale;
     const xLabels = formatTickValues(xTicks, tickSpan);
     for (const [index, tickVal] of xTicks.entries()) {
       const xPos = Math.round(tickOffset + tickVal * tickScale) + 0.5;
       if (xPos < marginLeft + 2 || xPos > marginLeft + plotW - 2) continue;
 
       ctx.beginPath();
-      ctx.strokeStyle = ink.tick;
+      ctx.strokeStyle = ink.frame;
       ctx.moveTo(xPos, marginTop + plotH);
       ctx.lineTo(xPos, marginTop + plotH - TICK);
       ctx.moveTo(xPos, marginTop);
@@ -128,25 +136,11 @@ export function drawAxes(args: {
     }
   }
 
-  ctx.save();
-  ctx.fillStyle = ink.ink;
-  ctx.font = `italic 14px ${FIGURE_FONTS.serif}`;
-  ctx.translate(13, marginTop + plotH * 0.5);
-  ctx.rotate(-Math.PI / 2);
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText("F / F\u2080", 0, 0);
-  ctx.restore();
-
   if (timeInfo.haveTime) {
-    ctx.fillStyle = ink.ink;
-    ctx.font = `italic 14px ${FIGURE_FONTS.serif}`;
-    ctx.textAlign = "right";
+    ctx.fillStyle = ink.ink2;
+    ctx.font = figureFont(12);
+    ctx.textAlign = "center";
     ctx.textBaseline = "bottom";
-    const cx = marginLeft + plotW * 0.5;
-    ctx.fillText("t", cx - 1, h - 1);
-    ctx.font = `14px ${FIGURE_FONTS.serif}`;
-    ctx.textAlign = "left";
-    ctx.fillText(" [s]", cx, h - 1);
+    ctx.fillText(unit.title, marginLeft + plotW * 0.5, h - 1);
   }
 }

@@ -48,7 +48,14 @@ function wireTimeSpeedControls(refs: UiRefs, listenerOptions: ListenerOptions): 
   const syncTimeSpeed = () => void readTimeSpeed(refs.timeSpeed, refs.timeSpeedVal, refs.timeSpeedMultiplier);
   refs.timeSpeed.addEventListener("input", syncTimeSpeed, listenerOptions);
   refs.timeSpeedMultiplier.value = "1";
-  refs.timeSpeedMultiplier.addEventListener("change", syncTimeSpeed, listenerOptions);
+  refs.timeSpeedMultiplier.addEventListener(
+    "change",
+    () => {
+      refs.timeSpeedMultiplier.dataset.chosen = "";
+      syncTimeSpeed();
+    },
+    listenerOptions,
+  );
   syncTimeSpeed();
 }
 
@@ -61,11 +68,17 @@ function plotTrackingModeValue(value: string): "fixed" | "dynamic" | "live" {
 function wirePlotTrackingMode(refs: UiRefs, plot: LightCurvePlot, listenerOptions: ListenerOptions): void {
   const control = refs.plotTrackingMode;
   if (control) {
-    control.value = "dynamic";
+    control.value = "fixed";
     control.addEventListener(
       "change",
       () => {
         plot.setOptions({ trackingMode: plotTrackingModeValue(control.value) });
+        // The boost was offered for the computed window; the other modes play at the plain speed.
+        const boost = refs.timeSpeedMultiplier;
+        if (control.value !== "fixed" && boost?.dataset.chosen === undefined) {
+          boost.value = "1";
+          readTimeSpeed(refs.timeSpeed, refs.timeSpeedVal, boost);
+        }
       },
       listenerOptions,
     );

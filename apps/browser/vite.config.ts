@@ -18,7 +18,7 @@ const BASE_SECURITY_HEADERS = {
 };
 const browserRoot = fileURLToPath(new URL(".", import.meta.url));
 const repositoryRoot = resolve(browserRoot, "../..");
-const FONT_DIRECTORY = resolve(browserRoot, "src/presentation/styles/deep-field/fonts");
+const FONT_DIRECTORY = resolve(browserRoot, "src/presentation/styles/fonts");
 const COMMIT_PATTERN = /^[0-9a-f]{7,40}$/;
 const VERSION_PATTERN = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 

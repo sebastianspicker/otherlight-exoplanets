@@ -8,7 +8,7 @@
 // - Keep conventions consistent with core/types.ts and render/canvas2d.ts:
 //   observer.dir points from star to observer; larger sky.z means closer to observer. [file:100][file:119]
 
-import { FIGURE_FONTS } from "../canvas/figureInk";
+import { PLATE_INK, figureFont } from "../canvas/figureInk";
 import type { Vec3 } from "../../../domain/orbits/vec3";
 import { vIsFinite, vNormalizeOrThrow } from "../../../domain/orbits/vec3";
 import type { SizeInfo } from "../canvas/canvasUtil";
@@ -53,13 +53,13 @@ export type DebugOverlayData = {
 type DebugLineWriter = (s: string) => void;
 
 const DEFAULT_THEME: OverlayTheme = {
-  textColor: "rgba(223,228,238,0.82)",
-  panelFill: "rgba(3,5,10,0.72)",
-  panelStroke: "rgba(160,176,214,0.22)",
-  accent: "rgba(138,180,255,0.95)",
-  warn: "rgba(255,143,134,0.95)",
-  font: `12px ${FIGURE_FONTS.mono}`,
-  fontSmall: `11px ${FIGURE_FONTS.mono}`,
+  textColor: PLATE_INK.ink,
+  panelFill: "rgba(0,0,0,0.78)",
+  panelStroke: PLATE_INK.line,
+  accent: PLATE_INK.ink,
+  warn: PLATE_INK.ink3,
+  font: figureFont(12),
+  fontSmall: figureFont(12),
 };
 
 export function defaultDebugOverlayToggles(): RequiredDebugOverlayToggles {

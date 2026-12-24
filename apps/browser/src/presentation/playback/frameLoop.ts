@@ -4,6 +4,7 @@
 import { ChromaticOverlay } from "./chromaticOverlay";
 import type { UiRefs } from "../shell/refs";
 import { setRunningState } from "./actions";
+import { readPlotTrackingMode } from "../scenario/inputs";
 import { frameForContext } from "./frameLoopFrame";
 import { resetSimTimeAndLCForContext, seekToTimeForContext } from "./frameLoopResetSeek";
 import { sampleFluxForPlotForContext } from "./frameLoopSampleFlux";
@@ -107,6 +108,25 @@ export function createFrameLoopController(deps: FrameLoopDeps): FrameLoopControl
     }
   }
 
+  function play(): void {
+    const window = state.computedWindow;
+    const inSimulation = window && !deps.isLabActive?.();
+    if (inSimulation && readPlotTrackingMode(refs.plotTrackingMode) === "fixed") {
+      if (state.t < window.startSec || state.t >= window.endSec) state.t = window.startSec;
+    }
+    setRunning(true);
+  }
+
+  function scrubTo(tSec: number): void {
+    if (!Number.isFinite(tSec)) return;
+    if (state.running) setRunning(false);
+    // The last moment of a window is the first of the next one, which would replace the plot.
+    const window = state.computedWindow;
+    const last = window ? window.endSec - 1e-4 * (window.endSec - window.startSec) : tSec;
+    state.t = Math.min(tSec, last);
+    requestFrame();
+  }
+
   const sampleFluxForPlot: SampleFluxForPlot = (
     simulation,
     params,
@@ -164,6 +184,8 @@ export function createFrameLoopController(deps: FrameLoopDeps): FrameLoopControl
     start: requestFrame,
     dispose: disposeController,
     setRunning,
+    play,
+    scrubTo,
     resetSimTimeAndLC,
     seekToTime,
     invalidate: requestFrame,

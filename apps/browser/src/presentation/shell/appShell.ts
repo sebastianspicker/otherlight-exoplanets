@@ -3,13 +3,9 @@
  */
 import { renderHeaderTemplate, renderWorkspaceActions } from "./templates/header";
 import { renderCommandStrip } from "./templates/commandStrip";
-import { renderSidebarTemplate } from "./templates/sidebar";
-import { renderVisualizationTemplate } from "../playback/templates/visualization";
-import {
-  renderObservatoryHeading,
-  renderRadiusRelationship,
-  renderObservatoryFooter,
-} from "../observatory/templates/observatory";
+import { renderModelTools, renderSidebarTemplate } from "./templates/sidebar";
+import { renderFigureNotes, renderVisualizationTemplate } from "../playback/templates/visualization";
+import { renderObservatoryHeading, renderObservatoryFooter } from "../observatory/templates/observatory";
 import { renderFieldGuide } from "../observatory/templates/fieldGuide";
 import { renderScientificWorkspace } from "../science/templates/scientificWorkspace";
 import { buildIdentity } from "../../application/deployment";
@@ -39,8 +35,9 @@ function appShellInnerHtml(baseUrl = import.meta.env.BASE_URL): string {
               ${renderVisualizationTemplate()}
             </div>
             ${renderSidebarTemplate()}
-            ${renderRadiusRelationship()}
+            ${renderFigureNotes()}
           </div>
+          ${renderModelTools()}
           ${renderCommandStrip()}
           ${renderFieldGuide()}
           ${renderObservatoryFooter()}

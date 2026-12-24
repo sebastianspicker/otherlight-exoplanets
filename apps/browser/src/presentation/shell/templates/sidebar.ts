@@ -1,7 +1,7 @@
 /**
- * Renders the sidebar template.
+ * Renders the side column and the model tools.
  */
-import { renderRadiusComparison } from "../../observatory/templates/observatory";
+import { renderRadiusComparison, renderRadiusRelationship } from "../../observatory/templates/observatory";
 import { renderDidacticSection } from "../../labs/templates/sidebarDidactics";
 import { renderParametersTemplate } from "../../scenario/templates/parameters";
 import { renderOcSection, renderPlotControls } from "../../playback/templates/sidebarRuntime";
@@ -9,15 +9,22 @@ import { renderOcSection, renderPlotControls } from "../../playback/templates/si
 export function renderSidebarTemplate(): string {
   return [
     `
-    <aside id="modelControls" class="sidebar" aria-label="Model and workspace controls" tabindex="-1">
+    <aside id="modelControls" class="sidebar" aria-label="Lesson and planet comparison" tabindex="-1">
       `,
-    renderRadiusComparison(),
-    `
-      <div class="sidebar-primary" id="experimentTools">
-        `,
     renderDidacticSection(),
+    renderRadiusComparison(),
+    renderRadiusRelationship(),
     `
-        <div class="observatory-model-tools">
+    </aside>
+  `,
+  ].join("");
+}
+
+/** Parameters, display settings and history, below the figures. */
+export function renderModelTools(): string {
+  return [
+    `
+        <section class="model-toolbox" id="experimentTools" aria-label="Model tools">
         <details class="model-tools" id="modelTools"><summary>System parameters &amp; quick controls</summary>
         `,
     renderParametersTemplate(),
@@ -31,8 +38,7 @@ export function renderSidebarTemplate(): string {
     `
         </section>
         <section class="panel model-boundary" data-product-mode="simulation" aria-labelledby="modelBoundaryTitle">
-          <p class="eyebrow">Educational model</p>
-          <h2 id="modelBoundaryTitle">Interactive V4 preview</h2>
+          <h2 id="modelBoundaryTitle">Limits of the V4 teaching model</h2>
           <p class="help">Designed for learning and exploration. Scientific execution remains a separate, explicit workspace.</p>
           <a href="https://github.com/sebastianspicker/otherlight-exoplanets/blob/main/docs/physics/model-status.md">
             View model limits
@@ -42,9 +48,7 @@ export function renderSidebarTemplate(): string {
     renderOcSection(),
     `</div>
         </details>
-        </div>
-      </div>
-    </aside>
+        </section>
   `,
   ].join("");
 }

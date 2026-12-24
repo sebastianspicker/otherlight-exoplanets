@@ -8,6 +8,8 @@ export type LightCurvePlotOptions = {
   showUnityBaseline?: boolean;
   title?: string;
   trackingMode?: "fixed" | "dynamic" | "live";
+  /** The plotted samples are the computed curve of model A, so an A/B comparison need not draw it twice. */
+  showsModelA?: boolean;
   /** Samples the live view shows; a time window would hold very different counts at each speed. */
   liveWindowSamples?: number;
 };

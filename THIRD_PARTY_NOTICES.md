@@ -16,7 +16,7 @@ source terms before refreshing that dataset.
 ## Fonts
 
 The Browser self-hosts three typefaces as subset, variable WOFF2 files under
-`apps/browser/src/presentation/styles/deep-field/fonts/`, each under the
+`apps/browser/src/presentation/styles/fonts/`, each under the
 [SIL Open Font License 1.1](https://openfontlicense.org). Each license text is
 kept beside its font file.
 
@@ -28,7 +28,9 @@ kept beside its font file.
 
 The files were subset to Latin, Greek, general punctuation, arrows and the
 mathematical symbols used in the interface; the variable weight axis is
-retained.
+retained. The screenshot tour is published with a copy of Atkinson Hyperlegible
+Next and its license. The letters of the wordmark in
+`apps/browser/public/brand/` are outlines of the same typeface.
 
 ## SciPy
 

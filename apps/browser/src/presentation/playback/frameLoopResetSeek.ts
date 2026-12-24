@@ -14,6 +14,7 @@ import {
   readCurrentPlotModes,
   rebuildFixedPlotSafely,
   recordDynamicPlotSample,
+  reportStep,
   resetDynamicPlotIfTrackingChanged,
   setRuntimeStatusWarning,
   setWarningText,
@@ -45,6 +46,8 @@ const resetTimelineState = (ctx: FrameLoopContext): void => {
   ctx.setRunning(false);
   clearNoiseErrorLogged();
   state.t = 0;
+  // The window belongs to the model that computed it.
+  state.computedWindow = undefined;
   state.lastValidFrame = null;
   renderer.invalidateSceneScale();
   state.lastPlottedT = Number.NaN;
@@ -158,7 +161,7 @@ export function resetSimTimeAndLCForContext(
   setText(ctx.refs.fluxVal, fluxDisplay0.toFixed(6));
   ctx.state.lastFluxForPlot = fluxDisplay0;
   // Treat reset as a meaningful sample so a paused lab starts with an active phase.
-  ctx.onSampleStep(step0, 0);
+  reportStep(ctx, step0);
 }
 
 const prepareSeek = (ctx: FrameLoopContext, targetSec: number, resetNoise: boolean): void => {
@@ -256,5 +259,5 @@ export function seekToTimeForContext(
   }
 
   drawStepAndReadouts(ctx, params, step, plotMode, ctx.state.lastFluxForPlot);
-  ctx.onSampleStep(step, ctx.state.t);
+  reportStep(ctx, step);
 }

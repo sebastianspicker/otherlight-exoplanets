@@ -26,13 +26,15 @@
     }
   }
 
-  /// Adds the Workspace and Simulation menus, enabled while a view publishes its actions.
+  /// Adds the projector view and the Workspace and Simulation menus, enabled while a view publishes
+  /// its actions.
   struct WorkspaceCommands: Commands {
     @FocusedValue(\.workspaceActions) private var actions
 
-    /// Builds both menus and removes the unused New Window item.
+    /// Builds the menus and removes the unused New Window item.
     var body: some Commands {
       CommandGroup(replacing: .newItem) {}
+      CommandGroup(after: .toolbar) { ProjectorToggle() }
       CommandMenu("Workspace") {
         button("Open Workspace…", key: "o") { $0.openWorkspace() }
         button("Save Workspace…", key: "s") { $0.saveWorkspace() }

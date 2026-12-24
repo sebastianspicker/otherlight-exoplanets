@@ -1,0 +1,208 @@
+/* The Scientific workspace: what can run, what was validated, and where a result came from. */
+
+.scientific-workspace {
+  display: grid;
+  gap: var(--s-6);
+  padding-block: var(--s-5) var(--s-6);
+}
+
+.scientific-workspace__header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--side-w);
+  align-items: start;
+  gap: var(--s-4) var(--s-6);
+}
+
+.scientific-workspace__header h2 {
+  font-size: var(--t-xl);
+}
+
+.scientific-workspace__intro p {
+  max-width: 74ch;
+  margin: var(--s-2) 0 0;
+  color: var(--ink-2);
+}
+
+.scientific-workspace__status {
+  display: grid;
+  gap: var(--s-1);
+  padding: var(--s-3) var(--s-4);
+  border: var(--hair-strong);
+}
+
+#scienceCapabilityStatus {
+  font-size: var(--t-md);
+  line-height: 1.25;
+}
+
+.scientific-workspace__endpoint {
+  overflow-wrap: anywhere;
+  color: var(--ink-2);
+}
+
+.scientific-workspace__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-6);
+}
+
+.scientific-panel {
+  display: grid;
+  align-content: start;
+  gap: var(--s-3);
+  min-width: 0;
+  padding-top: var(--s-3);
+  border-top: 2px solid var(--ink);
+}
+
+.scientific-panel__heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-1) var(--s-4);
+}
+
+.panel-note {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--t-sm);
+}
+
+.science-run-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s-3);
+}
+
+.science-field {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
+.science-field input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+}
+
+.science-run-actions,
+.science-artifact-row {
+  margin: 0;
+}
+
+.science-run-status {
+  padding: var(--s-2) var(--s-3);
+  border: var(--hair-strong);
+  color: var(--ink);
+}
+
+.science-scope-list {
+  margin: 0;
+}
+
+.science-scope-list > div {
+  display: grid;
+  grid-template-columns: minmax(120px, 0.45fr) 1fr;
+  gap: var(--s-3);
+  padding: var(--s-2) 0;
+  border-bottom: var(--hair);
+}
+
+.science-scope-list dt {
+  color: var(--ink-3);
+}
+
+.science-scope-list dd {
+  margin: 0;
+}
+
+.scientific-panel__footnote {
+  max-width: 74ch;
+}
+
+.science-dataset-import,
+.science-dataset-listing,
+.science-dataset-metadata {
+  display: grid;
+  gap: var(--s-2);
+}
+
+.science-dataset-import > label,
+.science-dataset-listing h4,
+.science-dataset-metadata h4 {
+  font-size: var(--t-base);
+  font-weight: 700;
+}
+
+.science-dataset-list {
+  margin: 0;
+  padding: 0;
+  border-top: var(--hair);
+  list-style: none;
+}
+
+.science-dataset-item,
+.science-dataset-empty {
+  padding: var(--s-3) 0;
+  border-bottom: var(--hair);
+}
+
+.science-dataset-item {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: var(--s-3);
+}
+
+.science-dataset-item__details {
+  display: grid;
+  min-width: 0;
+}
+
+.science-dataset-item__details span {
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+  font-size: var(--t-sm);
+  overflow-wrap: anywhere;
+}
+
+.science-dataset-item__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+.science-result {
+  max-height: 420px;
+  margin: 0;
+  padding: var(--s-3) var(--s-4);
+  overflow: auto;
+  border: var(--hair);
+  background: var(--well);
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+  white-space: pre-wrap;
+}
+
+.science-artifact-row:has(a[hidden]) {
+  display: none;
+}
+
+.science-artifact-link {
+  font-weight: 700;
+}
+
+/* A replay is never a run: the dashed frame repeats its dashed mark. */
+.science-contract-replay {
+  display: grid;
+  gap: var(--s-2);
+  padding: var(--s-4);
+  border: 2px dashed var(--line-strong);
+}
+
+.science-contract-replay > p {
+  margin: 0;
+}

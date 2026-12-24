@@ -31,7 +31,7 @@ export function fixedPreviewKey(
   params: BrowserScenarioDraft,
   plotMode: string,
   state: FixedPreviewState,
-  clampSmearedFlux = false,
+  shown: { clampSmearedFlux?: boolean; showComponents?: boolean } = {},
 ): FixedPreviewKey {
   return {
     runtime,
@@ -42,7 +42,8 @@ export function fixedPreviewKey(
       state.displayFluxScale,
       params.star.photometry,
       state.noise.noiseSeed,
-      clampSmearedFlux,
+      shown.clampSmearedFlux ?? false,
+      shown.showComponents ?? false,
     ]),
   };
 }

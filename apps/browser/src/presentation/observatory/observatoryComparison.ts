@@ -5,7 +5,23 @@ import { compareScenariosAtTime, interpretDidacticComparison } from "../../domai
 import { toPreviewScenarioV4 } from "../../application/browserScenarioAdapter";
 import { createSimulationV4, sampleFluxComponents } from "../../domain/simulation/v4";
 import { displayFluxValueForConfig } from "../../domain/simulation/v4/binaryBaseline";
+import { transitHalfWindowSec, type PlotWindow } from "../playback/transitWindow";
+import type {
+  LightCurveOverlayPoint,
+  LightCurveOverlaySeries,
+} from "../render/lightCurve/lightCurvePlotTypes";
 import type { BrowserScenarioDraft } from "../../domain/model/types";
+
+/** Wide enough for the larger planet; without a transit, an hour on each side. */
+function comparisonWindow(params: BrowserScenarioDraft, radiusKm: number, timeSec: number): PlotWindow {
+  const halves = [params, withPlanetRadius(params, radiusKm)].map(
+    (draft) =>
+      transitHalfWindowSec(params.star.r, createSimulationV4(toPreviewScenarioV4(draft)).step(timeSec)) ??
+      3600,
+  );
+  const half = Math.max(...halves);
+  return { startSec: timeSec - half, endSec: timeSec + half };
+}
 
 export function readComparisonRadiusKm(text: string, minKm: number, maxKm: number): number {
   const radius = Number(text);
@@ -17,32 +33,67 @@ export function readComparisonRadiusKm(text: string, minKm: number, maxKm: numbe
   return radius;
 }
 
-export function prepareRadiusComparison(params: BrowserScenarioDraft, radiusKm: number, timeSec: number) {
+const CURVE_SAMPLES = 256;
+
+const withPlanetRadius = (params: BrowserScenarioDraft, radiusKm: number): BrowserScenarioDraft => {
   const alternate = cloneParams(params);
   setPlanetRadius(alternate, radiusKm * 1000);
+  return alternate;
+};
+
+/** The computed Education light curve of one model across the plotted window. */
+export function sampleModelCurve(params: BrowserScenarioDraft, window: PlotWindow): LightCurveOverlayPoint[] {
+  const config = toPreviewScenarioV4(params);
+  const runtime = createSimulationV4(config);
+  const { startSec, endSec } = window;
+  return Array.from({ length: CURVE_SAMPLES }, (_, index) => {
+    const t = startSec + ((endSec - startSec) * index) / (CURVE_SAMPLES - 1);
+    return { t, flux: displayFluxValueForConfig(config, sampleFluxComponents(runtime, t).total) };
+  });
+}
+
+/** Model B is model A with another planet radius. */
+export const sampleRadiusCurve = (
+  params: BrowserScenarioDraft,
+  radiusKm: number,
+  window: PlotWindow,
+): LightCurveOverlayPoint[] => sampleModelCurve(withPlanetRadius(params, radiusKm), window);
+
+export function radiusCurveSeries(
+  params: BrowserScenarioDraft,
+  radiusKm: number,
+  samplesA: LightCurveOverlayPoint[],
+  samplesB: LightCurveOverlayPoint[],
+): LightCurveOverlaySeries[] {
+  const label = (km: number): string => `${km.toLocaleString("en-US", { maximumFractionDigits: 0 })} km`;
+  return [
+    {
+      id: "radius-a",
+      label: `A  ${label(params.planet.r / 1000)}`,
+      color: "#9ddcff",
+      style: "dashed",
+      samples: samplesA,
+    },
+    { id: "radius-b", label: `B  ${label(radiusKm)}`, color: "#f3cf87", style: "solid", samples: samplesB },
+  ];
+}
+
+export function prepareRadiusComparison(
+  params: BrowserScenarioDraft,
+  radiusKm: number,
+  timeSec: number,
+  window: PlotWindow = comparisonWindow(params, radiusKm, timeSec),
+) {
+  const alternate = withPlanetRadius(params, radiusKm);
   const comparison = compareScenariosAtTime(params, alternate, timeSec);
   const visual = comparison.visual;
-  const configs = [params, alternate].map((draft) => toPreviewScenarioV4(draft));
-  const runtimes = configs.map((config) => createSimulationV4(config));
-  const halfWindow = Math.max(
-    3600,
-    ...runtimes.map((runtime) => (runtime.step(timeSec).timing?.planetTransitDurationSec ?? 1800) * 1.3),
-  );
   if (visual) {
-    visual.curveSeries = visual.curveSeries.map((series, index) => ({
-      ...series,
-      id: `radius-${index === 0 ? "a" : "b"}`,
-      samples: Array.from({ length: 256 }, (_, sample) => {
-        const t = timeSec - halfWindow + (2 * halfWindow * sample) / 255;
-        return {
-          t,
-          flux: displayFluxValueForConfig(configs[index], sampleFluxComponents(runtimes[index], t).total),
-        };
-      }),
-      label: `${index === 0 ? "A" : "B"} · ${((index === 0 ? params.planet.r : alternate.planet.r) / 1000).toLocaleString("en-US")} km`,
-      color: index === 0 ? "#9ddcff" : "#f3cf87",
-      style: index === 0 ? ("dashed" as const) : ("solid" as const),
-    }));
+    visual.curveSeries = radiusCurveSeries(
+      params,
+      radiusKm,
+      sampleModelCurve(params, window),
+      sampleModelCurve(alternate, window),
+    ).map((series) => ({ ...series, style: series.style ?? "solid" }));
     visual.sceneGhosts = visual.sceneGhosts.map((ghost, index) => ({
       ...ghost,
       label: index === 0 ? "A" : "B",

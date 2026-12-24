@@ -53,7 +53,6 @@ struct OtherlightMacHostView: View {
     .background(PlatformActivityBridge { session.setOccluded($0) }.frame(width: 0, height: 0))
     // The Mac host has no Guided Labs section, so a restored lab workspace opens its simulation.
     .workspaceFilePresentation(files, session: session) { _ in profile = .education }
-    .tint(DeepField.accent)
   }
 }
 
@@ -104,11 +103,11 @@ private struct ScientificProfileView: View {
     VStack(alignment: .leading, spacing: 24) {
       RunningHead(kind: .scientific)
       ScreenTitle(
-        kicker: "V5 native execution boundary", title: "Scientific workspace",
+        title: "Scientific workspace",
         subtitle:
           "Session-only native DOP853 and Arrow execution. No network, cache, workspace persistence, or Education fallback is used."
       )
-      EvidenceSection(title: "Accepted Education authoring", key: "input") {
+      EvidenceSection(title: "Accepted Education authoring", note: "the input of a run") {
         LabeledContent("Scenario", value: scenario.identifier)
         LabeledContent(
           "Bodies",
@@ -119,7 +118,7 @@ private struct ScientificProfileView: View {
         LabeledContent(
           "Run window", value: ScientificRunExecuting.windowDescription(.sessionDefault))
       }
-      EvidenceSection(title: "Native run", key: "radial velocity only") {
+      EvidenceSection(title: "Native run", note: "radial velocity only") {
         VStack(alignment: .leading, spacing: 10) {
           runStatus
           HStack {
@@ -132,13 +131,13 @@ private struct ScientificProfileView: View {
               .disabled(scientificRun.state != .running)
           }
           if let publication = scientificRun.publication(matching: scenario) {
-            Rectangle().fill(DeepField.rule).frame(height: 1)
+            Theme.line.frame(height: 1)
             LabeledContent("Arrow SHA-256", value: publication.result.arrowArtifactId)
-              .font(.deepFieldReadout)
+              .font(.callout.monospaced())
               .textSelection(.enabled)
             LabeledContent("Samples", value: "\(publication.result.runManifest.artifact.rowCount)")
             LabeledContent("Run ID", value: publication.result.runManifest.runId)
-              .font(.deepFieldReadout)
+              .font(.callout.monospaced())
               .textSelection(.enabled)
             HStack {
               Button("Export Arrow…") { prepareArrowExport() }
@@ -150,9 +149,9 @@ private struct ScientificProfileView: View {
       Spacer()
     }
     .padding(24)
-    .buttonStyle(RaisedButtonStyle())
+    .buttonStyle(OutlinedButtonStyle())
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    .spaceGround()
+    .background(Theme.ground)
     .navigationTitle("Scientific")
     .fileExporter(
       isPresented: $showsExporter,
@@ -183,8 +182,8 @@ private struct ScientificProfileView: View {
         systemImage: "arrow.triangle.2.circlepath")
     case .published:
       Label(
-        "Published in memory after request, Arrow, manifest, and SHA agreement.",
-        systemImage: "checkmark.seal")
+        "Scientific run. Published in memory after request, Arrow, manifest, and SHA agreement.",
+        systemImage: "circle.fill")
     case .cancelled: Label("Run cancelled. No result was published.", systemImage: "xmark.circle")
     case .failed(let message): Label(message, systemImage: "exclamationmark.triangle")
     }

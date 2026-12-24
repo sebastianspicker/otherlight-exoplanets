@@ -1,0 +1,285 @@
+/* Tablet and phone compositions, input modality and user preferences. */
+
+@media (width <= 1180px) {
+  :root,
+  :root[data-theme="projector"] {
+    --side-w: 320px;
+  }
+
+  .mainGrid {
+    column-gap: var(--s-5);
+  }
+
+  .observatory-heading {
+    grid-template-columns: minmax(0, 1fr) var(--side-w);
+  }
+
+  .scenario-now {
+    grid-area: 2 / 1;
+    max-width: none;
+  }
+
+  .experiment-phases {
+    grid-area: 1 / 2;
+  }
+
+  .experiment-phases button {
+    gap: var(--s-1);
+    padding: 0 var(--s-1);
+    font-size: var(--t-sm);
+  }
+}
+
+/* One column in document order: figures, playback, then the planets or the lesson, then notes. */
+@media (width <= 900px) {
+  :root,
+  :root[data-theme="projector"] {
+    --stage-h: clamp(320px, 46dvh, 480px);
+  }
+
+  .observatory-heading {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .scenario-now,
+  .experiment-phases {
+    grid-area: auto;
+  }
+
+  .mainGrid {
+    grid-template: "stage" "side" "notes" / minmax(0, 1fr);
+  }
+
+  .stage-notes {
+    margin-top: var(--s-4);
+    padding-top: var(--s-4);
+    border-top: var(--hair);
+  }
+
+  .scientific-workspace__header,
+  .scientific-workspace__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .relation__name {
+    flex-basis: 9em;
+  }
+
+  .relation > p {
+    margin-left: 20px;
+  }
+}
+
+@media (width <= 600px) {
+  :root,
+  :root[data-theme="projector"] {
+    --stage-h: clamp(300px, 42dvh, 380px);
+    --sky-share: 0.38;
+    --control-h: 44px;
+  }
+
+  /* Name and documents share the first row; the full button names stay for screen readers. */
+  .masthead {
+    gap: 0 var(--s-2);
+    padding-top: var(--s-1);
+  }
+
+  .wordmark {
+    margin-right: 0;
+  }
+
+  .wordmark svg {
+    height: 22px;
+  }
+
+  .workspace-switch {
+    flex-basis: 100%;
+    justify-content: space-between;
+    order: 1;
+  }
+
+  .workspace-actions button {
+    min-height: var(--control-h);
+    padding: 0 var(--s-2);
+  }
+
+  .wide-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .running-head {
+    padding-block: var(--s-2);
+  }
+
+  /* The figures bleed to both edges, which buys the time axis its width. */
+  .stage {
+    margin-inline: calc(-1 * var(--gutter));
+  }
+
+  .radius-table__head,
+  .radius-input-row {
+    grid-template-columns: 52px minmax(0, 1fr) 5.4em;
+    gap: var(--s-2);
+  }
+
+  .command-strip__context,
+  .science-run-fields,
+  .science-scope-list > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .science-scope-list > div {
+    gap: 0;
+  }
+
+  .science-dataset-item {
+    flex-direction: column;
+  }
+
+  .relation > summary {
+    flex-wrap: wrap;
+    padding-block: var(--s-2);
+  }
+
+  .relation__name {
+    flex: 1;
+  }
+
+  .relation__formula {
+    flex-basis: 100%;
+    margin-left: 20px;
+    overflow-x: auto;
+  }
+
+  .dialog-actions {
+    display: grid;
+  }
+}
+
+/* The action stands beside both lines, so that a full touch target does not push them apart. */
+@media (width <= 900px), (pointer: coarse) {
+  .scenario-now {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+
+  .scenario-now strong {
+    grid-column: 1;
+  }
+
+  .scenario-now .text-action {
+    grid-area: 1 / 2 / span 2;
+  }
+}
+
+@media (pointer: coarse) {
+  button,
+  select,
+  input[type="number"],
+  input[type="text"],
+  input[type="range"],
+  summary {
+    /* Also for the quiet and compact actions, whatever selector shrinks them. */
+    min-height: 44px !important;
+  }
+
+  input[type="checkbox"] {
+    width: 24px;
+    height: 24px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+@media (forced-colors: active) {
+  .profile-nav__item[aria-current="page"],
+  .mode-nav__item[aria-current="page"],
+  .experiment-phases button[aria-current="step"],
+  button[aria-pressed="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  /* Distinct from the outline that marks a selected button. */
+  :root body :focus-visible {
+    outline: 3px solid CanvasText;
+    outline-offset: 3px;
+  }
+
+  .quickControl:not(.quickControl--focus) {
+    border-left-color: Canvas;
+  }
+
+  canvas,
+  .fatal-error,
+  .field-error,
+  .form-error-summary {
+    border: 1px solid CanvasText;
+  }
+
+  /* Drawn shapes keep their own colours unless they are named here. */
+  .wordmark svg,
+  .wordmark__star {
+    fill: CanvasText;
+  }
+
+  #btnStart::before {
+    background: ButtonText;
+    forced-color-adjust: none;
+  }
+
+  .profile-nav__item:not([aria-current="page"]),
+  .mode-nav__item:not([aria-current="page"]) {
+    border-bottom-color: Canvas;
+  }
+
+  .trace-key__line,
+  .evidence-mark {
+    border-color: CanvasText;
+  }
+
+  .evidence-mark--run {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
+
+  input[type="range"]::-webkit-slider-runnable-track {
+    border: 1px solid CanvasText;
+  }
+
+  input[type="range"]::-moz-range-track {
+    border: 1px solid CanvasText;
+  }
+}
+
+/* 1280 px at 400 % zoom, or a very small phone. */
+@media (width <= 380px) {
+  :root,
+  :root[data-theme="projector"] {
+    --sky-share: 0.44;
+  }
+
+  #timeSpeed {
+    width: 100px;
+  }
+
+  .experiment-phases {
+    flex-direction: column;
+  }
+
+  .experiment-phases button + button {
+    margin: -1px 0 0;
+  }
+}

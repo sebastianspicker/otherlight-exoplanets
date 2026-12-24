@@ -1,5 +1,5 @@
 /** Draws labelled comparison outlines without changing physical geometry. */
-import { FIGURE_FONTS, PLATE_INK, inkFor } from "../canvas/figureInk";
+import { PLATE_INK, figureFont, figureText, inkFor } from "../canvas/figureInk";
 import type { SceneGhostGeometry, ScratchPoint, ToPxInto } from "./sceneTypes";
 
 export const drawGhostGeometry = (args: {
@@ -9,18 +9,19 @@ export const drawGhostGeometry = (args: {
   pixelsPerUnit: number;
   ghost: SceneGhostGeometry;
   labelIndex: number;
-  /** Canvas width in CSS pixels; labels stay inside it. */
+  /** Canvas size in CSS pixels; labels stay inside it. */
   cssW: number;
+  cssH: number;
 }): void => {
   const { ctx, toPxInto, scratchPoint, pixelsPerUnit, ghost, labelIndex, cssW } = args;
-  const color = ghost.color ? inkFor(ghost.color, "plate") : "rgba(255,255,255,0.28)";
+  const color = ghost.color ? inkFor(ghost.color, "plate") : PLATE_INK.ink3;
   for (const geometry of ghost.geometry) {
     const p = toPxInto(geometry.center.x, geometry.center.y, scratchPoint);
     ctx.save();
     ctx.strokeStyle = color;
     ctx.lineWidth = 1.5;
     ctx.setLineDash(labelIndex % 2 === 0 ? [5, 4] : []);
-    ctx.globalAlpha = 0.85;
+    ctx.globalAlpha = 1;
     ctx.beginPath();
     if (geometry.kind === "circle") {
       ctx.arc(p.x, p.y, geometry.radius * pixelsPerUnit, 0, Math.PI * 2);
@@ -54,10 +55,10 @@ export const drawGhostGeometry = (args: {
       ctx.ellipse(p.x, p.y, innerRx, innerRx * q, -geometry.angle, 0, Math.PI * 2);
     }
     ctx.strokeStyle = PLATE_INK.sky;
-    ctx.lineWidth = 3.5;
+    ctx.lineWidth = 4;
     ctx.stroke();
     ctx.strokeStyle = color;
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = 2;
     ctx.stroke();
     ctx.restore();
   }
@@ -72,21 +73,22 @@ function drawGhostLabel(args: Parameters<typeof drawGhostGeometry>[0], color: st
   const p = toPxInto(anchor.x, anchor.y, scratchPoint);
   const side = labelIndex % 2 === 0 ? -1 : 1;
   ctx.save();
-  ctx.font = `16px ${FIGURE_FONTS.sans}`;
+  const isModelName = ghost.label.length === 1;
+  ctx.font = figureFont(isModelName ? 16 : 12, "sans", "600");
   const width = ctx.measureText(ghost.label).width;
-  const reach = ghost.label.length === 1 ? 145 : 70;
+  const reach = isModelName ? 145 : 70;
   const edge = 8 + width + 5;
   const labelX = Math.min(cssW - edge, Math.max(edge, p.x + side * reach));
   // Above the body, or below it when the canvas edge is too close.
   const rise = p.y - 48 >= 24 ? -1 : 1;
-  const labelY = p.y + rise * 48;
+  const labelY = Math.min(p.y + rise * 48, args.cssH - figureText(18));
   // A dark casing keeps the leader and the name readable on the bright star as well as on the sky.
   ctx.beginPath();
   ctx.moveTo(p.x + side * 12, p.y + rise * 12);
   ctx.lineTo(labelX, labelY);
   ctx.lineJoin = "round";
   ctx.strokeStyle = PLATE_INK.sky;
-  ctx.lineWidth = 3.5;
+  ctx.lineWidth = 4;
   ctx.stroke();
   ctx.strokeStyle = color;
   ctx.lineWidth = 1.5;

@@ -169,9 +169,12 @@ actor SimulationRuntime {
       if let reusableSeries, reusableSeries.key == key {
         series = reusableSeries
       } else {
-        let span = scenario.planet.orbit.periodSeconds * 0.18
-        let times = (0..<key.samples).map { index in
-          key.centerSeconds + (-0.5 + Double(index) / Double(key.samples - 1)) * span
+        let window = TransitWindow(scenario: scenario, centerSeconds: key.centerSeconds)
+        // An eclipse is a small part of a binary's orbit and still needs a smooth outline.
+        let samples = scenario.detachedBinary == nil ? key.samples : key.samples * 4
+        let span = window.bounds.upperBound - window.bounds.lowerBound
+        let times = (0..<samples).map { index in
+          window.bounds.lowerBound + Double(index) / Double(samples - 1) * span
         }
         let plot = PlotSnapshot(steps: try engine.sample(times: times))
         let ocTimes = (-4...4).map { epoch in
@@ -181,7 +184,7 @@ actor SimulationRuntime {
         let oc = OCSnapshot(steps: timingDiagnosticSteps)
         series = SeriesSnapshot(
           key: key, plot: plot, oc: oc, timingDiagnosticSteps: timingDiagnosticSteps,
-          lightCurveDomain: LightCurveDomain(plot: plot))
+          lightCurveDomain: LightCurveDomain(plot: plot), track: window.track)
       }
 
       let currentStep = try engine.step(at: request.timeSeconds)

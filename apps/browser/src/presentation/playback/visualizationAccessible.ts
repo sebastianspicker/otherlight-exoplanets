@@ -10,7 +10,6 @@ export type VisualizationAccessibleSnapshot = {
   plotRange: string;
   series: string;
   events: string;
-  warnings: string[];
 };
 
 function finite(value: unknown): value is number {
@@ -40,9 +39,8 @@ export function buildVisualizationAccessibleSnapshot(args: {
   timeSec: number;
   plotMode: string;
   plot: LightCurveAccessibleSnapshot;
-  warning?: string;
 }): VisualizationAccessibleSnapshot {
-  const { params, step, timeSec, plotMode, plot, warning } = args;
+  const { params, step, timeSec, plotMode, plot } = args;
   const planetVisible = step.renderSignals.visibilityFractions.planet;
   const moonVisible = step.renderSignals.visibilityFractions.moon;
   const occulters = step.debug?.nOcculters ?? 0;
@@ -58,12 +56,9 @@ export function buildVisualizationAccessibleSnapshot(args: {
       occulters > 0
         ? "A transit or eclipse is in progress."
         : "No transit or eclipse is currently in progress.",
-    warnings: warning ? [warning] : [],
   };
 }
 
 export function formatLightCurveAccessibleSummary(snapshot: VisualizationAccessibleSnapshot): string {
-  return [snapshot.plotRange, snapshot.series, snapshot.events, ...snapshot.warnings]
-    .filter(Boolean)
-    .join(" ");
+  return [snapshot.plotRange, snapshot.series, snapshot.events].filter(Boolean).join(" ");
 }

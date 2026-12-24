@@ -1,6 +1,7 @@
 /**
  * Shared helpers for frame-loop reset, seek, and live frame orchestration.
  */
+import { offerSpeedBoost } from "./actions";
 import { setText } from "../shell/dom";
 import type { BrowserScenarioDraft } from "../../domain/model/types";
 import type { SimulationFrame } from "../../domain/simulation/frames";
@@ -15,6 +16,7 @@ import {
   resolveDisplayFlux,
 } from "./frameLoopVisualizationHelpers";
 import type { AppSimulationRuntime } from "../../application/runtime/v4Runtime";
+import { alignSkyWithPlot } from "./sharedAxis";
 import { updateAccessibleVisualizationSummary } from "./frameLoopAccessibility";
 
 let noiseErrorLogged = false;
@@ -105,11 +107,22 @@ export const drawStepAndReadouts = (
   plotMode: string,
   fluxCandidate: number,
 ): void => {
+  const { trackingMode } = readCurrentPlotModes(ctx);
+  const computed = trackingMode === "fixed";
+  // A comparison the learner asked for in a lab is the answer, so it is shown whole.
+  const revealing = Boolean(computed && ctx.isLabActive?.() && !ctx.state.comparisonCurveSeries);
+  ctx.plot.setOptions({
+    title: ctx.state.displayFluxTitle,
+    showsModelA: computed && plotMode === "physical",
+  });
+  ctx.plot.setCursor?.(computed ? ctx.state.t : undefined);
+  ctx.plot.setReveal?.(revealing ? ctx.state.t : undefined);
+  if (!computed) ctx.plot.setTransit?.(undefined);
+  ctx.plot.draw();
+  alignSkyWithPlot(ctx, params, step, { trackingMode, revealing });
   if (!ctx.isBinaryModeActive() || ctx.getBinaryLabState().skyVisible) {
     ctx.renderer.drawFrame(params, step);
   }
-  ctx.plot.setOptions({ title: ctx.state.displayFluxTitle });
-  ctx.plot.draw();
   setText(ctx.refs.tVal, ctx.state.t.toFixed(1));
   const fluxForDisplay = resolveDisplayFlux(
     fluxCandidate,
@@ -132,6 +145,20 @@ export const resetDynamicPlotIfTrackingChanged = (ctx: FrameLoopContext, trackin
   ctx.state.lastPlotMode = null;
 };
 
+/** The controls that change which curves the computed preview holds. */
+export const readPreviewOptions = (
+  ctx: FrameLoopContext,
+): { clampSmearedFlux: boolean; showComponents: boolean } => ({
+  clampSmearedFlux: ctx.refs.clampSmearedFlux?.checked ?? false,
+  showComponents: ctx.refs.uiModeSelect?.value === "expert",
+});
+
+/** Lessons and the transit history follow the time, also when no plot sample is taken. */
+export const reportStep = (ctx: FrameLoopContext, step: SimulationFrame): void => {
+  ctx.state.lastReportedT = ctx.state.t;
+  ctx.onSampleStep(step, ctx.state.t);
+};
+
 /** Rebuilds the fixed preview window; a failure keeps the frame loop running and says why. */
 export const rebuildFixedPlotSafely = (
   ctx: FrameLoopContext,
@@ -149,9 +176,11 @@ export const rebuildFixedPlotSafely = (
       plot: ctx.plot,
       renderer: ctx.renderer,
       sampleFluxForPlot: ctx.sampleFluxForPlot,
-      clampSmearedFlux: ctx.refs.clampSmearedFlux?.checked ?? false,
+      ...readPreviewOptions(ctx),
       step0,
     });
+    const window = ctx.state.computedWindow;
+    if (window) offerSpeedBoost(ctx.refs, window.endSec - window.startSec);
     ctx.state.lastPlottedT = Number.NaN;
     ctx.state.lastPlotMode = plotMode;
     ctx.state.lastPlotTrackingMode = "fixed";
@@ -163,7 +192,7 @@ export const rebuildFixedPlotSafely = (
     setWarningText(ctx, `Fixed preview unavailable: ${message}`);
     // Later frames skip the rebuild, so the per-frame status check must leave this message alone.
     ctx.state.lastUiWarning = ctx.uiWarningText(params) ?? "";
-    const clamp = ctx.refs.clampSmearedFlux?.checked ?? false;
-    ctx.state.fixedPreviewFailedKey = fixedPreviewKey(simulation, params, plotMode, ctx.state, clamp);
+    const options = readPreviewOptions(ctx);
+    ctx.state.fixedPreviewFailedKey = fixedPreviewKey(simulation, params, plotMode, ctx.state, options);
   }
 };

@@ -1,13 +1,13 @@
-/* Deep Field is the Browser's single presentation cascade. */
+/* The Browser's single presentation cascade. */
 
-@import url("./deep-field/fonts.css");
-@import url("./deep-field/tokens.css");
-@import url("./deep-field/controls.css");
-@import url("./deep-field/masthead.css");
-@import url("./deep-field/evidence.css");
-@import url("./deep-field/margin.css");
-@import url("./deep-field/tools.css");
-@import url("./deep-field/labs.css");
-@import url("./deep-field/concepts.css");
-@import url("./deep-field/scientific.css");
-@import url("./deep-field/responsive.css");
+@import url("./fonts.css");
+@import url("./palette.css");
+@import url("./base.css");
+@import url("./controls.css");
+@import url("./header.css");
+@import url("./stage.css");
+@import url("./comparison.css");
+@import url("./tools.css");
+@import url("./lessons.css");
+@import url("./scientific.css");
+@import url("./responsive.css");

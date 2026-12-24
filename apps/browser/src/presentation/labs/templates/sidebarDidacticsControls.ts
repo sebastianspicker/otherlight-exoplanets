@@ -32,9 +32,9 @@ export function renderDidacticControls(): string {
             <label class="inline" for="didHintLevelSelect">
               Guidance level
               <select id="didHintLevelSelect" aria-label="Select guidance level">
-                <option value="L1">L1 · nudge</option>
-                <option value="L2">L2 · explanation</option>
-                <option value="L3">L3 · full hint</option>
+                <option value="L1">L1: nudge</option>
+                <option value="L2">L2: explanation</option>
+                <option value="L3">L3: full hint</option>
               </select>
             </label>
             <label class="inline lab-setup-check" for="didAutoAssess" data-tooltip="Automatically evaluate check criteria on each simulation frame.">

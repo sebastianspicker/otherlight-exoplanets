@@ -1,6 +1,7 @@
 /**
  * Draws atmosphere halos and ring annuli.
  */
+import { PLATE_INK } from "../canvas/figureInk";
 import type { BrowserScenarioDraft } from "../../../domain/model/types";
 import type {
   AtmosphereRTLayer,
@@ -232,6 +233,5 @@ export function drawRingAnnulus(args: {
 }
 
 export function ringColor(body: "planet" | "moon" | "star"): string {
-  if (body === "star") return "#f5b04c";
-  return body === "planet" ? "#3f7f99" : "#7d848c";
+  return body === "star" ? PLATE_INK.star : PLATE_INK.ink3;
 }

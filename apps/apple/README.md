@@ -23,15 +23,15 @@ extension and the `com.sebastianspicker.Otherlight.workspace` UTI; existing
 `.transitlab` documents using
 `com.sebastianspicker.TransitLightCurveLab.workspace` stay import-compatible.
 
-The SwiftUI surfaces follow the shared dark-only Deep Field design system
-([docs/DESIGN.md](../../docs/DESIGN.md)), the same one the Browser uses. Colour
-roles are named colour sets under `App/Assets.xcassets/DeepField/`, each with a
-single universal value, and both app scenes prefer the dark appearance.
-`App/Views/PlateFigureStyle.swift` (the file name predates the port) provides
-the `DeepField` roles, the evidence line, panels, Plate 1, numbered figure
-sections, margin notes, inset-well fields, and the primary and raised button
-styles. The Education dashboard ends with the six-card field guide. Type uses
-the system serif, sans and monospaced designs so that Dynamic Type keeps working.
+The SwiftUI surfaces follow the [design system](../../docs/DESIGN.md) that the
+Browser uses. The sky view stands on the light curve and shares its time axis
+where the planet's path allows it. Colour roles are generated from
+`design/palette.json` into `App/Assets.xcassets/Palette/`; change the JSON file and
+run `pnpm design:build`. `App/Views/DesignSystem.swift` provides the `Theme` roles,
+the evidence line, titles, sections, fields and button styles. The apps are dark by
+default. Projector view, in the parameters and in the Mac View menu, switches to the
+light values and is kept on the device. The dashboard ends with the field guide.
+Type uses the system faces, so Dynamic Type keeps working.
 
 `Packages/OtherlightCore` holds the portable simulation, Education,
 visualization, strict scientific-contract types, and the V4-to-V5 authoring

@@ -29,7 +29,6 @@ const accessibleSummaryKey = (
   params: BrowserScenarioDraft,
   step: SimulationFrame,
   plotMode: string,
-  warning: string,
 ): string =>
   [
     step.debug?.nOcculters ?? 0,
@@ -38,7 +37,6 @@ const accessibleSummaryKey = (
     params.planet.r,
     params.moon?.r ?? "none",
     params.binaryStars?.secondary ? "binary" : "planetary",
-    warning,
   ].join(":");
 
 const hasCurrentAccessibleSummaries = (
@@ -62,9 +60,8 @@ export const updateAccessibleVisualizationSummary = (
 ): void => {
   const elements = accessibleSummaryElements();
   if (!elements) return;
-  const warning = ctx.refs.warnVal?.textContent ?? undefined;
   const skyHidden = ctx.refs.skyCanvas?.classList.contains("skyCanvas--hidden") ?? false;
-  const content = `${accessibleSummaryKey(params, step, plotMode, warning ?? "")}:${skyHidden}`;
+  const content = `${accessibleSummaryKey(params, step, plotMode)}:${skyHidden}`;
   const key = `${content}:${Math.floor(ctx.state.t / 30)}`;
   if (hasCurrentAccessibleSummaries(elements, key)) return;
   // Fast playback passes 30 simulated seconds every frame; while only the time moves on, once a
@@ -78,7 +75,6 @@ export const updateAccessibleVisualizationSummary = (
     timeSec: ctx.state.t,
     plotMode,
     plot: ctx.plot.getAccessibleSnapshot(),
-    warning,
   });
   updateAccessibleSummary(
     elements.skySummary,

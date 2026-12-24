@@ -13,7 +13,7 @@ Pages build the workflow ships, so the tour matches what visitors see.
 ## Local review
 
 Opening `apps/demo/index.html` directly does not work: under `file://` the
-favicon, logo, and screenshots return 404 and the browser blocks the module
+stylesheet colours, font, wordmark, and screenshots return 404 and the browser blocks the module
 script, because those assets are only copied in by the demo build. Assemble the
 tour with its tracked screenshot inputs from the repository root, then serve the
 output over HTTP:

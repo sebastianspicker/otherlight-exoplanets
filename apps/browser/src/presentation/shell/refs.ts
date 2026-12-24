@@ -16,6 +16,8 @@ export type UiRefs = {
   timeSpeedVal: HTMLElement;
   plotMode: HTMLSelectElement | null;
   plotTrackingMode: HTMLSelectElement | null;
+  timeScrub: HTMLInputElement | null;
+  sharedAxisNote: HTMLElement | null;
   clampSmearedFlux: HTMLInputElement | null;
   viewAutoFit: HTMLInputElement | null;
   tVal: HTMLElement;

@@ -1,0 +1,132 @@
+/* Name, workspace switches, documents, and the line that states the kind of evidence. */
+
+.app-header {
+  border-bottom: var(--hair);
+}
+
+.masthead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1) var(--s-5);
+  min-height: 48px;
+}
+
+.wordmark {
+  display: flex;
+  margin-right: var(--s-2);
+}
+
+.wordmark svg {
+  width: auto;
+  height: 26px;
+  fill: var(--ink);
+}
+
+.wordmark__star {
+  fill: var(--star);
+}
+
+/* Amber is too weak on white, so the name is then set in one colour. */
+:root[data-theme="projector"] .wordmark__star {
+  fill: var(--ink);
+}
+
+.workspace-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1) var(--s-5);
+}
+
+.profile-nav,
+.mode-nav {
+  display: inline-flex;
+  gap: var(--s-4);
+}
+
+.mode-nav {
+  position: relative;
+  padding-left: var(--s-5);
+}
+
+.mode-nav::before {
+  position: absolute;
+  top: 12px;
+  left: 0;
+  height: 20px;
+  border-left: var(--hair-strong);
+  content: "";
+}
+
+.profile-nav__item,
+.mode-nav__item {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink-3);
+}
+
+.profile-nav__item:hover,
+.mode-nav__item:hover {
+  background: transparent;
+  color: var(--ink);
+}
+
+.profile-nav__item[aria-current="page"],
+.mode-nav__item[aria-current="page"] {
+  border-bottom-color: var(--ink);
+  color: var(--ink);
+}
+
+.workspace-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  margin-left: auto;
+}
+
+.workspace-actions button {
+  gap: 0.3em;
+  min-height: 32px;
+  padding: 0 var(--s-3);
+}
+
+.running-head {
+  margin-block: 0;
+  padding: 2px 0 6px;
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+  line-height: 1.4;
+}
+
+.running-head strong {
+  margin-right: var(--s-2);
+  color: var(--ink);
+}
+
+.running-head .evidence-mark {
+  translate: 0 1px;
+}
+
+.workspace-status {
+  margin-block: var(--s-2) 0;
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+}
+
+.fatal-error {
+  margin-block: var(--s-5);
+  padding: var(--s-4) var(--s-5);
+  background: var(--fault);
+  color: var(--on-fault);
+}
+
+.fatal-error button {
+  border-color: var(--on-fault);
+  background: transparent;
+  color: var(--on-fault);
+}

@@ -1,0 +1,318 @@
+/*
+ * Native controls in one shape. Primary actions are ink on ground, all others are outlined,
+ * and quiet actions are underlined text. No hue: colour is reserved for evidence.
+ */
+
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-2);
+  min-height: var(--control-h);
+  padding: 0 var(--s-4);
+  border: 1px solid var(--field);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--t-ui);
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+button:hover {
+  border-color: var(--ink);
+  background: var(--raised);
+}
+
+button:active {
+  background: var(--line);
+}
+
+button[aria-pressed="true"]:not(#btnStart) {
+  border-color: var(--ink);
+  background: var(--raised);
+}
+
+button:disabled {
+  border-color: var(--line);
+  background: transparent;
+  color: var(--ink-3);
+  cursor: not-allowed;
+}
+
+#btnStart,
+#btnApplyParams:not(:disabled),
+#didNextBtn:not(:disabled),
+#scienceRunBtn:not(:disabled) {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+#btnStart:hover,
+#btnApplyParams:hover:not(:disabled),
+#didNextBtn:hover:not(:disabled),
+#scienceRunBtn:hover:not(:disabled) {
+  background: var(--ink-2);
+}
+
+.text-action,
+#btnReset,
+#btnClearLC {
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
+.text-action:hover,
+#btnReset:hover,
+#btnClearLC:hover {
+  background: transparent;
+  color: var(--ink);
+  text-decoration-thickness: 2px;
+}
+
+.text-action:disabled {
+  color: var(--ink-3);
+  text-decoration: none;
+}
+
+input[type="number"],
+input[type="text"],
+select,
+textarea {
+  min-height: var(--control-h);
+  padding: 0 var(--s-3);
+  border: 1px solid var(--field);
+  border-radius: var(--radius);
+  background: var(--well);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--t-base);
+}
+
+input[readonly] {
+  border-color: transparent;
+  background: transparent;
+  color: var(--ink-2);
+}
+
+textarea {
+  width: 100%;
+  min-height: 84px;
+  padding: var(--s-3);
+  line-height: 1.5;
+  resize: vertical;
+}
+
+::placeholder {
+  color: var(--ink-3);
+  opacity: 1;
+}
+
+select {
+  max-width: 100%;
+  cursor: pointer;
+}
+
+input[type="number"]:hover,
+input[type="text"]:not([readonly]):hover,
+select:hover,
+textarea:hover {
+  border-color: var(--ink);
+}
+
+input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+/* A checkbox row keeps the 24 px target distance to its neighbours. */
+.inline:has(> input[type="checkbox"]) {
+  min-height: 28px;
+}
+
+input[type="range"] {
+  --track: var(--field);
+  --thumb: var(--ink);
+
+  width: 100%;
+  height: 28px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  appearance: none;
+}
+
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 3px;
+  background: var(--track);
+}
+
+input[type="range"]::-moz-range-track {
+  height: 3px;
+  background: var(--track);
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  width: 16px;
+  height: 16px;
+  margin-top: -6.5px;
+  border: 2px solid var(--ground);
+  border-radius: 50%;
+  background: var(--thumb);
+  appearance: none;
+}
+
+input[type="range"]::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--ground);
+  border-radius: 50%;
+  background: var(--thumb);
+}
+
+input[type="range"]:focus-visible {
+  outline-offset: 0;
+}
+
+input[type="range"]:disabled {
+  --thumb: var(--ink-3);
+  --track: var(--line);
+
+  cursor: not-allowed;
+}
+
+input[type="file"] {
+  max-width: 100%;
+  color: var(--ink-2);
+  font-family: var(--font-sans);
+  font-size: var(--t-sm);
+}
+
+input[type="file"]::file-selector-button {
+  min-height: var(--control-h);
+  margin-right: var(--s-3);
+  padding: 0 var(--s-3);
+  border: 1px solid var(--field);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink);
+  font: 600 var(--t-ui) var(--font-sans);
+  cursor: pointer;
+}
+
+/* An invalid draft stays visible, and the fault is named in words. */
+input[aria-invalid="true"],
+input[aria-invalid="true"]:hover {
+  border: 2px solid var(--fault-line);
+}
+
+.field-error,
+.form-error-summary {
+  display: block;
+  margin-top: var(--s-1);
+  padding: var(--s-1) var(--s-2);
+  background: var(--fault);
+  color: var(--on-fault);
+  font-size: var(--t-sm);
+  font-weight: 600;
+}
+
+.form-error-summary {
+  width: 100%;
+  padding: var(--s-3) var(--s-4);
+}
+
+.param-dirty {
+  color: var(--ink);
+  font-size: var(--t-sm);
+  font-weight: 700;
+}
+
+details > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: 32px;
+  color: var(--ink-2);
+  font-size: var(--t-ui);
+  font-weight: 600;
+  line-height: 1.35;
+  list-style: none;
+  cursor: pointer;
+}
+
+details > summary::-webkit-details-marker {
+  display: none;
+}
+
+details > summary::before {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin: 0 3px 2px 1px;
+  border-right: 2px solid currentcolor;
+  border-bottom: 2px solid currentcolor;
+  content: "";
+  transform: rotate(-45deg);
+}
+
+details[open] > summary::before {
+  margin-bottom: 4px;
+  transform: rotate(45deg);
+}
+
+details > summary:hover {
+  color: var(--ink);
+}
+
+fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: var(--s-3) 0 0;
+  border: 0;
+  border-top: var(--hair);
+}
+
+legend {
+  padding: 0 var(--s-2) 0 0;
+  color: var(--ink);
+  font-size: var(--t-ui);
+  font-weight: 700;
+}
+
+dialog {
+  max-width: min(520px, calc(100vw - 32px));
+  padding: var(--s-5);
+  border: var(--hair-strong);
+  border-radius: var(--radius);
+  background: var(--raised);
+  color: var(--ink);
+}
+
+dialog h2 {
+  font-size: var(--t-lg);
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 65%);
+}
+
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--s-2);
+  margin-top: var(--s-4);
+}

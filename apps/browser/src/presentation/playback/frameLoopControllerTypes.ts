@@ -4,6 +4,7 @@
 import type { ChromaticSampler } from "../../application/runtime/chromaticSampler";
 import type { FixedPreviewKey, FixedPreviewPresentation } from "./fixedPreviewCache";
 import type { ChromaticOverlay } from "./chromaticOverlay";
+import type { ComputedWindow } from "./transitWindow";
 import type { BrowserScenarioDraft } from "../../domain/model/types";
 import type { SimulationFrame } from "../../domain/simulation/frames";
 import type { ApplyDynamicVisualizationStateArgs } from "./frameLoopDynamicVisualization";
@@ -27,6 +28,8 @@ export type FrameLoopState = {
   t: number;
   last: number;
   lastPlottedT: number;
+  /** Time of the last frame handed to lessons and the transit history. */
+  lastReportedT?: number;
   lastPlotMode: string | null;
   lastPlotTrackingMode: string | null;
   lastFluxForPlot: number;
@@ -40,6 +43,8 @@ export type FrameLoopState = {
   fixedPreviewFailedKey?: FixedPreviewKey;
   fixedPreviewPresentation?: FixedPreviewPresentation;
   previewGeneration?: number;
+  /** Time window of the computed curve and the transit in it. */
+  computedWindow?: ComputedWindow;
   chromaticOverlay?: ChromaticOverlay;
   fixedPlotYRange?: { lo: number; hi: number };
   fixedPlotYRangeMode?: string | null;
@@ -54,6 +59,8 @@ export type FrameLoopState = {
   comparisonInset?: LightCurveComparisonInset;
   comparisonGhosts?: SceneGhostGeometry[];
   comparisonBadges?: LightCurveBadge[];
+  /** Radius of planet B over planet A while the A/B curves are shown. */
+  comparisonRadiusRatio?: number;
 };
 
 export type FrameLoopDeps = {
@@ -69,6 +76,10 @@ export type FrameLoopDeps = {
   uiWarningText: (p: BrowserScenarioDraft) => string | undefined;
   onSampleStep: (step: SimulationFrame, tSec: number) => void;
   renderOcPanel: () => void;
+  /** Whether a guided lab is open, which reveals the curve only as time passes. */
+  isLabActive?: () => boolean;
+  /** Playback stopped at the end of the plotted window. */
+  onWindowEnd?: () => void;
 };
 
 export type FrameLoopControllerApi = {
@@ -76,6 +87,10 @@ export type FrameLoopControllerApi = {
   start: () => void;
   dispose: () => void;
   setRunning: (next: boolean) => void;
+  /** Starts playback; in the simulation it begins inside the plotted window. */
+  play: () => void;
+  /** Moves to a time inside the plotted window without computing the curve again. */
+  scrubTo: (tSec: number) => void;
   resetSimTimeAndLC: (opts?: { resetNoise?: boolean }) => void;
   seekToTime: (targetSec: number, opts?: { resetNoise?: boolean }) => void;
   invalidate: () => void;

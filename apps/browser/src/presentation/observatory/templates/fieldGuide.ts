@@ -1,6 +1,6 @@
 /**
  * Field guide: the physics a learner needs to read the Education figures,
- * one concept per card with its relation and a pointer back into the experiment.
+ * one row per relation that opens to its explanation and a pointer back into the experiment.
  * Static teaching copy; the relations state their simplifying assumptions.
  */
 
@@ -20,7 +20,7 @@ const CONCEPTS: readonly Concept[] = [
     relationLabel: "Depth is approximately the planet-to-star radius ratio, squared",
     body: "For an opaque planet fully inside a uniformly bright stellar disk, the depth equals the covered area fraction. A Jupiter-size planet in front of a Sun-like star removes about 1 % of the light; an Earth removes about 84 parts per million.",
     tryIt:
-      "In the Experiment phase, set B to half of A and compare: the geometric depth estimate falls to a quarter; the computed signal also depends on limb darkening and overlap.",
+      "In the Experiment phase, set B to a third of A: the geometric depth falls to a ninth. The computed signal also depends on limb darkening and overlap.",
   },
   {
     title: "Limb darkening",
@@ -29,7 +29,7 @@ const CONCEPTS: readonly Concept[] = [
     relationLabel:
       "Quadratic limb-darkening law: relative intensity equals one minus u1 times one minus mu, minus u2 times one minus mu squared",
     body: "Toward the limb we see higher, cooler layers of the photosphere, so the disk fades at its edge. Here <i>μ</i> = cos <i>θ</i>, where <i>θ</i> is the angle between the local surface normal and the line of sight, and <i>u</i><sub>1</sub>, <i>u</i><sub>2</sub> are coefficients fitted for the star and the passband. For a small planet crossing near disk centre, the transit is deeper than the uniform-disk estimate. A chord near the dim limb can instead be shallower.",
-    tryIt: "Look at the plate: the stellar disk dims toward its rim.",
+    tryIt: "Look at the sky view: the stellar disk dims toward its rim.",
   },
   {
     title: "Impact parameter",
@@ -47,7 +47,7 @@ const CONCEPTS: readonly Concept[] = [
     relationLabel:
       "Total duration is approximately P over pi times arcsine of R star over a, times the square root of the difference between the square of one plus k and b squared, over sine i",
     body: "First to fourth contact for a circular orbit with period <i>P</i>, where <i>k</i> = <i>R</i><sub>p</sub>/<i>R</i><sub>★</sub>. Around the same star and at fixed <i>b</i> and <i>k</i>, wider Keplerian orbits are slower, so transits last longer (<i>T</i> ∝ <i>P</i><sup>1/3</sup> when <i>a</i> ≫ <i>R</i><sub>★</sub>).",
-    tryIt: "Jump to transit and read the ingress and egress off the time axis.",
+    tryIt: "Jump to transit and read the first and last contact off the time axis.",
   },
   {
     title: "Transit timing",
@@ -67,30 +67,25 @@ const CONCEPTS: readonly Concept[] = [
   },
 ];
 
-function renderConcept(concept: Concept, index: number): string {
-  const number = String(index + 1).padStart(2, "0");
+function renderConcept(concept: Concept): string {
   return `
-        <li class="concept">
-          <p class="concept__index" aria-hidden="true">${number}</p>
-          <h3>${concept.title}</h3>
-          <p class="concept__relation" role="math" aria-label="${concept.relationLabel}">${concept.relation}</p>
-          <p class="concept__body">${concept.body}</p>
-          <p class="concept__try"><span class="concept__try-label">Try it</span> ${concept.tryIt}</p>
-        </li>`;
+        <details class="relation">
+          <summary>
+            <span class="relation__name">${concept.title}</span>
+            <span class="relation__formula" role="math" aria-label="${concept.relationLabel}">${concept.relation}</span>
+          </summary>
+          <p>${concept.body}</p>
+          <p><strong>Try it.</strong> ${concept.tryIt}</p>
+        </details>`;
 }
 
 export function renderFieldGuide(): string {
   return `
     <section class="field-guide" aria-labelledby="fieldGuideTitle">
-      <header class="field-guide__header">
-        <p class="kicker">Field guide</p>
-        <h2 id="fieldGuideTitle">Reading a light curve</h2>
-        <p class="field-guide__lead">
-          Six relations behind every figure on this page. Each is the idealised textbook form; the
-          Education model adds the effects the notes name.
-        </p>
-      </header>
-      <ol class="field-guide__list" role="list">${CONCEPTS.map(renderConcept).join("")}
-      </ol>
+      <h2 id="fieldGuideTitle">Six relations behind the light curve</h2>
+      <p class="help">
+        Each is the idealised textbook form. The Education model adds the effects the notes name.
+      </p>
+      ${CONCEPTS.map(renderConcept).join("")}
     </section>`;
 }

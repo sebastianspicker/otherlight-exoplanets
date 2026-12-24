@@ -1,0 +1,213 @@
+/* The side column: planets A and B with their depths, and the relation behind them. */
+
+.sidebar > section + section {
+  margin-top: var(--s-4);
+  padding-top: var(--s-4);
+  border-top: var(--hair);
+}
+
+.sidebar > section[hidden] + section {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.radius-comparison h2,
+.radius-relationship h2 {
+  margin-bottom: var(--s-2);
+}
+
+.radius-table__head,
+.radius-input-row {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) 7.5em;
+  align-items: center;
+  gap: var(--s-3);
+  margin: 0;
+}
+
+.radius-table__head {
+  color: var(--ink-3);
+  font-size: var(--t-sm);
+}
+
+.radius-table__head > :last-child,
+.radius-depth {
+  text-align: right;
+}
+
+.radius-table__head > :last-child {
+  justify-self: end;
+  white-space: nowrap;
+}
+
+.radius-input-row {
+  min-height: calc(var(--control-h) + 8px);
+}
+
+/* The keys repeat the line styles of the figure, so A and B never rely on colour. */
+.trace-key {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-size: var(--t-md);
+  font-weight: 700;
+}
+
+.trace-key__line {
+  width: 26px;
+  border-top: 3px dashed var(--model-a);
+}
+
+.trace-b .trace-key__line {
+  border-top: 3px solid var(--model-b);
+}
+
+.radius-field {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.radius-field input {
+  width: 100%;
+  min-width: 0;
+  padding-inline: var(--s-2);
+  font-size: var(--t-md);
+  text-align: right;
+}
+
+.unit,
+.science-unit {
+  color: var(--ink-3);
+  font-size: var(--t-sm);
+}
+
+.radius-depth {
+  font-size: var(--t-lg);
+  font-weight: 600;
+}
+
+input.radius-slider {
+  --thumb: var(--model-b);
+
+  display: block;
+}
+
+.radius-ratio {
+  margin: var(--s-1) 0 var(--s-3);
+}
+
+.comparison-status {
+  margin: 0 0 var(--s-3);
+  color: var(--ink-2);
+  font-size: var(--t-sm);
+}
+
+#radiusComparisonForm:has([aria-invalid="true"]) .comparison-status {
+  padding: var(--s-1) var(--s-2);
+  background: var(--fault);
+  color: var(--on-fault);
+  font-weight: 600;
+}
+
+.radius-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-4);
+}
+
+.radius-equation {
+  margin: 0 0 var(--s-2);
+  font-family: var(--font-math);
+  font-size: calc(var(--t-xl) * 1.15);
+  line-height: 1.2;
+}
+
+.radius-equation :is(sub, sup) {
+  font-size: 0.6em;
+}
+
+.radius-relationship > .text-action {
+  margin-top: var(--s-2);
+}
+
+.radius-assumptions {
+  margin-top: var(--s-2);
+}
+
+.radius-assumptions > .help {
+  margin-top: var(--s-2);
+}
+
+.radius-conditions {
+  margin: 0;
+  font-size: var(--t-sm);
+}
+
+.radius-conditions > div {
+  display: flex;
+  justify-content: space-between;
+  padding: var(--s-1) 0;
+}
+
+.radius-conditions dt {
+  color: var(--ink-3);
+}
+
+.radius-conditions dd {
+  margin: 0;
+}
+
+/* Six relations, one row each, opening to the explanation. */
+.field-guide {
+  margin-top: var(--s-6);
+}
+
+.field-guide > .help {
+  margin-block: var(--s-1) var(--s-3);
+}
+
+.relation {
+  border-top: var(--hair);
+}
+
+.relation:last-child {
+  border-bottom: var(--hair);
+}
+
+.relation > summary {
+  min-height: 46px;
+  color: var(--ink);
+  font-size: var(--t-base);
+}
+
+.relation__name {
+  flex: 0 0 11em;
+}
+
+.relation__formula {
+  font-family: var(--font-math);
+  font-size: var(--t-md);
+  font-weight: 400;
+}
+
+.relation :is(sub, sup) {
+  font-size: 0.65em;
+  line-height: 0;
+}
+
+.relation > p {
+  max-width: 74ch;
+  margin: 0 0 var(--s-3) calc(11em + 30px);
+  color: var(--ink-2);
+}
+
+.relation > p i {
+  font-family: var(--font-math);
+}
+
+.relation > p strong {
+  color: var(--ink);
+}
