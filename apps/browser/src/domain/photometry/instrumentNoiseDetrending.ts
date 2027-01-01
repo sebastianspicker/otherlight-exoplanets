@@ -43,6 +43,7 @@ export function applyDetrend(
   tSec: number,
   cfg: InstrumentNoiseSystematicsParams["postprocess"],
   state: InstrumentNoiseState,
+  inTransit = false,
 ): number {
   if (!(cfg?.enabled && cfg.detrend?.enabled) || !Number.isFinite(flux)) return flux;
   const detrend = cfg.detrend;
@@ -50,7 +51,9 @@ export function applyDetrend(
   const minSamples = Math.max(2, Math.floor(toFiniteNumber(detrend.minSamples, 5)));
   const maxHistorySamples = Math.max(minSamples, Math.floor(toFiniteNumber(detrend.maxHistorySamples, 256)));
   const preserveBaseline = detrend.preserveBaseline !== false;
-  const history = updateDetrendHistory(state, { tSec, flux, windowSec, maxHistorySamples });
+  // A line through the dip itself would take part of the signal away; a running mean takes every point.
+  const keepsSample = !(inTransit && detrend.mode !== "running-mean");
+  const history = updateDetrendHistory(state, { tSec, flux, windowSec, maxHistorySamples, keepsSample });
   if (history.length < minSamples) return flux;
   const baseline =
     detrend.mode === "running-mean" ? runningMeanFlux(history) : linearDetrendBaseline(history, tSec);
@@ -59,7 +62,7 @@ export function applyDetrend(
 
 const updateDetrendHistory = (
   state: InstrumentNoiseState,
-  args: { tSec: number; flux: number; windowSec: number; maxHistorySamples: number },
+  args: { tSec: number; flux: number; windowSec: number; maxHistorySamples: number; keepsSample: boolean },
 ): Array<{ tSec: number; flux: number }> => {
   const history = [...(state.detrendHistory ?? [])].filter(
     (sample) =>
@@ -69,7 +72,7 @@ const updateDetrendHistory = (
       sample.tSec <= args.tSec &&
       args.tSec - sample.tSec <= args.windowSec,
   );
-  history.push({ tSec: args.tSec, flux: args.flux });
+  if (args.keepsSample) history.push({ tSec: args.tSec, flux: args.flux });
   while (history.length > args.maxHistorySamples) history.shift();
   state.detrendHistory = history;
   return history;

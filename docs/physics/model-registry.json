@@ -94,6 +94,7 @@
       "owners": [
         "apps/browser/src/domain/photometry/transitLimbDarkened.ts",
         "apps/browser/src/domain/photometry/diskMidpoint.ts",
+        "apps/browser/src/domain/photometry/diskReference.ts",
         "apps/browser/src/domain/photometry/limbDarkenedCircleTransit.ts",
         "apps/browser/src/domain/photometry/occulterCircle.ts",
         "apps/browser/src/domain/photometry/occulterEllipse.ts",

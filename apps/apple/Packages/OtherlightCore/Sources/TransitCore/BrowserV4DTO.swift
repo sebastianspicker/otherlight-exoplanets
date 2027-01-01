@@ -257,11 +257,15 @@ public struct BrowserPhotometryPassthrough: Codable, Sendable, Hashable {
   public var primaryPassband: String?
   /// The detached binary's secondary star `passband`.
   public var companionPassband: String?
+  /// The physical stellar parameters of the detached binary's two stars.
+  public var primaryStellar: StellarParameters?
+  public var companionStellar: StellarParameters?
   /// Creates a passthrough from the Browser exposure values and an optional authored model.
   public init(
     cadenceSec: Double?, nSubsamples: Double?, baselineFlux: Double?,
     limbDarkening: ImportedLimbDarkening? = nil, primaryPassband: String? = nil,
-    companionPassband: String? = nil
+    companionPassband: String? = nil, primaryStellar: StellarParameters? = nil,
+    companionStellar: StellarParameters? = nil
   ) {
     self.cadenceSec = cadenceSec
     self.nSubsamples = nSubsamples
@@ -269,6 +273,22 @@ public struct BrowserPhotometryPassthrough: Codable, Sendable, Hashable {
     self.limbDarkening = limbDarkening
     self.primaryPassband = primaryPassband
     self.companionPassband = companionPassband
+    self.primaryStellar = primaryStellar
+    self.companionStellar = companionStellar
+  }
+}
+
+/// A Browser star's `teffK`, `loggCgs`, and `metallicityDex`.
+public struct StellarParameters: Codable, Sendable, Hashable {
+  public var teffK: Double?
+  public var loggCgs: Double?
+  public var metallicityDex: Double?
+  /// Creates the parameters of one star; nil when it has none of the three.
+  public init?(teffK: Double?, loggCgs: Double?, metallicityDex: Double?) {
+    guard teffK != nil || loggCgs != nil || metallicityDex != nil else { return nil }
+    self.teffK = teffK
+    self.loggCgs = loggCgs
+    self.metallicityDex = metallicityDex
   }
 }
 

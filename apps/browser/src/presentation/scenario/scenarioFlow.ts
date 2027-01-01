@@ -6,6 +6,7 @@ import { getLabSystemByControlValue, getLabSystemById } from "../../domain/model
 import { cloneParams } from "../../domain/model/clone";
 import { buildBinaryLabParams, DEFAULT_BINARY_LAB_CONFIG_V4 } from "../../application/catalog/binaryLab";
 import { getPresetById } from "../../application/catalog/presets";
+import { EXOMOON_LAB_PRESET_ID } from "../../application/catalog/presetsEdgeCasesSurface";
 import {
   buildParamsFromRealSystem,
   formatRealSystemMeta,
@@ -15,7 +16,7 @@ import type { UiRefs } from "../shell/refs";
 import { setHidden } from "../shell/dom";
 import { loadParamsIntoUI } from "./params/load";
 import { syncAllEnableStates } from "./enable";
-import { applyObserverModeContract, readUiMode } from "../shell/mode";
+import { applyObserverModeContract, readUiMode, type UiMode } from "../shell/mode";
 import { readProductMode } from "../shell/productMode";
 import { syncQuickControlsFromInputs } from "./quickControls";
 import { syncSliderMirrorsFromInputs } from "../playback/actions";
@@ -30,9 +31,8 @@ import { syncNoiseStateFromParams, type NoiseState } from "../../application/run
 import {
   canEditParams,
   canRevealSky,
-  createBinaryLabState,
+  resetBinaryLabState,
   isHypothesisLocked,
-  type BinaryLabHypothesis,
   type BinaryLabState,
 } from "../../domain/education/binaryLab";
 import type { DidacticsRuntimeState } from "../labs/didactics";
@@ -47,15 +47,12 @@ const BINARY_MODE_VALUE = getLabSystemById("binary-stars").controlValue;
 export const PRESET_MODE_VALUE = getLabSystemById("transit-exomoon").controlValue;
 export const LAB_PRODUCT_MODE_VALUE = "lab";
 export const SIMULATION_PRODUCT_MODE_VALUE = "simulation";
-const BINARY_HYPOTHESIS_VALUES: BinaryLabHypothesis[] = [
-  "primary-eclipse-deepest",
-  "secondary-eclipse-dominates",
-  "eccentricity-shifts-eclipse-spacing",
-];
 
 export type ScenarioFlowState = {
   scenarioDefaults: BrowserScenarioDraft;
   params: BrowserScenarioDraft;
+  /** The parameters as last loaded, before any change by the user. */
+  loaded?: { params: BrowserScenarioDraft; fromFile: boolean };
   didacticsRuntime: DidacticsRuntimeState;
   noise: NoiseState;
   binaryLabState: BinaryLabState;
@@ -97,10 +94,6 @@ export type ApplyScenarioParamsOptions = {
   /** Keep restored workspace runtime settings (used by workspace restore, which sets them first). */
   keepWorkspaceSettings?: boolean;
 };
-
-export function isBinaryHypothesis(value: string): value is BinaryLabHypothesis {
-  return BINARY_HYPOTHESIS_VALUES.includes(value as BinaryLabHypothesis);
-}
 
 export function isLabProductModeActive(refs: UiRefs): boolean {
   return readProductMode(refs.productModeSelect?.value) === LAB_PRODUCT_MODE_VALUE;
@@ -365,6 +358,10 @@ function shouldResetBinaryLab(options: ApplyScenarioParamsOptions): boolean {
   return options.syncUi !== false && options.resetNoise !== false;
 }
 
+/** Form applies and a change of detail keep the user's parameters; everything else loads new ones. */
+const shouldRecordAsLoaded = (options: ApplyScenarioParamsOptions): boolean =>
+  options.syncUi !== false && options.resetNoise !== false;
+
 /** The lesson, its progress and the answers outlive any apply; a workspace restore overwrites them later. */
 function didacticsRuntimeAfterApply(
   { state, refs, getTimeSec }: ScenarioFlowDeps,
@@ -385,6 +382,18 @@ function didacticsRuntimeAfterApply(
   return switchDidacticsLesson(state.params, previous.didacticsRuntime, lessonId, getTimeSec(), lessonMode);
 }
 
+/** Runs together with the new parameters: a rebuild takes time, and meanwhile they must not count as changed. */
+function recordLoaded(state: ScenarioFlowState, options: ApplyScenarioParamsOptions, mode: UiMode): void {
+  applyObserverModeContract(state.params, mode);
+  if (shouldRecordAsLoaded(options)) {
+    state.loaded = { params: cloneParams(state.params), fromFile: options.keepWorkspaceSettings === true };
+  } else if (state.loaded) {
+    // The detail level decides the observer on both sides, so that it does not count as a change.
+    state.loaded = { ...state.loaded, params: cloneParams(state.loaded.params) };
+    applyObserverModeContract(state.loaded.params, mode);
+  }
+}
+
 export async function applyScenarioParams(
   deps: ScenarioFlowDeps,
   nextParams: BrowserScenarioDraft,
@@ -393,6 +402,7 @@ export async function applyScenarioParams(
   const { state, refs } = deps;
   const previous = {
     params: state.params,
+    loaded: state.loaded,
     didacticsRuntime: state.didacticsRuntime,
     noise: state.noise,
     binaryLabState: state.binaryLabState,
@@ -407,11 +417,14 @@ export async function applyScenarioParams(
   state.comparisonInset = undefined;
   state.comparisonGhosts = undefined;
   state.comparisonBadges = undefined;
-  applyObserverModeContract(state.params, readUiMode(refs.uiModeSelect.value));
+  recordLoaded(state, options, readUiMode(refs.uiModeSelect.value));
   state.didacticsRuntime = didacticsRuntimeAfterApply(deps, previous, options.keepWorkspaceSettings);
   renderDidacticComparison(refs, "");
   if (shouldResetBinaryLab(options)) {
-    state.binaryLabState = createBinaryLabState(DEFAULT_BINARY_LAB_CONFIG_V4.binaryLab);
+    state.binaryLabState = resetBinaryLabState(
+      DEFAULT_BINARY_LAB_CONFIG_V4.binaryLab,
+      state.didacticsRuntime.responses,
+    );
     if (!options.keepWorkspaceSettings && state.workspaceScenarioSettings)
       state.workspaceScenarioSettings = {};
   }
@@ -455,7 +468,24 @@ export async function applyActiveScenarioForMode(deps: ScenarioFlowDeps): Promis
   }
   if (refs.realSystemSelect) refs.realSystemSelect.value = "";
   if (refs.realSystemMeta) refs.realSystemMeta.textContent = "";
+  const hasMoon = getPresetById(refs.presetSelect.value).params.moon !== undefined;
+  alignPresetWithLesson(refs, deps.state.didacticsRuntime.learning.lessonId, hasMoon);
   await applyPresetById(deps, refs.presetSelect.value);
+}
+
+const EXOMOON_LESSON_ID = "exomoon-transit-lab";
+
+/**
+ * The exomoon lesson needs a moon, which the default scenario leaves out; the other lessons go back
+ * to that scenario when the exomoon system is still selected. True when another scenario is now selected.
+ */
+export function alignPresetWithLesson(refs: UiRefs, lessonId: string, hasMoon: boolean): boolean {
+  const selected = refs.presetSelect.value;
+  let next = selected;
+  if (lessonId === EXOMOON_LESSON_ID) next = hasMoon ? selected : EXOMOON_LAB_PRESET_ID;
+  else if (selected === EXOMOON_LAB_PRESET_ID) next = "default";
+  refs.presetSelect.value = next;
+  return next !== selected;
 }
 
 function syncBinaryLabSky(refs: UiRefs, status: BinaryLabUiStatus): void {

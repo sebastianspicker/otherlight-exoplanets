@@ -34,6 +34,8 @@ const PASSED_STATUS_BY_SIGNAL: Partial<Record<LessonCheckRule["signal"], string>
   transitCurvatureRatio: "The transit bottom is rounded the way limb darkening predicts.",
   moonLeadLagSec: "The moon signal is temporally separated from the planet dip.",
   combinedFluxDrop: "The combined stellar light curve shows a measurable eclipse.",
+  planetVisibleFraction: "The planet is where this step needs it.",
+  planetLight: "The planet adds a readable amount of light.",
   rvStar: "The stellar reflex velocity is large enough to be discussed.",
   tdvRatio: "Transit timing or duration is no longer static.",
 };
@@ -164,6 +166,12 @@ function failedRangeStatus(rule: LessonCheckRule, observed: number, expected: st
   }
   if (rule.signal === "limbDarkeningStrength") {
     return `Set Parameter depth to Advanced and increase u1 and u2. Current u1 + u2 = ${signalText(observed)}; target: ${expected}.`;
+  }
+  if (rule.signal === "planetVisibleFraction") {
+    return `${signalText(observed)} of the planet disk is visible; target: ${expected}. Move the time slider or jump to the secondary eclipse.`;
+  }
+  if (rule.signal === "planetLight") {
+    return `The planet adds ${signalText(observed)} of the star's light; target: ${expected}. Reflected light must be on, and the time close to the secondary eclipse.`;
   }
   return `Keep adjusting until the observed value is ${expected}.`;
 }

@@ -10,6 +10,7 @@ import {
 import type { EducationScenarioV4 } from "../simulation/v4/types";
 import { displayFluxValueForConfig } from "../simulation/v4/binaryBaseline";
 import type { SimulationFrame } from "../simulation/frames";
+import { changedAspects } from "./compareCause";
 import { appendScalarDeltas, dynamicsNote, interpretationLine } from "./compareText";
 
 type ComparisonCurvePoint = {
@@ -63,6 +64,8 @@ export type DidacticComparison = {
   fluxTransitDelta: number;
   rvStarDelta?: number;
   rvPlanetDelta?: number;
+  /** What differs between the two scenarios, in words. */
+  changed: string[];
   visual?: {
     curveSeries: ComparisonCurveSeries[];
     comparisonInset?: ComparisonInset;
@@ -141,8 +144,8 @@ function sampleComparisonCurves(
   b: { config: EducationScenarioV4; runtime: SimulationRuntimeV4 },
   startSec: number,
   endSec: number,
+  sampleCount = 256,
 ): { aSamples: ComparisonCurvePoint[]; bSamples: ComparisonCurvePoint[] } {
-  const sampleCount = 96;
   const aSamples: ComparisonCurvePoint[] = [];
   const bSamples: ComparisonCurvePoint[] = [];
 
@@ -242,24 +245,29 @@ function comparisonFluxDisplayDelta(args: {
 
 /**
  * Run two already-mapped V4 scenarios at `tSec`, sample a comparison window centred on `tSec`,
- * and return a {@link DidacticComparison} with scalar deltas, curve series, and scene ghosts.
+ * or the given one, and return a {@link DidacticComparison} with scalar deltas, curve series, and scene ghosts.
  * Callers map drafts through the application adapter so binary-lab scenarios keep their mode.
  */
 export function compareScenarioConfigsAtTime(
   configA: EducationScenarioV4,
   configB: EducationScenarioV4,
   tSec: number,
+  window?: { startSec: number; endSec: number; sampleCount?: number },
 ): DidacticComparison {
   const runtimeA = createSimulationV4(configA);
   const runtimeB = createSimulationV4(configB);
   const sa = runtimeA.step(tSec);
   const sb = runtimeB.step(tSec);
-  const { startSec, endSec } = deriveComparisonWindow(sa, sb, tSec);
+  const { startSec, endSec, sampleCount } = {
+    sampleCount: undefined,
+    ...(window ?? deriveComparisonWindow(sa, sb, tSec)),
+  };
   const { aSamples, bSamples } = sampleComparisonCurves(
     { config: configA, runtime: runtimeA },
     { config: configB, runtime: runtimeB },
     startSec,
     endSec,
+    sampleCount,
   );
   const fluxDisplayDelta = comparisonFluxDisplayDelta({ configA, configB, sa, sb });
 
@@ -270,6 +278,7 @@ export function compareScenarioConfigsAtTime(
     fluxTransitDelta: fluxTransitDelta(sa, sb),
     rvStarDelta: rvStarDelta(sa, sb),
     rvPlanetDelta: rvPlanetDelta(sa, sb),
+    changed: changedAspects(configA, configB),
     visual: buildComparisonVisual({ tSec, displayDelta: fluxDisplayDelta, sa, sb, aSamples, bSamples }),
   };
 }
@@ -341,19 +350,15 @@ export function nearestPrimaryTransitCentreSec(config: EducationScenarioV4, tSec
   return bestSec;
 }
 
-/**
- * Convert a {@link DidacticComparison} into a human-readable multi-line diagnostic string,
- * with optional lesson-specific interpretation if `context.lessonId` is set.
- */
+/** Puts a comparison into words: the differences in flux and velocity, and what causes them. */
 export function interpretDidacticComparison(
   cmp: DidacticComparison,
-  context?: { lessonId?: string; comparisonPrompt?: string },
+  context?: { comparisonPrompt?: string },
 ): string {
   const lines: string[] = [];
   appendScalarDeltas(lines, cmp);
 
-  const lessonId = context?.lessonId;
-  lines.push(interpretationLine(cmp, lessonId));
+  lines.push(interpretationLine(cmp));
   lines.push(dynamicsNote(cmp));
 
   if (context?.comparisonPrompt) {

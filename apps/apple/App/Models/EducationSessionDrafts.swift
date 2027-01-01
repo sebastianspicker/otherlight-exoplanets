@@ -1,6 +1,7 @@
 // Implements recoverable draft editing for EducationSession.
 import Foundation
 import TransitCore
+import TransitEducation
 
 /// Provides validated draft editing and reset operations for an education session.
 extension EducationSession {
@@ -11,9 +12,11 @@ extension EducationSession {
       return
     }
     draftValidationErrors = [:]
-    guard let planet = parseDraft(draftPlanetRadiusMetres, field: .planetRadius) else {
-      return presentDraftErrors()
-    }
+    guard
+      let planet = parseKilometres(
+        draftPlanetRadiusKilometres, field: .planetRadius,
+        accepted: scenario.planet.radiusMetres)
+    else { return presentDraftErrors() }
     guard let gridResolution = parseGridResolution() else { return presentDraftErrors() }
     guard let limbDarkeningU1 = parseDraft(draftLimbDarkeningU1, field: .limbDarkeningU1),
       let limbDarkeningU2 = parseDraft(draftLimbDarkeningU2, field: .limbDarkeningU2)
@@ -34,25 +37,57 @@ extension EducationSession {
     candidate.star.limbDarkeningU1 = limbDarkeningU1
     candidate.star.limbDarkeningU2 = limbDarkeningU2
     candidate.planetPhase = planetPhase.curve
-    if var moon = candidate.moon {
-      guard let moonRadius = parseDraft(draftMoonRadiusMetres, field: .moonRadius),
-        let phase = parseDraft(draftMoonPhaseRadians, field: .moonPhase)
-      else { return presentDraftErrors() }
-      let moonPhase = parsePhaseDraft(
-        existing: scenario.moonPhase, enabled: draftMoonPhaseEnabled,
-        reflectedAmplitude: draftMoonPhaseReflectedAmplitude,
-        thermalAmplitude: draftMoonPhaseThermalAmplitude, constantFlux: draftMoonPhaseConstantFlux,
-        reflectedOffsetRadians: draftMoonPhaseReflectedOffsetRadians,
-        thermalOffsetRadians: draftMoonPhaseThermalOffsetRadians,
-        reflectedModel: draftMoonPhaseReflectedModel, thermalModel: draftMoonPhaseThermalModel,
-        fieldPrefix: .moonPhaseReflectedAmplitude)
-      guard moonPhase.isValid else { return presentDraftErrors() }
-      moon.radiusMetres = moonRadius
-      moon.orbit.meanAnomalyAtEpochRadians = phase
-      candidate.moon = moon
-      candidate.moonPhase = moonPhase.curve
-    }
+    guard applyMoonDraft(to: &candidate) else { return presentDraftErrors() }
     applyValidatedDraft(candidate)
+  }
+
+  /// Copies the moon's drafts into a candidate that has a moon; false when one of them is invalid.
+  private func applyMoonDraft(to candidate: inout EducationScenarioV4) -> Bool {
+    guard var moon = candidate.moon else { return true }
+    guard
+      let moonRadius = parseKilometres(
+        draftMoonRadiusKilometres, field: .moonRadius, accepted: moon.radiusMetres),
+      applyMoonOrbitDraft(to: &moon, planetMass: candidate.planet.massKilograms),
+      let phase = parseDraft(draftMoonPhaseRadians, field: .moonPhase)
+    else { return false }
+    let moonPhase = parsePhaseDraft(
+      existing: scenario.moonPhase, enabled: draftMoonPhaseEnabled,
+      reflectedAmplitude: draftMoonPhaseReflectedAmplitude,
+      thermalAmplitude: draftMoonPhaseThermalAmplitude, constantFlux: draftMoonPhaseConstantFlux,
+      reflectedOffsetRadians: draftMoonPhaseReflectedOffsetRadians,
+      thermalOffsetRadians: draftMoonPhaseThermalOffsetRadians,
+      reflectedModel: draftMoonPhaseReflectedModel, thermalModel: draftMoonPhaseThermalModel,
+      fieldPrefix: .moonPhaseReflectedAmplitude)
+    guard moonPhase.isValid else { return false }
+    moon.radiusMetres = moonRadius
+    moon.orbit.meanAnomalyAtEpochRadians = phase
+    candidate.moon = moon
+    candidate.moonPhase = moonPhase.curve
+    return true
+  }
+
+  /// A new orbit size also changes the period by Kepler's third law; the mean anomaly at epoch
+  /// stays. An untouched size keeps the accepted period.
+  private func applyMoonOrbitDraft(to moon: inout Moon, planetMass: Double) -> Bool {
+    guard
+      let axis = parseKilometres(
+        draftMoonOrbitKilometres, field: .moonOrbit, accepted: moon.orbit.semiMajorAxisMetres)
+    else { return false }
+    guard axis != moon.orbit.semiMajorAxisMetres else { return true }
+    let mass = planetMass + moon.massKilograms
+    guard mass > 0 else {
+      draftValidationErrors[.moonOrbit] = "The planet and moon need a mass to set the period."
+      return false
+    }
+    moon.orbit.semiMajorAxisMetres = axis
+    moon.orbit.periodSeconds = ScenarioCatalog.keplerPeriod(axis, totalMass: mass)
+    return true
+  }
+
+  /// Reads a kilometre draft in metres; an untouched draft keeps the accepted value exactly.
+  private func parseKilometres(_ text: String, field: DraftField, accepted: Double) -> Double? {
+    if text == EducationDraftPolicy.kilometres(accepted) { return accepted }
+    return parseDraft(text, field: field).map { $0 * 1_000 }
   }
 
   /// Restores editable draft text from the accepted scenario and clears field errors.
@@ -69,7 +104,8 @@ extension EducationSession {
   /// The editable text, toggles and models as they stand.
   private var draftValues: EducationDraftPolicy.Values {
     .init(
-      planet: draftPlanetRadiusMetres, moon: draftMoonRadiusMetres, phase: draftMoonPhaseRadians,
+      planet: draftPlanetRadiusKilometres, moon: draftMoonRadiusKilometres,
+      moonOrbit: draftMoonOrbitKilometres, phase: draftMoonPhaseRadians,
       gridResolution: draftGridResolution, limbDarkeningU1: draftLimbDarkeningU1,
       limbDarkeningU2: draftLimbDarkeningU2,
       planetPhase: .init(
@@ -99,8 +135,9 @@ extension EducationSession {
 
   /// Copies the accepted system-level values into editable draft fields.
   private func applySystemDraftValues(_ draft: EducationDraftPolicy.Values) {
-    draftPlanetRadiusMetres = draft.planet
-    draftMoonRadiusMetres = draft.moon
+    draftPlanetRadiusKilometres = draft.planet
+    draftMoonRadiusKilometres = draft.moon
+    draftMoonOrbitKilometres = draft.moonOrbit
     draftMoonPhaseRadians = draft.phase
     draftGridResolution = draft.gridResolution
     draftLimbDarkeningU1 = draft.limbDarkeningU1
@@ -158,18 +195,24 @@ extension EducationSession {
   /// Validates a fully parsed candidate before it replaces accepted state.
   private func applyValidatedDraft(_ candidate: EducationScenarioV4) {
     let issues = SimulationEngine.validate(candidate)
-    guard issues.isEmpty else {
-      displayState = .error(ValidationError(issues).localizedDescription)
-      calculationStatus = "Parameters need attention"
-      for field in DraftField.allCases {
-        draftValidationErrors[field] = ValidationError(issues).localizedDescription
-      }
-      return
-    }
+    guard issues.isEmpty else { return presentIssues(issues) }
     if scenario != candidate { resetHistories() }
     scenario = candidate
     appliedDraft = draftValues
     requestCalculation(refreshSeries: true)
+  }
+
+  /// Shows each rejected value at its field; a value without a field is only named as a whole.
+  private func presentIssues(_ issues: [ValidationIssue]) {
+    for issue in issues {
+      guard let error = EducationDraftPolicy.fieldError(for: issue),
+        draftValidationErrors[error.field] == nil
+      else { continue }
+      draftValidationErrors[error.field] = error.message
+    }
+    guard draftValidationErrors.isEmpty else { return presentDraftErrors() }
+    displayState = .error(ValidationError(issues).localizedDescription)
+    calculationStatus = "Parameters need attention"
   }
 
   /// Parses finite user text while attaching a field-specific recovery error on failure.
@@ -244,10 +287,12 @@ extension EducationSession {
   private func presentDraftErrors() {
     displayState = .error("Correct the highlighted parameters before applying them.")
     calculationStatus = "Parameters need attention"
-    // The Essential tier shows only the radii (the binary inspector shows every field in any tier);
+    // The Essential tier shows only the radii and the moon orbit (the binary inspector shows every field in any tier);
     // reveal the tier that holds a failing field.
     if interfaceTier == .essential, scenario.detachedBinary == nil,
-      draftValidationErrors.keys.contains(where: { $0 != .planetRadius && $0 != .moonRadius })
+      draftValidationErrors.keys.contains(where: {
+        ![.planetRadius, .moonRadius, .moonOrbit].contains($0)
+      })
     {
       interfaceTier = .advanced
     }

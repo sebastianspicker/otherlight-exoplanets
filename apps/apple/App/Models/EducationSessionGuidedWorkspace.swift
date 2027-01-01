@@ -33,18 +33,25 @@ extension EducationSession {
   /// The answers and progress as they stand; prompts that were emptied again do not count.
   var learnerAnswers: LearnerAnswers {
     .init(
-      responses: guidedLabResponses.filter {
-        !($0.value.primary ?? "").isEmpty || !($0.value.secondary ?? "").isEmpty
+      responses: guidedLabResponses.filter { key, value in
+        // An emptied answer still counts while it hides one that an older file stored.
+        !(value.primary ?? "").isEmpty || !(value.secondary ?? "").isEmpty
+          || GuidedLearning.response(for: key, in: guidedLabResponses.filter { $0.key != key })
+            != nil
       },
       hypothesis: binaryLab?.hypothesis, passedStepIDs: durablePassedStepIDs)
   }
 
-  /// Reports whether opening another workspace would discard answers or unapplied edits.
-  var hasUnsavedWork: Bool { learnerAnswers != savedAnswers || hasUnappliedDrafts }
+  /// Reports whether answers, unapplied edits or changed parameters would be lost.
+  var hasUnsavedWork: Bool {
+    learnerAnswers != savedAnswers || hasUnappliedDrafts || scenario != baselineScenario
+  }
 
   var currentLessonReport: LessonReport? {
+    // A frame of the previous parameters must not pass a step of the new ones.
     GuidedLearningProjection.lessonReport(
-      lessonID: selectedLessonID, frame: frame, scenario: scenario)
+      lessonID: selectedLessonID,
+      frame: frame.flatMap { $0.series.key.scenario == scenario ? $0 : nil }, scenario: scenario)
   }
   var guidedPhases: [GuidedLabPhase] { GuidedLearning.phases(for: selectedLessonID) }
   var guidedPhaseIndex: Int {
@@ -61,8 +68,11 @@ extension EducationSession {
     GuidedLearningProjection.isPhaseReady(currentGuidedPhase, responses: guidedLabResponses)
   }
   var canCompleteGuidedLesson: Bool {
-    GuidedLearningProjection.canComplete(report: currentLessonReport, rubric: currentGuidedRubric)
+    GuidedLearningProjection.canComplete(
+      lessonID: selectedLessonID, passedStepIDs: durablePassedStepIDs, rubric: currentGuidedRubric)
   }
+  /// The steps and lessons recorded as passed, in this session or in the opened file.
+  var recordedStepIDs: Set<String> { Set(durablePassedStepIDs) }
   var guidedReportMarkdown: String { GuidedLearning.markdownReport(session: guidedSession()) }
   var transitEventCount: Int { EducationHistoryPolicy.eventCount(in: transitEventHistory) }
   var selectedTransitEventCount: Int {
@@ -82,6 +92,8 @@ extension EducationSession {
   func selectScenario(id: String) {
     guard let next = EducationScenarioPolicy.scenario(id: id) else { return }
     scenario = next
+    baselineScenario = next
+    turnComparisonOff()
     selectedScenarioID = next.identifier
     simulationTimeSeconds = PlaybackClockPolicy.transitFocus(for: next)
     resetHistories()
@@ -126,6 +138,10 @@ extension EducationSession {
   /// Drops the restored product mode once the learner moves to the other section.
   func showSection(_ section: WorkspaceSection) {
     if section != keptSection { keptSection = nil }
+    guard section != shownSection else { return }
+    shownSection = section
+    // Leaving the simulation drops model B, and returning computes it again.
+    if comparisonRadiusMetres != nil { requestComparison() }
   }
 
   /// Adopts the displayed lesson once the learner navigates away from an unknown restored one.
@@ -137,11 +153,13 @@ extension EducationSession {
   }
 
   /// Reads a primary response as an empty string when the prompt is unanswered.
-  func guidedResponse(for key: String) -> String { guidedLabResponses[key]?.primary ?? "" }
+  func guidedResponse(for key: String) -> String {
+    GuidedLearning.response(for: key, in: guidedLabResponses)?.primary ?? ""
+  }
 
   /// Updates one prompt response while retaining its optional secondary value.
   func setGuidedResponse(_ response: String, for key: String) {
-    let prior = guidedLabResponses[key]
+    let prior = GuidedLearning.response(for: key, in: guidedLabResponses)
     // The workspace document rejects longer responses, so a longer one would block Save.
     let capped = String(String.UnicodeScalarView(response.unicodeScalars.prefix(20_000)))
     guidedLabResponses[key] = .init(primary: capped, secondary: prior?.secondary)
@@ -170,16 +188,26 @@ extension EducationSession {
     lastLessonScore = currentGuidedRubric.score
   }
 
-  /// Persists completion only when the current lesson and rubric meet their gates.
+  /// Records the steps that pass now; one lesson's steps can need different parameters.
+  func checkSteps() {
+    guard let report = currentLessonReport else { return }
+    recordPassed(report.passedStepIDs)
+  }
+
+  /// Persists completion only when every step is recorded and the rubric meets its gate.
   func completeCurrentLesson() {
     guard canCompleteGuidedLesson else { return }
     if guidedPhaseReady { markCurrentGuidedPhasePassed() }
     lastLessonScore = currentGuidedRubric.score
     completedLessonIDs.insert(selectedLessonID)
-    var passedStepIDs = preservedPassedStepIDs ?? completedLessonIDs.sorted()
-    for id in [selectedLessonID] + (LessonCatalog.browserStepIDs[selectedLessonID] ?? [])
-    where !passedStepIDs.contains(id) { passedStepIDs.append(id) }
-    preservedPassedStepIDs = passedStepIDs
+    recordPassed([selectedLessonID])
+  }
+
+  /// Appends identifiers to the durable progress once, keeping their order.
+  private func recordPassed(_ identifiers: [String]) {
+    var passed = preservedPassedStepIDs ?? []
+    for identifier in identifiers where !passed.contains(identifier) { passed.append(identifier) }
+    preservedPassedStepIDs = passed
   }
 
   /// Encodes accepted education state into a validated versioned workspace document model.
@@ -203,6 +231,10 @@ extension EducationSession {
     let restoredScenario = try workspace.educationScenario()
     let restoredRuntime = workspace.educationRuntimeConfiguration()
     scenario = restoredScenario
+    baselineScenario = restoredScenario
+    pendingLessonChoice = nil
+    pendingScenarioChoice = nil
+    turnComparisonOff()
     selectedScenarioID = restoredScenario.identifier
     interfaceTier = workspace.productContext.ui == .essential ? .essential : .advanced
     runtimeMode = restoredRuntime.mode == .reference ? .reference : .interactive
@@ -269,11 +301,9 @@ extension EducationSession {
   /// Records the current phase exactly once after its readiness condition succeeds.
   private func markCurrentGuidedPhasePassed() {
     guard let phase = currentGuidedPhase else { return }
-    let identifier = GuidedLearningProjection.phaseCompletionID(
-      lessonID: selectedLessonID, phase: phase)
-    var passed = preservedPassedStepIDs ?? []
-    if !passed.contains(identifier) { passed.append(identifier) }
-    preservedPassedStepIDs = passed
+    recordPassed([
+      GuidedLearningProjection.phaseCompletionID(lessonID: selectedLessonID, phase: phase)
+    ])
   }
 
   /// Creates safe persisted binary-lab state while refusing a reveal that lacks a required hypothesis.

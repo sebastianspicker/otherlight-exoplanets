@@ -4,6 +4,8 @@ import SwiftUI
 /// Hosts the two intentionally distinct local profiles without adding workspace or network persistence.
 @main
 struct OtherlightMacApp: App {
+  @NSApplicationDelegateAdaptor(OtherlightMacAppDelegate.self) private var appDelegate
+
   var body: some Scene {
     WindowGroup("OtherlightMac") {
       OtherlightMacHostView()

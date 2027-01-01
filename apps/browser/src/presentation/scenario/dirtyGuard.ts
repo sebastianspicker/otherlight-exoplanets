@@ -14,6 +14,8 @@ type BootstrapDirtyGuardDeps = {
   clearValidation: () => void;
   /** Writes the applied parameters back into the form, so discarded edits do not stay visible. */
   reloadForm: () => void;
+  /** Applied parameters that no file and no scenario holds. */
+  hasUnsavedParameters: () => boolean;
   signal: AbortSignal;
 };
 
@@ -22,14 +24,28 @@ export type BootstrapDirtyGuard = {
   isDirty: () => boolean;
   /** Counts accepted user edits, so an apply can tell whether the form changed while it ran. */
   editCount: () => number;
-  requestContextChange: (action: () => void) => void;
-  guardContextSelect: (select: HTMLSelectElement | null) => void;
+  /** Asks before an action costs work. Applied parameters are lost only where the scenario is replaced. */
+  requestContextChange: (action: () => void, options?: ContextChangeOptions) => void;
+  guardContextSelect: (select: HTMLSelectElement | null, options?: ContextChangeOptions) => void;
 };
+
+type ContextChangeOptions = {
+  keepsScenario?: boolean;
+  /** Names what else the action would cost, if anything. */
+  loses?: () => string | undefined;
+};
+
+const UNAPPLIED_TEXT =
+  "Advanced parameter edits have not been applied. Loading another context will discard them.";
+const UNSAVED_TEXT =
+  "You changed the parameters of this scenario. Loading another one will replace them. To keep them, save the workspace first.";
 
 export function createBootstrapDirtyGuard(deps: BootstrapDirtyGuardDeps): BootstrapDirtyGuard {
   let dirty = false;
   let edits = 0;
   let pendingContextChange: (() => void) | null = null;
+  /** True while an agreed action runs, whose own select events must not ask again. */
+  let agreed = false;
   const options = { signal: deps.signal };
 
   const setDirty = (next: boolean): void => {
@@ -43,29 +59,50 @@ export function createBootstrapDirtyGuard(deps: BootstrapDirtyGuardDeps): Bootst
     deps.reloadForm();
   };
 
-  const confirmDiscardWithoutDialog = (): boolean => {
+  const confirmDiscardWithoutDialog = (question: string): boolean => {
     if (typeof window.confirm !== "function") return true;
-    return window.confirm(
-      "Advanced parameter edits have not been applied. Loading another context will discard them.",
-    );
+    return window.confirm(question);
   };
 
-  const requestContextChange = (action: () => void): void => {
-    if (!dirty) {
+  /** Everything the action would cost, or an empty text. */
+  const questionFor = ({ keepsScenario, loses }: ContextChangeOptions = {}): string =>
+    [
+      dirty ? UNAPPLIED_TEXT : undefined,
+      !keepsScenario && deps.hasUnsavedParameters() ? UNSAVED_TEXT : undefined,
+      loses?.(),
+    ]
+      .filter(Boolean)
+      .join(" ");
+
+  const runAgreed = (action: () => void): void => {
+    agreed = true;
+    try {
+      action();
+    } finally {
+      agreed = false;
+    }
+  };
+
+  const askFirst = (action: () => void, question: string): void => {
+    if (!question) {
       action();
       return;
     }
     if (deps.dialog && typeof deps.dialog.showModal === "function") {
       pendingContextChange = action;
+      const description = deps.dialog.querySelector("p");
+      if (description) description.textContent = question;
       deps.dialog.showModal();
       return;
     }
     // Without a modal dialog, ask synchronously; clear dirty before acting so
     // the re-dispatched change event is not intercepted again.
-    if (!confirmDiscardWithoutDialog()) return;
+    if (!confirmDiscardWithoutDialog(question)) return;
     discardEdits();
-    action();
+    runAgreed(action);
   };
+  const requestContextChange = (action: () => void, contextOptions?: ContextChangeOptions): void =>
+    askFirst(action, questionFor(contextOptions));
 
   const onUserInput = (event: Event): void => {
     if (deps.uiModeSelect.value !== "expert") return;
@@ -93,36 +130,35 @@ export function createBootstrapDirtyGuard(deps: BootstrapDirtyGuardDeps): Bootst
       pendingContextChange = null;
       discardEdits();
       deps.dialog?.close();
-      action?.();
+      if (action) runAgreed(action);
     },
     options,
   );
 
-  const guardContextSelect = (select: HTMLSelectElement | null): void => {
+  const guardContextSelect = (
+    select: HTMLSelectElement | null,
+    contextOptions?: ContextChangeOptions,
+  ): void => {
     if (!select) return;
     let committedValue = select.value;
-    let redispatching = false;
     select.addEventListener("focus", () => (committedValue = select.value), options);
     select.addEventListener(
       "change",
       (event) => {
-        if (redispatching || !dirty) {
+        // Asked while the select still shows the requested value.
+        const question = agreed ? "" : questionFor(contextOptions);
+        if (!question) {
           committedValue = select.value;
           return;
         }
         const requestedValue = select.value;
         select.value = committedValue;
         event.stopImmediatePropagation();
-        requestContextChange(() => {
+        askFirst(() => {
           select.value = requestedValue;
           committedValue = requestedValue;
-          redispatching = true;
-          try {
-            select.dispatchEvent(new Event("change", { bubbles: true }));
-          } finally {
-            redispatching = false;
-          }
-        });
+          select.dispatchEvent(new Event("change", { bubbles: true }));
+        }, question);
       },
       { capture: true, signal: deps.signal },
     );

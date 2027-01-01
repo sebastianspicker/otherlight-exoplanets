@@ -33,6 +33,7 @@
       "apps/browser/src/composition/chromatic.worker.ts",
       "apps/browser/vite.config.ts",
       "apps/demo/app.js",
+      "scripts/check-pages-browser.mjs",
       "scripts/check-worker-asset.mjs"
     ],
     "project": [
@@ -82,8 +83,8 @@
     "ci:verify": "pnpm ci:lint && pnpm ci:typecheck && pnpm ci:build",
     "audit:security": "pnpm audit --audit-level=moderate",
     "physics-registry": "node scripts/check-physics-registry.mjs",
-    "science:backend:check": "python3 -m compileall -q services/science/science_backend",
-    "science:backend:serve": "PYTHONPATH=services/science python3 -m uvicorn science_backend.api:create_app --factory --host 127.0.0.1 --port 8765",
+    "science:backend:check": "bash ./scripts/check-science-backend.sh",
+    "science:backend:serve": "bash ./scripts/serve-science-backend.sh",
     "native:core:build": "source scripts/select-swift-toolchain.sh && swift build --package-path apps/apple/Packages/OtherlightCore",
     "native:science:build": "source scripts/select-swift-toolchain.sh && swift build --package-path apps/apple/Packages/OtherlightScience",
     "data:real-systems:refresh": "node scripts/fetch-real-systems-snapshot.mjs",

@@ -72,7 +72,7 @@ export function renderQuickControlsTemplate(): string {
               </span>
               <input id="quickMoonInc" type="range" aria-describedby="quickMoonIncHelp" />
               <span id="quickMoonIncHelp" class="help">
-                Changes how strongly the moon orbit tilts relative to the planet orbit.
+                Tilt of the moon orbit as seen from here: 90° is edge-on, 0° is face-on.
               </span>
             </label>
 

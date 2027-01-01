@@ -22,6 +22,7 @@ import { createUiRefs } from "../presentation/shell/refs";
 import { wireTooltipDismissal } from "../presentation/shell/tooltips";
 import { clearParamValidationUi } from "../presentation/scenario/paramValidation";
 import { wireEnableHandlers } from "../presentation/scenario/enable";
+import { observerLossText, readUiMode } from "../presentation/shell/mode";
 import { wireNormalModeQuickControls } from "../presentation/scenario/quickControls";
 import { syncScenarioSource, wireScenarioSource } from "../presentation/scenario/scenarioSource";
 import { wireParamSliders } from "../presentation/scenario/sliders";
@@ -31,6 +32,8 @@ import {
   loadFormFromParams,
 } from "../presentation/scenario/scenarioFlow";
 import { createFrameLoopController } from "../presentation/playback/frameLoop";
+import { renderBinaryVerdict } from "../presentation/labs/binaryVerdictView";
+import { currentLabScene } from "../presentation/labs/labScene";
 import { wireDidacticsUi } from "../presentation/labs/didacticsWiring";
 import { wireBootstrapViewControls } from "../presentation/playback/viewControls";
 import { createBootstrapOcPanelController } from "../presentation/timing/ocPanel";
@@ -45,6 +48,7 @@ import { wireBootstrapProfile } from "../presentation/shell/profileSwitch";
 import { createProductHistoryWriter } from "../presentation/workspace/productHistory";
 import { createBootstrapStatusWriter } from "../presentation/shell/status";
 import { readBootstrapRuntimeMode, syncBootstrapDisplayFlux } from "../application/runtime/runtimeArgs";
+import { exportProvenance, hasUnsavedParameters, scenarioName } from "../presentation/workspace/scenarioWork";
 import { wireBootstrapPersistence } from "../presentation/workspace/persistence";
 import { createBootstrapAppState } from "./appState";
 import { createBootstrapApplyParams } from "../presentation/scenario/applyParams";
@@ -78,7 +82,6 @@ export async function initApp(): Promise<void> {
     simModeSelect,
     runtimeModeSelect,
     presetSelect,
-    presetDesc,
     realSystemSelect,
     realSystemMeta,
     warnVal,
@@ -102,17 +105,7 @@ export async function initApp(): Promise<void> {
     btnUndoClearLC,
   } = refs;
   const setAppStatus = createBootstrapStatusWriter(appStatus, appStatusMessage);
-  const parsedInitialView = initializeProductViewControls({
-    productProfileSelect,
-    productModeSelect,
-    uiModeSelect,
-    simModeSelect,
-    runtimeModeSelect,
-    presetSelect,
-    presetDesc,
-    realSystemSelect,
-    realSystemMeta,
-  });
+  const parsedInitialView = initializeProductViewControls(refs);
   const initialView = parsedInitialView.state;
   if (parsedInitialView.corrections.length > 0) {
     setAppStatus(`Some shared settings were corrected. ${parsedInitialView.corrections.join(" ")}`);
@@ -124,6 +117,8 @@ export async function initApp(): Promise<void> {
   const plot = new LightCurvePlot(lcCanvas, PLOT_CAPACITY, { trackingMode: "fixed" });
 
   const appState = createBootstrapAppState(defaultScenario);
+
+  const provenance = () => exportProvenance(refs, appState);
 
   const currentLessonSimMode = (): "preset-lab" | "binary-lab" =>
     isBinaryModeActive(refs) ? "binary-lab" : "preset-lab";
@@ -154,6 +149,7 @@ export async function initApp(): Promise<void> {
     getSuccessMessage: () => uiWarningText(appState.params) ?? "",
     setStatus: setAppStatus,
     getTimeSec: () => appState.t,
+    provenance,
     signal: teardownController.signal,
   });
 
@@ -164,6 +160,7 @@ export async function initApp(): Promise<void> {
       appState.didacticsRuntime,
       isLabProductModeActive(refs) || Boolean(observatoryRef.current?.isLearningVisible()),
     );
+    renderBinaryVerdict(appState.binaryLabState, simulation);
     observatoryRef.current?.sync();
   };
 
@@ -172,7 +169,7 @@ export async function initApp(): Promise<void> {
       appState.params,
       appState.didacticsRuntime,
       currentDidacticSignals(appState.params, step, { skyHidden: !appState.binaryLabState.skyVisible }),
-      lessonEventTiming(simulation, step),
+      lessonEventTiming(simulation, step, appState.didacticsRuntime.learning.lessonId),
       step.tObsSec,
     );
   };
@@ -196,10 +193,11 @@ export async function initApp(): Promise<void> {
     uiWarningText,
     onSampleStep: (step, tSec) => {
       const autoAssess = appState.params.didactics?.autoAssess ?? true;
-      if (autoAssess && (isLabProductModeActive(refs) || observatoryRef.current?.isLearningVisible())) {
-        acceptCurrentDidacticFrame(step);
-      }
-      renderDidacticsSurface();
+      if (isLabProductModeActive(refs) || observatoryRef.current?.isLearningVisible()) {
+        // Without signals the lesson panel would be empty.
+        if (autoAssess || !appState.didacticsRuntime.latestSignals) acceptCurrentDidacticFrame(step);
+        renderDidacticsSurface();
+      } else observatoryRef.current?.sync();
       const changed = updateTransitHistoryFromStep({
         state: appState.transitHistory,
         step,
@@ -213,6 +211,7 @@ export async function initApp(): Promise<void> {
     },
     renderOcPanel,
     isLabActive: () => isLabProductModeActive(refs),
+    labScene: () => currentLabScene(refs, appState.didacticsRuntime),
     onWindowEnd: () => setAppStatus("End of this transit. Start plays it again."),
   });
   renderer.onResize = frame.invalidate;
@@ -254,6 +253,7 @@ export async function initApp(): Promise<void> {
       if (paramForm) clearParamValidationUi(paramForm, paramErrorSummary);
     },
     reloadForm: () => loadFormFromParams(refs, appState.params),
+    hasUnsavedParameters: () => hasUnsavedParameters(appState),
     signal: teardownController.signal,
   });
   const setParamsDirty = dirtyGuard.setDirty;
@@ -261,7 +261,10 @@ export async function initApp(): Promise<void> {
   dirtyGuard.guardContextSelect(presetSelect);
   dirtyGuard.guardContextSelect(realSystemSelect);
   dirtyGuard.guardContextSelect(simModeSelect);
-  dirtyGuard.guardContextSelect(uiModeSelect);
+  dirtyGuard.guardContextSelect(uiModeSelect, {
+    keepsScenario: true,
+    loses: () => observerLossText(appState.params, readUiMode(uiModeSelect.value)),
+  });
   syncModeNavigation();
   const profileController = wireBootstrapProfile({
     select: productProfileSelect,
@@ -270,6 +273,7 @@ export async function initApp(): Promise<void> {
     writeHistory: writeProductHistory,
     setStatus: setAppStatus,
     getScientificSystem: () => appState.params,
+    getScenarioName: () => scenarioName(refs),
     isBinaryMode: () => isBinaryModeActive(refs),
     signal: teardownController.signal,
   });
@@ -321,7 +325,7 @@ export async function initApp(): Promise<void> {
 
   activeAppDispose = dispose;
 
-  wireBootstrapScenarioControls({
+  const { loadLessonScenario } = wireBootstrapScenarioControls({
     refs,
     state: appState,
     productModeSelect,
@@ -384,6 +388,7 @@ export async function initApp(): Promise<void> {
     plotMode: refs.plotMode,
     invalidate: frame.invalidate,
     setStatus: setAppStatus,
+    provenance,
     signal: teardownController.signal,
   });
 
@@ -395,6 +400,7 @@ export async function initApp(): Promise<void> {
     currentLessonSimMode,
     seekToTime: frame.seekToTime,
     syncBinaryUi,
+    provenance,
     warnEl: warnVal,
     getSuccessMessage: () => uiWarningText(appState.params) ?? "",
     signal: teardownController.signal,
@@ -413,6 +419,7 @@ export async function initApp(): Promise<void> {
   refs.didLessonSelect?.addEventListener(
     "change",
     () => {
+      loadLessonScenario();
       writeProductHistory("push");
       renderDidacticsSurface();
     },
@@ -461,6 +468,7 @@ export async function initApp(): Promise<void> {
   wireProjectorView(() => {
     frame.invalidate();
     renderOcPanel();
+    profileController.redraw();
   }, teardownController.signal);
   wireTooltipDismissal(teardownController.signal);
   wireParamSliders(refs, { signal: teardownController.signal });

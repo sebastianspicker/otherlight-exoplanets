@@ -24,7 +24,7 @@ struct SimulationTimingSample: Sendable {
 }
 
 /// Selects the relative trajectory evaluated by the shared event solver.
-private enum TransitBody: Equatable {
+enum TransitBody: Equatable {
   case planet
   case moon
 }
@@ -50,9 +50,30 @@ extension SimulationEngine {
       durationSeconds: event.durationSeconds)
   }
 
-  /// Returns the cached or solved planet timing and the moon event containing this query, if any.
+  /// Returns the cached or solved planet timing with the moon event of the same orbit, or the moon
+  /// event containing this query when there is no planet event.
   mutating func timingSample(at absoluteSeconds: Double) -> SimulationTimingSample {
-    var diagnostics = moonTimingDiagnostics(at: absoluteSeconds)
+    var sample = planetTimingSample(at: absoluteSeconds)
+    let moonEvent: SolvedTransitEvent?
+    if let centre = sample.diagnostics.planetTransitCenterSec,
+      let number = sample.signal.transitNumber
+    {
+      moonEvent = moonEventNearest(centre, transitNumber: number)
+    } else {
+      moonEvent = containingMoonEvent(at: absoluteSeconds)
+    }
+    if let moonEvent {
+      sample.diagnostics.moonTransitCenterSec = moonEvent.centerSeconds
+      sample.diagnostics.moonTransitDurationSec = moonEvent.durationSeconds
+      sample.diagnostics.moonIngressSec = moonEvent.ingressSeconds
+      sample.diagnostics.moonEgressSec = moonEvent.egressSeconds
+    }
+    return sample
+  }
+
+  /// Returns the cached or solved planet timing of the cycle nearest the query.
+  private mutating func planetTimingSample(at absoluteSeconds: Double) -> SimulationTimingSample {
+    var diagnostics = TransitTimingDiagnostics()
     guard let reference = transitReferenceCache,
       absoluteSeconds.isFinite,
       reference.periodSeconds.isFinite, reference.periodSeconds > 0
@@ -106,33 +127,6 @@ extension SimulationEngine {
     return SimulationTimingSample(signal: signal, diagnostics: diagnostics)
   }
 
-  /// Computes moon contacts independently of whether the planet has a reference transit.
-  private mutating func moonTimingDiagnostics(at absoluteSeconds: Double)
-    -> TransitTimingDiagnostics
-  {
-    var diagnostics = TransitTimingDiagnostics()
-    if scenario.moon != nil {
-      let moonEvent: SolvedTransitEvent?
-      if let cached = solvedMoonTransitCache,
-        absoluteSeconds >= cached.ingressSeconds, absoluteSeconds <= cached.egressSeconds
-      {
-        moonEvent = cached
-      } else {
-        moonEvent = Self.solveTransitEvent(
-          scenario: scenario, body: .moon, containingSeconds: absoluteSeconds,
-          samplingPeriodSeconds: scenario.planet.orbit.periodSeconds)
-        solvedMoonTransitCache = moonEvent
-      }
-      if let moonEvent {
-        diagnostics.moonTransitCenterSec = moonEvent.centerSeconds
-        diagnostics.moonTransitDurationSec = moonEvent.durationSeconds
-        diagnostics.moonIngressSec = moonEvent.ingressSeconds
-        diagnostics.moonEgressSec = moonEvent.egressSeconds
-      }
-    }
-    return diagnostics
-  }
-
   /// Finds the lowest front-side separation in the predicted cycle using eccentric-anomaly knots.
   private static func solveTransitEvent(
     scenario: EducationScenarioV4, body: TransitBody, centerNearSeconds: Double,
@@ -173,7 +167,7 @@ extension SimulationEngine {
   }
 
   /// Solves the connected transit interval containing an already in-transit query.
-  private static func solveTransitEvent(
+  static func solveTransitEvent(
     scenario: EducationScenarioV4, body: TransitBody, containingSeconds querySeconds: Double,
     samplingPeriodSeconds: Double
   ) -> SolvedTransitEvent? {
@@ -254,7 +248,7 @@ extension SimulationEngine {
   }
 
   /// Returns squared projected separation, or infinity for a body behind the star.
-  private static func separationSquared(
+  static func separationSquared(
     scenario: EducationScenarioV4, body: TransitBody, at time: Double
   ) -> Double {
     let state = relativeState(scenario: scenario, body: body, at: time)
@@ -263,7 +257,7 @@ extension SimulationEngine {
   }
 
   /// Returns a signed value negative only while the body is in front and inside contact radius.
-  private static func contactValue(
+  static func contactValue(
     scenario: EducationScenarioV4, body: TransitBody, at time: Double, contactRadius: Double
   ) -> Double {
     let position = relativeState(scenario: scenario, body: body, at: time).position
@@ -271,7 +265,7 @@ extension SimulationEngine {
   }
 
   /// Selects the body's position and velocity relative to the star at an absolute time.
-  private static func relativeState(
+  static func relativeState(
     scenario: EducationScenarioV4, body: TransitBody, at time: Double
   ) -> (position: Vector3, velocity: Vector3) {
     let state = SimulationEngine.kinematics(of: scenario, elapsed: time - scenario.epochSeconds)
@@ -416,7 +410,7 @@ extension SimulationEngine {
   }
 
   /// Minimizes a bounded scalar function to millisecond time width.
-  private static func boundedMinimum(
+  static func boundedMinimum(
     _ function: (Double) -> Double, lower: Double, upper: Double
   ) -> Double {
     let ratio = (sqrt(5.0) - 1) / 2

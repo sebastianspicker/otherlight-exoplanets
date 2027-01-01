@@ -8,6 +8,8 @@ import { BINARY_PLOT_SAMPLE_COUNT, finitePositive } from "./frameLoopSamplingCon
 export type PlotWindow = { startSec: number; endSec: number };
 export type ComputedWindow = PlotWindow & {
   track?: TransitTrack;
+  /** Mid-transit in this window; absent without a transit. */
+  centreSec?: number;
   /** Samples across the window, where the usual number would draw its events too coarsely. */
   sampleCount?: number;
 };
@@ -58,6 +60,32 @@ function trackAt(simulation: AppSimulationRuntime, centreStep: SimulationFrame):
 /** Part of an orbit shown before mid-eclipse, so that the first eclipse is whole as well. */
 const BINARY_LEAD = 0.15;
 
+/**
+ * Part of an orbit shown before mid-transit where a lesson follows the planet all the way round. Not a
+ * quarter: an orbit that starts at a node has its transit there, and time zero would lie on the edge.
+ */
+const ORBIT_LEAD = 0.3;
+
+/** One whole orbit with the transit in its first half and the secondary eclipse in its second. */
+export function wholeOrbitWindow(
+  simulation: AppSimulationRuntime,
+  current: SimulationFrame,
+): ComputedWindow | undefined {
+  const periodSec = finitePositive(transitPeriodSec(simulation));
+  const anchor =
+    current.timing?.planetTransitCenterSec === undefined ? nextTransitStep(simulation, current) : current;
+  const centreSec = anchor?.timing?.planetTransitCenterSec;
+  if (periodSec === undefined || centreSec === undefined || !Number.isFinite(centreSec)) return undefined;
+  const firstSec = centreSec - ORBIT_LEAD * periodSec;
+  const startSec = firstSec + Math.floor((current.tObsSec - firstSec) / periodSec) * periodSec;
+  return {
+    startSec,
+    endSec: startSec + periodSec,
+    centreSec: startSec + ORBIT_LEAD * periodSec,
+    sampleCount: BINARY_PLOT_SAMPLE_COUNT,
+  };
+}
+
 /** One whole orbit of a binary, so that both eclipses are in view. */
 function binaryWindow(simulation: AppSimulationRuntime, tSec: number): ComputedWindow | undefined {
   const periodSec = finitePositive(transitPeriodSec(simulation));
@@ -84,6 +112,7 @@ export function computeTransitWindow(
   return {
     startSec: estimate - half,
     endSec: estimate + half,
+    centreSec: estimate,
     track: trackAt(simulation, centreStep),
   };
 }

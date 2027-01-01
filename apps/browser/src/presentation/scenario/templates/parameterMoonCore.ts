@@ -21,7 +21,7 @@ export function renderMoonCoreControls(): string {
           <label for="moonE" data-tooltip="Orbital eccentricity of the moon (0 = circular)."
             >e<sub>m</sub> <input id="moonE" type="number" min="0" max="0.999" step="0.001" value="0.02"
           /></label>
-          <label for="moonInc" data-tooltip="Inclination of the moon's orbit relative to the planet's orbital plane."
+          <label for="moonInc" data-tooltip="Inclination of the moon's orbit against the plane of the sky, as for the planet: 90° is edge-on, 0° is face-on."
             >i<sub>m</sub> [deg]
             <input id="moonInc" type="number" min="0" max="180" step="0.01" value="10"
           /></label>

@@ -80,6 +80,23 @@ public struct GuidedRubricResult: Sendable, Equatable {
 }
 /// Builds deterministic prompts, hints, scores, and Markdown for guided labs.
 public enum GuidedLearning {
+  /// Returns the response key of a lesson's observe or explain phase: the Browser
+  /// `lesson:step:phase` key of its first step, or `lesson.phase` for an unknown lesson.
+  private static func responseKey(lessonID: String, phaseID: String) -> String {
+    guard let step = LessonCatalog.browserStepIDs[lessonID]?.first else {
+      return "\(lessonID).\(phaseID)"
+    }
+    return "\(lessonID):\(step):\(step)-\(phaseID)"
+  }
+  /// Reads the answer stored under a prompt's response key, else the one an older file stored under
+  /// `lesson.observe` or `lesson.explain`. An entry under the new key wins, even an empty one.
+  public static func response<Answer>(for key: String, in responses: [String: Answer]) -> Answer? {
+    if let answer = responses[key] { return answer }
+    let lessonID = String(key.prefix { $0 != ":" })
+    return ["observe", "explain"]
+      .first { responseKey(lessonID: lessonID, phaseID: $0) == key }
+      .flatMap { responses["\(lessonID).\($0)"] }
+  }
   /// Returns the fixed prompt phases for a lesson so progress keys remain stable.
   public static func phases(for lessonID: String) -> [GuidedLabPhase] {
     let title = LessonCatalog.lessons.first { $0.id == lessonID }?.title ?? lessonID
@@ -88,14 +105,14 @@ public enum GuidedLearning {
         id: "observe", title: "Observe",
         prompts: [
           .init(
-            id: "observation", responseKey: "\(lessonID).observe",
+            id: "observation", responseKey: responseKey(lessonID: lessonID, phaseID: "observe"),
             prompt: "What do you observe in \(title)?")
         ]),
       .init(
         id: "explain", title: "Explain",
         prompts: [
           .init(
-            id: "explanation", responseKey: "\(lessonID).explain",
+            id: "explanation", responseKey: responseKey(lessonID: lessonID, phaseID: "explain"),
             prompt: "What mechanism explains it?", weight: 2)
         ]),
     ]
@@ -114,8 +131,9 @@ public enum GuidedLearning {
     let total = prompts.reduce(0) { $0 + $1.weight }
     let earned = prompts.reduce(0) {
       $0
-        + ((session.responses[$1.responseKey]?.trimmingCharacters(in: .whitespacesAndNewlines)
-          .isEmpty == false) ? $1.weight : 0)
+        + ((response(for: $1.responseKey, in: session.responses)?.trimmingCharacters(
+          in: .whitespacesAndNewlines
+        ).isEmpty == false) ? $1.weight : 0)
     }
     return .init(score: total == 0 ? 0 : earned / total, earnedWeight: earned, totalWeight: total)
   }

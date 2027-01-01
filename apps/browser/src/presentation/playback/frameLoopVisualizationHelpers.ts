@@ -1,6 +1,7 @@
 /**
  * Shared visualization helpers: state init, plot setters, flux/history sampling.
  */
+import type { LabScene } from "./labSceneTypes";
 import type { FixedPreviewKey, FixedPreviewPresentation } from "./fixedPreviewCache";
 import type { ChromaticOverlay } from "./chromaticOverlay";
 import type { ComputedWindow } from "./transitWindow";
@@ -49,6 +50,8 @@ export type FrameLoopVisualizationState = {
   comparisonBadges?: LightCurveBadge[];
   /** Radius of planet B over planet A while the A/B curves are shown. */
   comparisonRadiusRatio?: number;
+  /** Set for each frame while a guided lab is open. */
+  labScene?: LabScene;
 };
 
 export type VisualizationSetters = {

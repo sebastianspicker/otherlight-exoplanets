@@ -26,6 +26,7 @@ export const LESSON_EVENT_TARGET_LABELS: Record<LessonEventTarget, string> = {
   planetIngress: "Planet ingress",
   planetMidTransit: "Planet mid-transit",
   planetEgress: "Planet egress",
+  planetSecondaryEclipse: "Secondary eclipse",
   moonIngress: "Moon ingress",
   moonMidTransit: "Moon mid-transit",
   moonEgress: "Moon egress",
@@ -44,6 +45,7 @@ export const LESSON_FAMILY_LABELS: Record<LessonFamily, string> = {
   "binary-inference": "Binary Inference",
   "curve-reading": "Reading the Curve",
   "stellar-surface": "Stellar Surface",
+  "planet-light": "Planet Light",
   "dynamical-inference": "Dynamical Inference",
 };
 

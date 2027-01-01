@@ -19,7 +19,16 @@ extension EducationSession {
       generation += 1
       acceptedGenerationFloor = generation
       calculationStatus = "Paused"
+      // The frame in flight is dropped; without a new request an old curve would stay on screen.
+      if showsOutdatedCurve { requestCalculation(refreshSeries: false, announcesWork: false) }
     }
+  }
+
+  /// Reports whether the frame on screen lacks the asked curves of A or B.
+  private var showsOutdatedCurve: Bool {
+    guard let frame else { return true }
+    return frame.series.key != currentRequestBuilder().build().seriesKey
+      || frame.comparison?.radiusMetres != effectiveComparisonRadiusMetres
   }
 
   /// Moves the current time to the scenario's nominal transit focus.
@@ -27,6 +36,30 @@ extension EducationSession {
     transitEventHistory.liftClearFloor()
     simulationTimeSeconds = PlaybackClockPolicy.transitFocus(for: scenario)
     requestCalculation(refreshSeries: false)
+  }
+
+  /// The current time within the window that the slider spans.
+  var sliderTimeSeconds: Double {
+    let bounds = playbackPolicy.bounds
+    return min(max(simulationTimeSeconds, bounds.lowerBound), bounds.upperBound)
+  }
+
+  /// Pauses and shows the asked time within the window, keeping the sampled series.
+  func seek(to timeSeconds: Double) {
+    let bounds = playbackPolicy.bounds
+    let time = min(max(timeSeconds, bounds.lowerBound), bounds.upperBound)
+    guard time != simulationTimeSeconds else { return }
+    if isRunning { toggleRunning() }
+    simulationTimeSeconds = time
+    // As a playback tick, so that a dragged slider does not discard the frame still in flight.
+    requestCalculation(refreshSeries: false, announcesWork: false, isPlaybackTick: true)
+  }
+
+  /// Moves by hundredths of the window, the step of the adjustable slider.
+  func stepTime(by steps: Int) {
+    let bounds = playbackPolicy.bounds
+    let step = (bounds.upperBound - bounds.lowerBound) / 100
+    seek(to: sliderTimeSeconds + Double(steps) * step)
   }
 
   /// Stops playback and restores transit-focused time without rebuilding the series.
@@ -116,7 +149,8 @@ extension EducationSession {
     CalculationRequestBuilder(
       generation: generation, seriesRevision: seriesRevision, scenario: scenario,
       sampleCount: sampleCount, timeSeconds: simulationTimeSeconds, runtimeMode: runtimeMode,
-      referenceSubsteps: referenceSubsteps, centerSeconds: playbackPolicy.centerSeconds)
+      referenceSubsteps: referenceSubsteps, centerSeconds: playbackPolicy.centerSeconds,
+      comparisonRadiusMetres: effectiveComparisonRadiusMetres)
   }
 
   /// Submits a generation-tagged calculation only while rendering activity is permitted. A playback
@@ -222,6 +256,11 @@ extension EducationSession {
     else { return }
     switch outcome {
     case .success(let candidate):
+      guard
+        Self.accepts(
+          comparisonRadius: candidate.comparison?.radiusMetres,
+          wanted: effectiveComparisonRadiusMetres, isDragging: isDraggingComparison)
+      else { return }
       frame = candidate
       if !canExport { canExport = true }
       displayState = .ready

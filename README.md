@@ -83,7 +83,7 @@ profile validates inputs and shows run provenance. On the hosted build it
 replays a checked-in result fixture; a real run requires the loopback service on
 your own machine.
 
-![Otherlight Scientific workspace showing a capability-gated radial-velocity run form, the validated scope, and a run-provenance manifest labelled as a fixture replay.](docs/screenshots/web/03-scientific-replay.png)
+![Otherlight Scientific workspace showing a capability-gated radial-velocity run form, the validated scope, and a run result labelled as a fixture replay.](docs/screenshots/web/03-scientific-replay.png)
 
 ## Try it
 
@@ -143,11 +143,11 @@ and refuses non-loopback requests. It requires Python 3.14.6 or a later 3.14
 patch.
 
 ```bash
-python3.14 -m venv services/science/.venv
-source services/science/.venv/bin/activate
-python -m pip install -e './services/science[dev]'
 pnpm science:backend:serve
 ```
+
+The command needs [uv](https://docs.astral.sh/uv/). On the first start it creates
+`services/science/.venv` with the locked dependency versions.
 
 With the service running, open the Scientific profile in `pnpm dev` or
 `pnpm preview` and choose **Check backend**. If the page says the service could

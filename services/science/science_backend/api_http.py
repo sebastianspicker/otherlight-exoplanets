@@ -19,6 +19,7 @@ from .api_v2_http import (
     register_v2_routes,
 )
 from .api_v3_http import register_v3_routes
+from .artifact_samples import read_artifact_samples
 from .artifact_store import open_verified_artifact
 from .errors import (
     CapabilityUnavailableError,
@@ -246,8 +247,26 @@ def register_base_routes(
         return streaming_response(
             artifact.chunks(),
             media_type="application/vnd.apache.arrow.file",
-            headers={"Content-Length": str(artifact.size)},
+            headers={
+                "Content-Length": str(artifact.size),
+                # The identifier matched the verified digest, so it holds only hex digits.
+                "Content-Disposition": f'attachment; filename="otherlight-radial-velocity-{artifact_id[:12]}.arrow"',
+            },
         )
+
+    @app.get("/v1/artifacts/{artifact_id}/samples")
+    def artifact_samples(artifact_id: str):
+        artifact = open_verified_artifact(
+            jobs.artifact_root, f"{artifact_id}.arrow", artifact_id
+        )
+        samples = (
+            read_artifact_samples(artifact, artifact_id)
+            if artifact is not None
+            else None
+        )
+        if samples is None:
+            return error("unknown-artifact", "unknown artifact", 404)
+        return samples
 
 
 def register_job_routes(app: Any, jobs: V5ApiService) -> None:

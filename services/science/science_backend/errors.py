@@ -17,6 +17,23 @@ class CollisionDomainError(ScientificBackendError):
     """Finite-radius contact left the declared Newtonian validity domain."""
 
 
+def contact_message(
+    first_id: str,
+    second_id: str,
+    contact_distance_m: float,
+    offset_s: float | None = None,
+) -> str:
+    """Say what touched, when, at which distance, and what the user can change."""
+
+    when = "" if offset_s is None else f" {offset_s / 3600:.3g} h from the start"
+    return (
+        f"finite-radius contact between {first_id!r} and {second_id!r}{when}: their centres come "
+        f"within {contact_distance_m / 1000:,.0f} km, the sum of both radii, where this model ends. "
+        "Under their mutual gravity these orbits do not stay apart. Choose a shorter duration, "
+        "remove one of the two bodies, or give them more distance."
+    )
+
+
 class JobCancelledError(ScientificBackendError):
     """A cooperative local job cancellation interrupted computation."""
 

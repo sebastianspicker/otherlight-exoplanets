@@ -22,6 +22,8 @@ struct SimulationDashboard: View {
         }
         if let frame = session.frame {
           TransitStage(frame: frame, session: session, showsSky: true)
+          RadiusComparisonControls(session: session)
+          RadiusComparisonResults(session: session, frame: frame)
           SimulationFrameSummary(
             frame: frame, isRunning: session.isRunning,
             transitEventCount: session.selectedTransitEventCount,
@@ -71,7 +73,7 @@ struct DetachedBinaryLabView: View {
       VStack(alignment: .leading, spacing: 24) {
         RunningHead(kind: .education)
         header
-        hypothesisCard
+        BinaryHypothesisCard(session: session)
         if let frame = session.frame {
           TransitStage(frame: frame, session: session, showsSky: session.isBinaryLabSkyVisible)
           SimulationFrameSummary(
@@ -113,131 +115,6 @@ struct DetachedBinaryLabView: View {
       Text(session.calculationStatus).font(.callout).foregroundStyle(Theme.ink2)
     }
   }
-
-  /// Requires an explicit learner hypothesis before guarded reveal and locked controls can advance.
-  private var hypothesisCard: some View {
-    EvidenceSection(title: "Hypothesis and reveal") {
-      VStack(alignment: .leading, spacing: 10) {
-        Picker(
-          "Hypothesis",
-          selection: Binding(
-            get: { session.binaryLab?.hypothesis },
-            set: { if let hypothesis = $0 { session.setBinaryLabHypothesis(hypothesis) } })
-        ) {
-          Text("Choose a hypothesis").tag(BinaryLabWorkspace.Hypothesis?.none)
-          Text("Primary eclipse is deepest")
-            .tag(Optional(BinaryLabWorkspace.Hypothesis.primaryEclipseDeepest))
-          Text("Secondary eclipse dominates")
-            .tag(Optional(BinaryLabWorkspace.Hypothesis.secondaryEclipseDominates))
-          Text("Eccentricity shifts eclipse spacing")
-            .tag(Optional(BinaryLabWorkspace.Hypothesis.eccentricityShiftsEclipseSpacing))
-        }
-        .accessibilityIdentifier("binary-lab-hypothesis")
-
-        if session.isBinaryLabSkyVisible {
-          Label("Sky view revealed", systemImage: "eye")
-            .foregroundStyle(Theme.ink2)
-        } else {
-          Text("The sky view remains hidden until the V4 reveal condition is satisfied.")
-            .font(.footnote)
-            .foregroundStyle(Theme.ink2)
-          Button("Reveal sky view") { session.revealBinaryLabSky() }
-            .disabled(!session.canRevealBinaryLabSky)
-            .accessibilityIdentifier("binary-lab-reveal")
-        }
-        Label(
-          session.isParameterEditingLocked
-            ? "Parameters are locked until a hypothesis is selected."
-            : "Parameters are unlocked. Use the inspector for primary-star photometry.",
-          systemImage: session.isParameterEditingLocked ? "lock.fill" : "lock.open"
-        )
-        .font(.footnote)
-        .foregroundStyle(Theme.ink2)
-      }
-      .frame(maxWidth: .infinity, alignment: .leading)
-    }
-  }
-}
-
-/// Stacks the sky view directly on the light curve, so that both read along one time axis.
-private struct TransitStage: View {
-  let frame: PresentationFrame
-  let session: EducationSession
-  let showsSky: Bool
-
-  /// Builds sky, curve, axis title, legend and the sentence about the shared axis.
-  var body: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      sky.aspectRatio(3.3, contentMode: .fit)
-      LightCurveCanvas(
-        series: frame.series, history: session.lightCurveHistory,
-        markerTimeSeconds: frame.scene.timeSeconds, markerFlux: frame.scene.flux
-      )
-      .frame(height: 260)
-      Text(LightCurveTimeUnit(domain: frame.series.lightCurveDomain, track: frame.series.track).title)
-        .font(.caption)
-        .foregroundStyle(Theme.ink2)
-        .frame(maxWidth: .infinity)
-      legend.padding(.top, 8)
-      Text(axisNote).font(.footnote).foregroundStyle(Theme.ink2).padding(.top, 8)
-    }
-  }
-
-  /// Shows the sky, or says why it is hidden.
-  @ViewBuilder
-  private var sky: some View {
-    if showsSky {
-      SkyCanvas(
-        scene: frame.scene, starRadiusMetres: frame.starRadiusMetres,
-        bodyRadiiMetres: frame.bodyRadiiMetres, zoomMultiplier: session.sceneZoom,
-        track: frame.series.track, domain: frame.series.lightCurveDomain)
-    } else {
-      Text("The sky is hidden. Choose a hypothesis from the light curve, then reveal it.")
-        .foregroundStyle(Theme.ink2)
-        .multilineTextAlignment(.center)
-        .padding()
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .overlay {
-          Rectangle().strokeBorder(
-            Theme.lineStrong, style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
-        }
-    }
-  }
-
-  /// Names the curve and the dots of recorded frames.
-  private var legend: some View {
-    HStack(spacing: 16) {
-      HStack(spacing: 6) {
-        Theme.modelA.frame(width: 22, height: 2)
-        Text(
-          session.isDetachedBinaryLab
-            ? "Model flux, relative to both stars together" : "Model flux, relative to the star alone")
-      }
-      HStack(spacing: 6) {
-        Circle().fill(Theme.ink3).frame(width: 5, height: 5)
-        Text("Recorded frames")
-      }
-    }
-    .font(.caption)
-    .foregroundStyle(Theme.ink2)
-    .accessibilityElement(children: .combine)
-  }
-
-  /// Says whether both figures share the time axis, and why not otherwise.
-  private var axisNote: String {
-    guard showsSky else { return "The curve covers one whole orbit." }
-    if session.isDetachedBinaryLab {
-      return "The sky view shows both stars on their orbit. It does not share the time axis."
-    }
-    if session.sceneZoom != 1 { return "Manual zoom is on, so the sky view keeps its own scale." }
-    guard let track = frame.series.track else {
-      return "The planet does not cross the star here, so the sky view keeps its own scale."
-    }
-    return SkyAlignment.sharesAxis(
-      track: track, domain: frame.series.lightCurveDomain, timeSeconds: frame.scene.timeSeconds)
-      ? "Sky view and light curve share one time axis from first to last contact."
-      : "This orbit bends too much during the transit for one time axis. The sky view keeps its own scale."
-  }
 }
 
 /// Decides when two frame generations leave the accessibility summary unchanged.
@@ -250,7 +127,7 @@ enum FrameSummaryThrottle {
 
 /// Summarizes visual simulation data in text for assistive technologies.
 @MainActor
-private struct SimulationFrameSummary: View, Equatable {
+struct SimulationFrameSummary: View, Equatable {
   let frame: PresentationFrame
   let isRunning: Bool
   let includesScene: Bool

@@ -83,8 +83,8 @@ scenario. Capability and scientific-evidence claims are described in
 
 ## Science service changes
 
-Create the Python 3.14 environment described in the
-[service guide](services/science/README.md), then run:
+With `uv` installed, run the static checks that CI runs (see the
+[service guide](services/science/README.md)):
 
 ```bash
 pnpm science:backend:check
@@ -116,7 +116,11 @@ Run the root gate and any affected independent lane:
 ```bash
 pnpm contracts:check
 pnpm ci:verify
+pnpm smoke:pages
 ```
+
+`smoke:pages` also opens the built site in headless Chrome. It looks for Chrome in the
+usual places or at `CHROME_BIN`, and says so when it skips that part.
 
 The Vitest, pytest and Swift package XCTest suites are maintained privately and
 are not in the public tree, so `pnpm test` only works in a maintainer checkout and CI does

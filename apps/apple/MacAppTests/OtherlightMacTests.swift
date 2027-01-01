@@ -1,4 +1,5 @@
 // Verifies the session-only macOS V5 publication coordinator and explicit exports.
+import AppKit
 import Foundation
 import TransitCore
 import TransitEducation
@@ -56,7 +57,8 @@ final class OtherlightMacTests: XCTestCase {
   func testMenuActionsDriveTheSessionAndWorkspaceFiles() {
     let session = EducationSession()
     let files = WorkspaceFiles()
-    let actions = WorkspaceActions.education(session: session, files: files)
+    let actions = WorkspaceActions.education(
+      session: session, files: files, section: { .simulation })
     actions.toggleRunning()
     XCTAssertTrue(session.isRunning)
     actions.resetSimulation()
@@ -65,6 +67,67 @@ final class OtherlightMacTests: XCTestCase {
     XCTAssertTrue(files.showsImporter)
     actions.saveWorkspace()
     XCTAssertTrue(files.showsExporter)
+  }
+
+  /// The menu saves the section that is visible, and a lab workspace comes back as one.
+  func testMenuSaveRecordsTheVisibleSection() {
+    let session = EducationSession()
+    let files = WorkspaceFiles()
+    let actions = WorkspaceActions.education(
+      session: session, files: files, section: { .guidedLabs })
+    actions.saveWorkspace()
+    XCTAssertEqual(files.document?.workspace.productContext.mode, .lab)
+    if let document = files.document {
+      XCTAssertEqual(files.replace(with: document, in: session), .guidedLabs)
+    }
+  }
+
+  /// Closing asks only with unsaved work, and only a confirmation closes.
+  func testClosingAsksOnlyForUnsavedWork() {
+    XCTAssertTrue(
+      UnsavedWorkPolicy.proceeds(hasUnsavedWork: false) {
+        XCTFail("nothing to ask")
+        return false
+      })
+    XCTAssertFalse(UnsavedWorkPolicy.proceeds(hasUnsavedWork: true) { false })
+    XCTAssertTrue(UnsavedWorkPolicy.proceeds(hasUnsavedWork: true) { true })
+  }
+
+  /// Cancel is the first and default button of both alerts.
+  func testAlertsDefaultToCancel() {
+    for (request, title) in [
+      (UnsavedWorkPolicy.Request.close, "Close Anyway"), (.quit, "Quit Anyway"),
+    ] {
+      let buttons = UnsavedWorkPolicy.alert(for: request).buttons
+      XCTAssertEqual(buttons.map(\.title), ["Cancel", title])
+      XCTAssertEqual(buttons.first?.keyEquivalent, "\r")
+      XCTAssertEqual(buttons.last?.keyEquivalent, "")
+    }
+  }
+
+  /// The guard asks before closing and hands other delegate calls to the original.
+  func testCloseGuardForwardsToTheOriginalDelegate() {
+    let original = RecordingWindowDelegate()
+    var asked: [UnsavedWorkPolicy.Request] = []
+    let closeGuard = WindowCloseGuard(
+      original: original, hasUnsavedWork: { true },
+      confirms: {
+        asked.append($0)
+        return false
+      })
+    let window = NSWindow()
+    XCTAssertFalse(closeGuard.windowShouldClose(window))
+    XCTAssertEqual(asked, [.close])
+    XCTAssertTrue(closeGuard.holdsUnsavedWork)
+    let resize = #selector(NSWindowDelegate.windowDidResize(_:))
+    XCTAssertTrue(closeGuard.responds(to: resize))
+    XCTAssertTrue(closeGuard.forwardingTarget(for: resize) as AnyObject === original)
+    closeGuard.windowWillClose(Notification(name: NSWindow.willCloseNotification))
+    XCTAssertEqual(original.closes, 1)
+    XCTAssertFalse(closeGuard.holdsUnsavedWork)
+    original.allowsClose = false
+    XCTAssertFalse(closeGuard.windowShouldClose(window))
+    XCTAssertEqual(asked, [.close], "a refusal by the original delegate needs no question")
   }
 
   /// Confirms the run description and platform name say what ran.
@@ -155,4 +218,18 @@ final class OtherlightMacTests: XCTestCase {
     let result = try LatestScientificResult(arrowArtifactId: artifactID, runManifest: manifest)
     return try ScientificRunPublication(request: request, result: result, arrowIPCFile: arrow)
   }
+}
+
+/// Records the delegate calls that the close guard passes on.
+@MainActor
+private final class RecordingWindowDelegate: NSObject, NSWindowDelegate {
+  var allowsClose = true
+  var closes = 0
+
+  /// Answers as configured.
+  func windowShouldClose(_ sender: NSWindow) -> Bool { allowsClose }
+  /// Counts the notification.
+  func windowWillClose(_ notification: Notification) { closes += 1 }
+  /// Exists only to be forwarded.
+  func windowDidResize(_ notification: Notification) {}
 }

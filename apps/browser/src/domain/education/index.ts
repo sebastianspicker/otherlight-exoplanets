@@ -12,5 +12,7 @@ export {
 } from "./lessons";
 export { computeDidacticSignals, resolveLearningState, advanceLearningState } from "./engine";
 export { compareScenariosAtTime, interpretDidacticComparison } from "./compare";
+export { PHASE_CURVE_LESSON_ID } from "./lessonsPhaseCurve";
+export { isCurveCovered, stepCredit } from "./lessonCredit";
 export { buildLessonReportMarkdown } from "./report";
 export { signalText } from "./signalText";

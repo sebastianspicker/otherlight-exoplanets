@@ -24,7 +24,8 @@ import { clamp01, isFinitePositive } from "../model/units";
 import type { LimbDarkeningConstraints, LimbDarkeningLaw } from "./limbDarkening";
 import { intensityNonNegative, validateLimbDarkeningLaw } from "./limbDarkening";
 import { patchFactorAt, sanitizeBrightnessPatches } from "./patches";
-import { integrateDiskMidpoint } from "./diskMidpoint";
+import { integrateCoveredByCircles, integrateDiskMidpoint } from "./diskMidpoint";
+import { diskReferenceTotal } from "./diskReference";
 import type { CircleOcculter } from "./occulterCircle";
 import {
   anyCircleOcculterFullyCoversStar,
@@ -98,19 +99,13 @@ export function fluxLimbDarkenedDisk(params: {
   const patches = sanitizeBrightnessPatches(params.brightnessPatches);
   const gridRes = clampGridRes(params.gridRes, DEFAULT_TRANSIT_GRID_RES);
 
-  const { total: totalIntensity, blocked: blockedIntensity } = integrateDiskMidpoint({
-    rStar,
-    occulters,
-    gridRes,
-    intensityAt: ({ x, y, mu }) => {
-      return limbDarkenedPatchIntensity({
-        x,
-        y,
-        mu,
-        limbDarkeningLaw: params.limbDarkeningLaw,
-        patches,
-      });
-    },
-  });
-  return normalizedLimbFlux(totalIntensity, blockedIntensity);
+  const { limbDarkeningLaw } = params;
+  const intensityAt = ({ x, y, mu }: { x: number; y: number; mu: number }): number =>
+    limbDarkenedPatchIntensity({ x, y, mu, limbDarkeningLaw, patches });
+  const total = diskReferenceTotal(
+    params.brightnessPatches,
+    ["circles", rStar, gridRes, limbDarkeningLaw],
+    () => integrateDiskMidpoint({ rStar, occulters: [], gridRes, intensityAt }).total,
+  );
+  return normalizedLimbFlux(total, integrateCoveredByCircles({ rStar, occulters, gridRes, intensityAt }));
 }

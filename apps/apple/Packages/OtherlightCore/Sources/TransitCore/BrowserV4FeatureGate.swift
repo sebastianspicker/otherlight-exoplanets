@@ -83,6 +83,7 @@ enum BrowserV4FeatureGate {
   {
     var features = contextFeatures(dto)
     features += bodyExtensionFeatures(dto.bodies, mode: mode)
+    features += stellarPhotometryFeatures(dto, mode: mode)
     features +=
       mode == .detachedBinaryLab
       ? binaryFeatures(dto.bodies) : generalLabFeatures(dto.bodies, orbits: dto.orbits)
@@ -111,8 +112,8 @@ enum BrowserV4FeatureGate {
     return features
   }
 
-  /// Rejects star shapes, unsupported planet and moon shapes, rings, spin, gravity harmonics,
-  /// tides, and physical stellar photometry.
+  /// Rejects star shapes, unsupported planet and moon shapes, rings, spin, gravity harmonics, and
+  /// tides.
   ///
   /// The general-lab primary star's `spin` is imported for the Rossiter–McLaughlin anomaly, and
   /// the second star's `spin` is ignored in both modes as the Browser ignores it; the
@@ -138,12 +139,27 @@ enum BrowserV4FeatureGate {
       features.append(
         "body \(id) shape other than a finite oblateness below 1 with an optional finite angle")
     }
-    if bodies.stars.contains(where: {
-      $0.teffK != nil || $0.loggCgs != nil || $0.metallicityDex != nil
-    }) {
-      features.append("physical stellar photometry (teffK, loggCgs, metallicityDex)")
-    }
     return features
+  }
+
+  /// Rejects physical stellar photometry except in a detached-binary lab whose two stars each
+  /// resolve an explicit quadratic law: there the parameters only set the band luminosities.
+  private static func stellarPhotometryFeatures(
+    _ dto: BrowserV4ScenarioDTO, mode: EducationScenarioMode
+  ) -> [String] {
+    let stars = dto.bodies.stars
+    guard
+      stars.contains(where: {
+        $0.teffK != nil || $0.loggCgs != nil || $0.metallicityDex != nil
+      })
+    else { return [] }
+    let model = dto.photometry?.limbDarkeningModel
+    let explicit = stars.prefix(2).allSatisfy {
+      if case .quadratic = BrowserV4LimbDarkeningLaw.resolve(model, star: $0) { return true }
+      return false
+    }
+    return mode == .detachedBinaryLab && explicit
+      ? [] : ["physical stellar photometry (teffK, loggCgs, metallicityDex)"]
   }
 
   /// Accepts an absent or empty shape, or exactly a finite `oblateness` below 1 plus an optional

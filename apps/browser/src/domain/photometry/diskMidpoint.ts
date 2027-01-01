@@ -275,6 +275,75 @@ export function integrateDiskMidpoint(params: IntegrateDiskMidpointParams): Inte
   return cleanDiskSums(sums);
 }
 
+/** The cells of a row whose centres can lie between two x values; the exact test follows per cell. */
+const cellsBetween = (
+  setup: DiskMidpointSetup,
+  row: DiskRow,
+  xMin: number,
+  xMax: number,
+): [number, number] => [
+  Math.max(0, Math.floor((xMin + row.xMaxStar) / row.dxCell) - 1),
+  Math.min(setup.nx, Math.ceil((xMax + row.xMaxStar) / row.dxCell) + 1),
+];
+
+/**
+ * The covered light alone, for a star whose total is known. It visits only the cells that an occulter
+ * can reach, in the order of the full integration, so the sum is the same number.
+ */
+function integrateCovered(
+  setup: DiskMidpointSetup,
+  bounds: OcculterPre[],
+  intensityAt: IntensityAtFn,
+  coveredFraction: (x: number, y: number, gates: OcculterRowGate[]) => number,
+): number {
+  let covered = 0;
+  for (let iy = 0; iy < setup.ny; iy++) {
+    const row = diskRowAt(setup, iy);
+    const gates = row && rowOcculterGates(row.y, bounds);
+    if (!row || !gates) continue;
+    const [first, end] = cellsBetween(
+      setup,
+      row,
+      Math.min(...gates.map(({ xMin }) => xMin)),
+      Math.max(...gates.map(({ xMax }) => xMax)),
+    );
+    for (let ix = first; ix < end; ix++) {
+      const x = -row.xMaxStar + (ix + 0.5) * row.dxCell;
+      const fraction = coveredFraction(x, row.y, gates);
+      if (fraction > 0) covered += diskCellContribution(setup, row, x, intensityAt) * fraction;
+    }
+  }
+  return Number.isFinite(covered) ? covered : 0;
+}
+
+/** As `integrateDiskMidpoint(...).blocked`, without the total. */
+export function integrateCoveredByCircles(params: IntegrateDiskMidpointParams): number {
+  requireDiskMidpointInputs(params.rStar, params.intensityAt, "integrateCoveredByCircles");
+  return integrateCovered(
+    diskMidpointSetup(params),
+    precomputeOcculters(params.occulters),
+    params.intensityAt,
+    (x, y, gates) => (pointBlockedByRowGates(x, y, gates) ? 1 : 0),
+  );
+}
+
+/** As `integrateDiskMidpointShapes(...).blocked`, without the total. */
+export function integrateCoveredByShapes(params: IntegrateDiskMidpointShapesParams): number {
+  requireDiskMidpointInputs(params.rStar, params.intensityAt, "integrateCoveredByShapes");
+  const shapes = sanitizeOcculterShapes(params.rStar, params.occulters);
+  const occ = precomputeOcculterShapes(shapes);
+  const bounds = precomputeOcculters(shapes.map(boundingCircle));
+  return integrateCovered(diskMidpointSetup(params), bounds, params.intensityAt, (x, y) =>
+    pointOccultedFraction(x, y, occ),
+  );
+}
+
+/** A circle around the shape, a little larger so that rounding cannot cut off its edge. */
+function boundingCircle(shape: OcculterShape): CircleOcculter {
+  const r = "rOuter" in shape ? shape.rOuter : "rx" in shape ? Math.max(shape.rx, shape.ry) : shape.r;
+  return { dx: shape.dx, dy: shape.dy, r: r * (1 + 1e-9) };
+}
+
 /**
  * Midpoint integration over a stellar disk with mixed-shape occulters.
  * This is a generic fallback for ellipses/rings and other non-circular silhouettes.

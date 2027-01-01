@@ -1,4 +1,5 @@
 /** Exposes strict Browser clients for V5 jobs and additive V6 dataset imports. */
+export * from "./artifactSamples";
 export * from "./client";
 export * from "./canonicalJson";
 export * from "./datasetClient";

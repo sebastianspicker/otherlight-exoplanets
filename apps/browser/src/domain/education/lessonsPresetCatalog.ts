@@ -430,7 +430,8 @@ export const PRESET_LESSONS: LessonSpec[] = [
         checks: [
           {
             id: "ld-curvature",
-            label: "mid-transit depth ≥ 1.05 × depth at a quarter duration (U-shaped bottom)",
+            label:
+              "mid-transit at least 1.05 × deeper than a quarter duration later, relative to a uniform star",
             kind: "range",
             signal: "transitCurvatureRatio",
             min: 1.05,

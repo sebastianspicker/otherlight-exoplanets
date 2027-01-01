@@ -111,12 +111,13 @@ export const drawStepAndReadouts = (
   const computed = trackingMode === "fixed";
   // A comparison the learner asked for in a lab is the answer, so it is shown whole.
   const revealing = Boolean(computed && ctx.isLabActive?.() && !ctx.state.comparisonCurveSeries);
+  const covered = revealing && ctx.state.labScene?.covered === true;
   ctx.plot.setOptions({
     title: ctx.state.displayFluxTitle,
     showsModelA: computed && plotMode === "physical",
   });
-  ctx.plot.setCursor?.(computed ? ctx.state.t : undefined);
-  ctx.plot.setReveal?.(revealing ? ctx.state.t : undefined);
+  ctx.plot.setCursor?.(computed && !covered ? ctx.state.t : undefined);
+  ctx.plot.setReveal?.(covered ? Number.NEGATIVE_INFINITY : revealing ? ctx.state.t : undefined);
   if (!computed) ctx.plot.setTransit?.(undefined);
   ctx.plot.draw();
   alignSkyWithPlot(ctx, params, step, { trackingMode, revealing });
@@ -129,12 +130,12 @@ export const drawStepAndReadouts = (
     displayFluxFromStep(step, ctx.state.displayFluxScale),
     ctx.state.lastFluxForPlot,
   );
-  setText(ctx.refs.fluxVal, fluxForDisplay.toFixed(6));
+  setText(ctx.refs.fluxVal, covered ? "after your prediction" : fluxForDisplay.toFixed(6));
   if (ctx.refs.plotModeVal) ctx.refs.plotModeVal.textContent = plotMode;
   if (ctx.refs.nOccultersVal) ctx.refs.nOccultersVal.textContent = String(step.debug?.nOcculters ?? "");
   updateVisibilityReadout(ctx.refs.vPlanetVal, step.renderSignals.visibilityFractions.planet);
   updateVisibilityReadout(ctx.refs.vMoonVal, step.renderSignals.visibilityFractions.moon);
-  updateAccessibleVisualizationSummary(ctx, params, step, plotMode);
+  updateAccessibleVisualizationSummary(ctx, params, step, { plotMode, covered });
 };
 
 export const resetDynamicPlotIfTrackingChanged = (ctx: FrameLoopContext, trackingMode: string): void => {

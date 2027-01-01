@@ -16,6 +16,7 @@ export type FixedPreviewState = {
   previewGeneration?: number;
   displayFluxScale: number;
   noise: NoiseState;
+  labScene?: { wholeOrbit: boolean };
 };
 export function invalidateFixedPreview(state: {
   fixedPreviewPresentation?: FixedPreviewPresentation;
@@ -44,6 +45,7 @@ export function fixedPreviewKey(
       state.noise.noiseSeed,
       shown.clampSmearedFlux ?? false,
       shown.showComponents ?? false,
+      state.labScene?.wholeOrbit ?? false,
     ]),
   };
 }

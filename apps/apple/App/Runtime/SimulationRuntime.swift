@@ -13,6 +13,7 @@ actor SimulationRuntime {
     let builtSeries: Bool
     let engine: CachedEngine?
     let builtEngine: Bool
+    var builtComparison = false
   }
 
   /// Keeps an engine with its warm timing caches across frames of the same scenario and mode.
@@ -36,6 +37,7 @@ actor SimulationRuntime {
   private var latestSubmittedGeneration = Int.min
   private var cachedSeries: SeriesSnapshot?
   private var cachedEngine: CachedEngine?
+  private var cachedComparison: ComparisonCurve?
   private var runtimeMetrics = SimulationRuntimeMetrics()
 
   /// Keeps one mode-specific engine alive for a calculation without constructing the other mode.
@@ -129,8 +131,12 @@ actor SimulationRuntime {
       pending = nil
       let reusableSeries = cachedSeries
       let reusableEngine = cachedEngine
+      let reusableComparison = cachedComparison
       let computation = await Task.detached(priority: .userInitiated) {
-        Self.calculate(request, reusableSeries: reusableSeries, reusableEngine: reusableEngine)
+        Self.addingComparison(
+          to: Self.calculate(
+            request, reusableSeries: reusableSeries, reusableEngine: reusableEngine),
+          request: request, reusable: reusableComparison)
       }.value
 
       cachedEngine = computation.engine
@@ -141,11 +147,31 @@ actor SimulationRuntime {
         cachedSeries = frame.series
         runtimeMetrics.seriesBuilds += 1
       }
+      if computation.builtComparison, case .success(let frame) = computation.outcome {
+        cachedComparison = frame.comparison
+        runtimeMetrics.comparisonBuilds += 1
+      }
       if isPaused { break }
       await deliver(computation.outcome)
     }
     isCalculating = false
     if !isPaused { startIfNeeded(deliver: deliver) }
+  }
+
+  /// Attaches model B to a computed frame. Its curve is its own cache, so that a new radius of B
+  /// never rebuilds series A, and a new series A rebuilds B.
+  private static func addingComparison(
+    to computation: Computation, request: CalculationRequest, reusable: ComparisonCurve?
+  ) -> Computation {
+    guard let radius = request.comparisonRadiusMetres,
+      case .success(var frame) = computation.outcome
+    else { return computation }
+    let key = ComparisonKey(series: frame.series.key, radiusMetres: radius)
+    let cached = reusable?.key == key ? reusable : nil
+    frame.comparison = cached ?? ComparisonCurve(key: key, series: frame.series)
+    return Computation(
+      outcome: .success(frame), builtSeries: computation.builtSeries, engine: computation.engine,
+      builtEngine: computation.builtEngine, builtComparison: cached == nil)
   }
 
   /// Calculates a frame off the actor while reusing only an exactly matching series key, and an
@@ -182,8 +208,12 @@ actor SimulationRuntime {
         }
         let timingDiagnosticSteps = try engine.sample(times: ocTimes)
         let oc = OCSnapshot(steps: timingDiagnosticSteps)
+        let moonCentres = Array(
+          Set(timingDiagnosticSteps.compactMap(\.transitTiming.moonTransitCenterSec)))
+        let moonFluxes = try engine.sample(times: moonCentres).map(\.flux)
         series = SeriesSnapshot(
           key: key, plot: plot, oc: oc, timingDiagnosticSteps: timingDiagnosticSteps,
+          moonEventFluxes: Dictionary(uniqueKeysWithValues: zip(moonCentres, moonFluxes)),
           lightCurveDomain: LightCurveDomain(plot: plot), track: window.track)
       }
 

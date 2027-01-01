@@ -20,6 +20,7 @@ export type LessonFamily =
   | "binary-inference"
   | "curve-reading"
   | "stellar-surface"
+  | "planet-light"
   | "dynamical-inference";
 export type LessonFocusControl =
   | "quickPlanetR"
@@ -34,6 +35,7 @@ export type LessonEventTarget =
   | "planetIngress"
   | "planetMidTransit"
   | "planetEgress"
+  | "planetSecondaryEclipse"
   | "moonIngress"
   | "moonMidTransit"
   | "moonEgress";
@@ -82,7 +84,9 @@ type AssessmentRule =
         | "depthObserved"
         | "combinedFluxDrop"
         | "limbDarkeningStrength"
-        | "transitCurvatureRatio";
+        | "transitCurvatureRatio"
+        | "planetVisibleFraction"
+        | "planetLight";
       min?: number;
       max?: number;
     }

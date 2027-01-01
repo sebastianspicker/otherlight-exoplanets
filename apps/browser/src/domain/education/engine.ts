@@ -19,6 +19,7 @@ import {
   evaluateRubricV2,
 } from "./engineSupport";
 import { resolveLearningState } from "./learningState";
+import type { StepCredit } from "./lessonCredit";
 
 type FormulaCards = NonNullable<DidacticSignals["formulas"]>;
 type ActiveLesson = NonNullable<ReturnType<typeof getLessonById>>;
@@ -189,21 +190,26 @@ export function computeDidacticSignals(
   };
 }
 
+/**
+ * Records a score once the learner has attempted the step, and the step itself once it is earned.
+ * Met checks alone are not enough: many starting scenarios meet them already.
+ */
 export function advanceLearningState(
   state: LearningState,
   didacticSignals: DidacticSignals | undefined,
   tSec: number,
+  credit: Pick<StepCredit, "earned" | "attempted">,
 ): LearningState {
   if (!didacticSignals) return state;
   // Signals graded for another lesson must never write into this lesson's progress.
   if (didacticSignals.lessonId !== undefined && didacticSignals.lessonId !== state.lessonId) return state;
   const next = {
     ...state,
-    lastScore: didacticSignals.score,
+    lastScore: credit.attempted ? didacticSignals.score : state.lastScore,
     updatedAtSec: tSec,
   };
   const stepId = didacticSignals.stepId;
-  if (didacticSignals.allChecksPassed && stepId && !next.passedStepIds.includes(stepId)) {
+  if (credit.earned && didacticSignals.allChecksPassed && stepId && !next.passedStepIds.includes(stepId)) {
     next.passedStepIds = [...next.passedStepIds, stepId];
   }
   return next;

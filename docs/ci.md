@@ -21,8 +21,8 @@ sources; and the ordinary Vite
 build. It does not run serialized-contract validation, Python, Apple, security,
 or Pages smoke checks.
 
-`.github/workflows/ci.yml` runs `pnpm contracts:check` before the lint lane and
-builds on Node 22. The complete local equivalent for the
+`.github/workflows/ci.yml` runs `pnpm contracts:check` before the lint lane,
+builds on Node 22 and runs `pnpm smoke:pages`. The complete local equivalent for the
 Browser and contract portion is:
 
 ```bash
@@ -47,14 +47,16 @@ also runs.
 
 `.github/workflows/pages.yml` runs only when a maintainer starts it by hand, from
 `main`. Its build job has read-only repository access and runs a frozen pnpm
-install, `pnpm ci:verify`, `pnpm build:pages:site`, and `pnpm smoke:pages`. Only
+install, `pnpm contracts:check`, `pnpm ci:verify`, `pnpm build:pages:site`, and
+`pnpm smoke:pages`. Only
 the deployment job receives `pages:write` and `id-token:write`.
 
 The uploaded artifact is `dist/` with base `/otherlight-exoplanets/`. It contains the Browser
 and the display-only V5 contract fixture replay at `/otherlight-exoplanets/`, plus the static
 screenshot tour at `/otherlight-exoplanets/demo/`. It contains no Python runtime and cannot
 execute scientific jobs. The smoke check verifies the app, its worker asset, and
-the tour captures before upload.
+the tour captures before upload, and opens the app in headless Chrome: the start must
+write nothing to the console, show a depth and a computed curve, and open a lesson.
 
 ## Science service
 
@@ -66,14 +68,13 @@ build, and an installed-wheel import/version smoke. The Node lint job invokes Sh
 through `quality:static`, and the native checks use Xcode 26.6 and Swift 6.3.3 on
 their dedicated macOS runner.
 
-The shorter editable-install development checks are:
+The static part of that job is one script, which runs locally too:
 
 ```bash
 pnpm science:backend:check
 ```
 
-They are useful local gates, but they are not equivalent to the locked CI job and
-its wheel smoke.
+It needs `uv`. The benchmarks and the wheel smoke run in CI only.
 
 ## Apple
 

@@ -67,12 +67,15 @@ struct ParameterInspector: View {
       } else {
         Section("Transit") {
           draftField(
-            "Planet radius (m)", text: $session.draftPlanetRadiusMetres,
+            "Planet radius (km)", text: $session.draftPlanetRadiusKilometres,
             error: session.draftValidationErrors[.planetRadius], identifier: "planet-radius")
           if session.scenario.moon != nil {
             draftField(
-              "Moon radius (m)", text: $session.draftMoonRadiusMetres,
+              "Moon radius (km)", text: $session.draftMoonRadiusKilometres,
               error: session.draftValidationErrors[.moonRadius], identifier: "moon-radius")
+            draftField(
+              "Moon orbit (km)", text: $session.draftMoonOrbitKilometres,
+              error: session.draftValidationErrors[.moonOrbit], identifier: "moon-orbit")
             if session.interfaceTier == .advanced {
               draftField(
                 "Moon phase (rad)", text: $session.draftMoonPhaseRadians,

@@ -6,6 +6,12 @@
     --side-w: 320px;
   }
 
+  /* The larger projector type would cut the radii off in the narrow side column. */
+  :root[data-theme="projector"] :is(.radius-table__head, .radius-input-row) {
+    grid-template-columns: 44px minmax(0, 1fr) 5.5em;
+    gap: var(--s-2);
+  }
+
   .mainGrid {
     column-gap: var(--s-5);
   }
@@ -27,6 +33,10 @@
     gap: var(--s-1);
     padding: 0 var(--s-1);
     font-size: var(--t-sm);
+  }
+
+  :root[data-theme="projector"] .experiment-phases button {
+    font-size: 14px;
   }
 }
 

@@ -10,7 +10,8 @@
 
 ## Verification
 
-- [ ] `pnpm ci:verify`
+- [ ] `pnpm contracts:check` and `pnpm ci:verify`
+- [ ] `pnpm smoke:pages` (when the Browser app, its build or its workflows change)
 - [ ] `pnpm audit:security` (for dependency/security-impacting changes)
 - [ ] Python backend: `pnpm science:backend:check` (when `services/science/` changes)
 - [ ] Scientific contracts/physics: `pnpm physics-registry` (when models, contracts, or capability claims change)

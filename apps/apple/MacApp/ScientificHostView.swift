@@ -18,6 +18,7 @@ struct OtherlightMacHostView: View {
 
   @Environment(\.scenePhase) private var scenePhase
   @State private var profile = Profile.education
+  @State private var section = WorkspaceSection.simulation
   @State private var session = EducationSession()
   @State private var scientificRun = ScientificRunExecuting()
   @State private var files = WorkspaceFiles()
@@ -33,7 +34,7 @@ struct OtherlightMacHostView: View {
     } detail: {
       switch profile {
       case .education:
-        EducationProfileView(session: session, files: files)
+        EducationProfileView(session: session, files: files, section: $section)
       case .scientific:
         ScientificProfileView(scenario: session.scenario, scientificRun: scientificRun)
       }
@@ -51,8 +52,13 @@ struct OtherlightMacHostView: View {
       session.setSceneActive(shown == .education && scenePhase == .active)
     }
     .background(PlatformActivityBridge { session.setOccluded($0) }.frame(width: 0, height: 0))
-    // The Mac host has no Guided Labs section, so a restored lab workspace opens its simulation.
-    .workspaceFilePresentation(files, session: session) { _ in profile = .education }
+    .background(
+      WindowCloseGuardBridge { session.hasUnsavedWork }.frame(width: 0, height: 0)
+    )
+    .workspaceFilePresentation(files, session: session) { restored in
+      profile = .education
+      section = restored
+    }
   }
 }
 
@@ -61,29 +67,52 @@ struct OtherlightMacHostView: View {
 private struct EducationProfileView: View {
   let session: EducationSession
   let files: WorkspaceFiles
+  @Binding var section: WorkspaceSection
   @State private var showsInspector = true
 
   var body: some View {
-    Group {
-      if session.isDetachedBinaryLab {
-        DetachedBinaryLabView(session: session)
-      } else {
-        SimulationDashboard(session: session)
+    VStack(spacing: 0) {
+      Picker("Section", selection: $section) {
+        ForEach(WorkspaceSection.allCases) { item in
+          Text(item.title).tag(item)
+        }
       }
+      .pickerStyle(.segmented)
+      .labelsHidden()
+      .frame(maxWidth: 280)
+      .padding(8)
+      .accessibilityIdentifier("education-section")
+      sectionContent
     }
+    .background(Theme.ground)
     .frame(minWidth: 680)
+    .onChange(of: section, initial: true) { _, shown in session.showSection(shown) }
     .inspector(isPresented: $showsInspector) {
       ParameterInspector(session: session)
     }
     .toolbar {
       OtherlightWorkspaceToolbar(
         session: session, showsInspector: $showsInspector, openWorkspace: files.open,
-        saveWorkspace: { files.save(session: session, section: .simulation) },
+        saveWorkspace: { files.save(session: session, section: section) },
         showParameters: { showsInspector.toggle() })
     }
     // Only this profile publishes actions, so the menus cannot run Education work elsewhere.
-    .focusedSceneValue(\.workspaceActions, .education(session: session, files: files))
+    .focusedSceneValue(
+      \.workspaceActions, .education(session: session, files: files, section: { section })
+    )
     .navigationTitle("Education")
+  }
+
+  /// Shows the simulation, the binary lab or the guided labs with the same session.
+  @ViewBuilder
+  private var sectionContent: some View {
+    if section == .guidedLabs {
+      GuidedLabsView(session: session)
+    } else if session.isDetachedBinaryLab {
+      DetachedBinaryLabView(session: session)
+    } else {
+      SimulationDashboard(session: session)
+    }
   }
 }
 

@@ -1,26 +1,57 @@
 /**
  * Defines the measurement edge-case presets.
  */
+import type { BrowserScenarioDraft } from "../../domain/model/types";
 import { makeEdgeCasePreset, setPlanetImpactParameter, stripToTransitCase } from "./presetEdgeCaseUtils";
 
 /** Measurement effects change only the measured series, which is not the one shown first. */
 const SEE_MEASURED = "Set Plot mode to measured to see it.";
 
+function driftWithDetrending(p: BrowserScenarioDraft, mode: "linear" | "running-mean"): void {
+  stripToTransitCase(p);
+  setPlanetImpactParameter(p, 0.05);
+  const ph = p.star.photometry;
+  if (!ph) return;
+  ph.instrumentNoise = {
+    enabled: true,
+    seed: 25,
+    photonNoise: { enabled: false },
+    readNoise: { enabled: false },
+    correlatedNoise: { enabled: false },
+    trends: {
+      enabled: true,
+      temperature: { enabled: true, linearSlopeFluxPerSec: 1.5e-6, randomWalkSigmaFluxPerSqrtSec: 0 },
+    },
+    postprocess: {
+      enabled: true,
+      detrend: {
+        enabled: true,
+        mode,
+        // The mean has to follow the drift, so its window is hardly longer than the transit.
+        windowSec: mode === "linear" ? 12 * 3600 : 2.5 * 3600,
+        minSamples: 5,
+        preserveBaseline: true,
+      },
+    },
+  };
+}
+
 const MEASUREMENT_CASES = [
   makeEdgeCasePreset(
     "ec-measurement-white-noise-threshold",
     "Edge Case: white-noise threshold",
-    "Small planet transit with measurement noise dominated by uncorrelated white noise.",
+    "Small planet whose transit is about as deep as the scatter of a single white-noise point: it shows only in the run of many points.",
     (p) => {
       stripToTransitCase(p);
       setPlanetImpactParameter(p, 0.05);
       p.planet.r = 3.8e7;
       const ph = p.star.photometry;
       if (!ph) return;
+      // Depth about 0.36 %; 9e4 electrons per point scatter by 1 / sqrt(9e4) = 0.33 %.
       ph.instrumentNoise = {
         enabled: true,
         seed: 123,
-        electronsPerUnitFlux: 1.2e5,
+        electronsPerUnitFlux: 1.5e3,
         exposureSec: 60,
         throughput: 1,
         photonNoise: { enabled: true, gaussianApproxMinElectrons: 0 },
@@ -127,39 +158,19 @@ const MEASUREMENT_CASES = [
   makeEdgeCasePreset(
     "ec-measurement-detrended-linear-drift",
     "Edge Case: detrended linear drift",
-    "Central transit with a slow instrumental drift and an explicit linear detrending stage, useful for teaching signal recovery versus signal distortion.",
-    (p) => {
-      stripToTransitCase(p);
-      setPlanetImpactParameter(p, 0.05);
-      const ph = p.star.photometry;
-      if (!ph) return;
-      ph.instrumentNoise = {
-        enabled: true,
-        seed: 25,
-        photonNoise: { enabled: false },
-        readNoise: { enabled: false },
-        correlatedNoise: { enabled: false },
-        trends: {
-          enabled: true,
-          temperature: { enabled: true, linearSlopeFluxPerSec: 1.5e-7, randomWalkSigmaFluxPerSqrtSec: 0 },
-        },
-        postprocess: {
-          enabled: true,
-          detrend: {
-            enabled: true,
-            mode: "linear",
-            windowSec: 12 * 3600,
-            minSamples: 5,
-            preserveBaseline: true,
-          },
-        },
-      };
-    },
+    "Central transit with a slow instrumental drift. A line fitted to the points outside the transit removes the drift and keeps the depth.",
+    (p) => driftWithDetrending(p, "linear"),
+  ),
+  makeEdgeCasePreset(
+    "ec-measurement-detrended-running-mean",
+    "Edge Case: detrending that distorts the transit",
+    "The same drift, divided out with a running mean that also averages over the transit: the depth shrinks and the flux overshoots after egress.",
+    (p) => driftWithDetrending(p, "running-mean"),
   ),
   makeEdgeCasePreset(
     "ec-measurement-read-noise-dominated",
     "Edge Case: read-noise dominated",
-    "Small-body transit in a detector regime where read noise overwhelms the photometric signal.",
+    "Small-body transit on a faint star: the read noise of the detector is larger than the photon noise and larger than the transit.",
     (p) => {
       stripToTransitCase(p);
       setPlanetImpactParameter(p, 0.05);
@@ -169,10 +180,10 @@ const MEASUREMENT_CASES = [
       ph.instrumentNoise = {
         enabled: true,
         seed: 99,
-        electronsPerUnitFlux: 5e4,
+        electronsPerUnitFlux: 5e3,
         exposureSec: 30,
         throughput: 0.15,
-        photonNoise: { enabled: false },
+        photonNoise: { enabled: true, gaussianApproxMinElectrons: 50 },
         readNoise: { enabled: true, sigmaElectrons: 550 },
         correlatedNoise: { enabled: false },
         trends: { enabled: false },
@@ -304,7 +315,7 @@ const MEASUREMENT_CASES = [
   makeEdgeCasePreset(
     "ec-observer-telluric-absorption",
     "Edge Case: telluric absorption",
-    "Central transit with observer-side telluric absorption so the learner sees a spectral-looking depth bias that does not come from the exoplanet atmosphere.",
+    "Central transit behind absorption in Earth's atmosphere. It lowers the whole measured curve and varies slowly, while the depth relative to the baseline stays the same.",
     (p) => {
       stripToTransitCase(p);
       setPlanetImpactParameter(p, 0.05);
@@ -337,7 +348,7 @@ const MEASUREMENT_CASES = [
   makeEdgeCasePreset(
     "ec-observer-sky-background",
     "Edge Case: sky background residual",
-    "Central transit with background-subtraction residuals so the measured depth is biased even when the physical transit is unchanged.",
+    "Central transit with sky light left over after background subtraction. The extra light dilutes the signal: relative to the raised baseline the transit looks shallower.",
     (p) => {
       stripToTransitCase(p);
       setPlanetImpactParameter(p, 0.05);
@@ -357,7 +368,7 @@ const MEASUREMENT_CASES = [
           enabled: true,
           atmosphere: {
             enabled: true,
-            skyBackground: { enabled: true, electronsPerSec: 1600, subtractionResidualFraction: 0.04 },
+            skyBackground: { enabled: true, electronsPerSec: 4e4, subtractionResidualFraction: 0.2 },
           },
         },
       };

@@ -14,12 +14,15 @@
 
   /// Builds the command target of an Education session and its workspace files.
   extension WorkspaceActions {
-    /// Routes the menu commands to one session; the Mac host saves its simulation section.
+    /// Routes the menu commands to one session; saving records the section that is visible then.
     @MainActor
-    static func education(session: EducationSession, files: WorkspaceFiles) -> Self {
+    static func education(
+      session: EducationSession, files: WorkspaceFiles,
+      section: @escaping @MainActor () -> WorkspaceSection
+    ) -> Self {
       .init(
         openWorkspace: { files.open() },
-        saveWorkspace: { files.save(session: session, section: .simulation) },
+        saveWorkspace: { files.save(session: session, section: section()) },
         recalculate: { session.recalculate() }, toggleRunning: { session.toggleRunning() },
         jumpToTransit: { session.jumpToTransit() },
         resetSimulation: { session.resetSimulation() })

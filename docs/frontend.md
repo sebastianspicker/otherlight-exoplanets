@@ -60,9 +60,11 @@ the comparison for the lesson; because the search is bounded it can miss short o
 eccentric events, so "nothing found" is a recoverable state rather than proof that
 no transit exists. Hiding B restores the detailed overlays.
 
-The plot shows one computed window by default. The other two plot modes record
+The plot shows one computed window by default, and one whole orbit in the phase-curve
+lesson. The other two plot modes record
 samples during playback. In Guided Labs the computed curve, its summary and its CSV
-end at the current time.
+end at the current time, and nothing of it is shown before the step's prediction is
+written.
 
 Hypothesis, Experiment, and Interpretation map to the existing lesson phases.
 Entering the radius task from Simulation selects the Kepler depth step on the
@@ -71,8 +73,16 @@ current step, and neither initial rendering nor workspace restoration moves it.
 Unavailable phase categories are disabled. Responses keep their
 lesson/step/phase keys, and prose stays ungraded. A visible action downloads the
 lesson report; saving a workspace includes accepted state and responses but
-excludes B, curve histories, and run artifacts. The light-curve CSV exports the
-active model's plotted series, not both comparison overlays.
+excludes B, curve histories, and run artifacts. The light-curve CSV holds the
+plotted series and, while a comparison is shown, curve B interpolated to the same
+times. Every CSV and the lesson report begin with the scenario, whether its
+parameters were changed, and the build.
+
+A lesson step passes when its checks are met, its prediction and explanation are
+written and the earlier steps have passed. Loading another scenario asks first when
+applied or unapplied parameters would be lost; closing the page also asks when
+lesson answers or passed steps are not saved. A file holds the passed steps of the
+current lesson only, and the message after saving says so.
 
 The header keeps document actions and shows the Education/Scientific profile
 switch and the Simulation/Guided Labs switch in plain view. Projector view changes

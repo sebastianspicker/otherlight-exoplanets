@@ -161,12 +161,20 @@ function renderScientificWorkspaceResult(): string {
   return `
       <section class="panel scientific-panel scientific-panel--result" aria-labelledby="scienceResultTitle">
         <div class="scientific-panel__heading">
-          <h3 id="scienceResultTitle">Run provenance</h3>
-          <p class="panel-note">Manifest and artifact</p>
+          <h3 id="scienceResultTitle">Run result</h3>
+          <p class="panel-note">Curve, files and manifest</p>
         </div>
+        <p id="scienceResultStale" class="help science-run-status" role="status" hidden>
+          The Education scenario has changed since this run. The result below belongs to the earlier one.
+        </p>
+        <figure id="scienceVelocityFigure" class="science-velocity" hidden>
+          <canvas id="scienceVelocityCanvas" role="img" aria-label="Radial velocity of the star"></canvas>
+          <figcaption id="scienceVelocitySummary" class="help"></figcaption>
+          <button id="scienceVelocityCsvBtn" type="button">Download CSV</button>
+        </figure>
         <p class="science-artifact-row">
           <a id="scienceArtifactLink" class="science-artifact-link" target="_blank" rel="noopener" hidden>
-            Open immutable Arrow IPC artifact
+            Download Arrow file
           </a>
         </p>
         <pre id="scienceResult" class="science-result">No scientific job has completed.</pre>

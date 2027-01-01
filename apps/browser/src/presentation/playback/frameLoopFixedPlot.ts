@@ -26,7 +26,7 @@ import {
   FIXED_PLOT_MIN_HALF_WINDOW_SEC,
   FIXED_PLOT_SAMPLE_COUNT,
 } from "./frameLoopSamplingConfig";
-import { computeTransitWindow, type ComputedWindow } from "./transitWindow";
+import { computeTransitWindow, wholeOrbitWindow, type ComputedWindow } from "./transitWindow";
 import { buildEpochGhosts } from "./frameLoopDynamicVisualization";
 import {
   buildVisualizationSetters,
@@ -97,7 +97,9 @@ export function rebuildFixedPlot(args: {
 
   const current = step0 ?? simulation.step(0);
   const window =
-    computeTransitWindow(simulation, params.star.r, current) ?? windowWithoutTransit(current.tObsSec, params);
+    (state.labScene?.wholeOrbit ? wholeOrbitWindow(simulation, current) : undefined) ??
+    computeTransitWindow(simulation, params.star.r, current) ??
+    windowWithoutTransit(current.tObsSec, params);
   const { startSec, endSec } = window;
   state.computedWindow = window;
   plot.setTransit?.(window.track);
@@ -114,6 +116,9 @@ export function rebuildFixedPlot(args: {
   let hi = Number.NEGATIVE_INFINITY;
 
   const config = simulation.getConfig();
+  // Exposure smearing multiplies the cost of a sample, so the measured trace is computed only when drawn.
+  const showsMeasured =
+    plotMode === "measured" || Boolean(getInstrumentCfgFromPhotometry(params.star.photometry)?.enabled);
   plot.clear();
   for (let i = 0; i < sampleCount; i++) {
     const frac = i / (sampleCount - 1);
@@ -121,10 +126,12 @@ export function rebuildFixedPlot(args: {
     const dtSec = i === 0 ? 0 : spanSec / (sampleCount - 1);
     const components = sampleFluxComponents(simulation, tSec);
     const physicalFlux = displayFluxValueForConfig(config, components.total);
-    const measuredFlux = sampleFluxForPlot(simulation, params, "measured", tSec, dtSec, previewNoiseState, {
-      tObsSec: tSec,
-      flux: components,
-    });
+    const measuredFlux = showsMeasured
+      ? sampleFluxForPlot(simulation, params, "measured", tSec, dtSec, previewNoiseState, {
+          tObsSec: tSec,
+          flux: components,
+        })
+      : Number.NaN;
     const fluxForPlot = plotMode === "measured" ? measuredFlux : physicalFlux;
     if (Number.isFinite(fluxForPlot)) {
       lo = Math.min(lo, fluxForPlot);
@@ -132,7 +139,7 @@ export function rebuildFixedPlot(args: {
     }
     previewSamples.push({ flux: fluxForPlot, tSec });
     physicalPreview.push({ t: tSec, flux: physicalFlux });
-    measuredPreview.push({ t: tSec, flux: measuredFlux });
+    if (showsMeasured) measuredPreview.push({ t: tSec, flux: measuredFlux });
     componentPreview.push({ t: tSec, components });
     times.push(tSec);
   }
@@ -161,7 +168,7 @@ export function rebuildFixedPlot(args: {
             samples: physicalPreview,
           } satisfies LightCurveOverlaySeries,
         ]
-      : getInstrumentCfgFromPhotometry(params.star.photometry)?.enabled
+      : showsMeasured
         ? [
             {
               id: "measured-trace-fixed",
@@ -223,7 +230,11 @@ export function refreshFixedPlotPresentation(args: {
           params,
           step: currentStep,
           tSec: state.t,
-          ghosts: [...(state.comparisonGhosts ?? []), ...buildEpochGhosts(simulation, params, state.t)],
+          ghosts: [
+            ...(state.comparisonGhosts ?? []),
+            ...(state.labScene ? [] : buildEpochGhosts(simulation, params, state.t)),
+          ],
+          lab: state.labScene,
           extraBadges: badges,
         }),
   );

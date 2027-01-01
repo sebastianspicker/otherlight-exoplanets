@@ -27,6 +27,8 @@ public struct PlotPoint: Codable, Sendable, Hashable {
 /// Collects light-curve points derived from a sequence of simulation steps.
 public struct PlotSnapshot: Codable, Sendable, Hashable {
   public let points: [PlotPoint]
+  /// Wraps points sampled without full steps, such as from `SimulationEngine.flux(at:)`.
+  public init(points: [PlotPoint]) { self.points = points }
   /// Converts steps into the compact data series needed by plot renderers.
   public init(steps: [EducationStep]) {
     points = steps.map { .init(timeSeconds: $0.timeSeconds, flux: $0.flux) }

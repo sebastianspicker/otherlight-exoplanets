@@ -27,6 +27,14 @@ const VARIANTS: readonly Variant[] = [
     apply: removeLimbDarkening,
   },
   {
+    id: "current-without-planet-light",
+    label: "Current scenario without the light of its planet",
+    isOffered: (params, binary) => !binary && params.star.photometry?.phaseCurve?.enabled === true,
+    apply: (params) => {
+      if (params.star.photometry) delete params.star.photometry.phaseCurve;
+    },
+  },
+  {
     id: "current-uniform-binary",
     label: "Current binary with uniformly bright stars",
     isOffered: (_params, binary) => binary,

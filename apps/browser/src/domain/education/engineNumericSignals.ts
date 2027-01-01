@@ -10,6 +10,7 @@ import type {
 import { toFiniteNumber } from "../model/units";
 import { resolveDraftPrimaryLimbDarkening } from "../simulation/v4/migrateModels";
 import { intensityNonNegative } from "../photometry/limbDarkeningEvaluation";
+import { limbDarkenedCircleVisibility } from "../photometry/limbDarkenedCircleTransit";
 
 export type NumericSignals = {
   bPlanet: number;
@@ -31,10 +32,14 @@ export type NumericSignals = {
   moonContactLimit: number;
   /** 1 - I(mu=0)/I(1) of the resolved law; u1 + u2 for the quadratic law. */
   limbDarkeningStrength: number;
-  /** Mid-transit depth over the depth a quarter transit duration later (1 for a uniform disk). */
+  /** How much deeper mid-transit is than a quarter duration later, relative to a uniform star (then 1). */
   transitCurvatureRatio: number;
   /** (R_m / R*)^2 while the moon is in front of the stellar disk, else 0. */
   moonCoveredFraction: number;
+  /** Part of the planet disk that the star leaves visible: 0 in the secondary eclipse. */
+  planetVisibleFraction: number;
+  /** Light the planet adds now, as a fraction of the light of the star. */
+  planetLight: number;
 };
 
 export type NumericSignalOptions = {
@@ -96,17 +101,23 @@ function limbIntensity(law: LimbDarkeningLaw | undefined, r: number): number {
   return law ? intensityNonNegative(mu, law) : 1;
 }
 
+const UNIFORM_DISK: LimbDarkeningLaw = { kind: "quadratic", u1: 0, u2: 0 };
+
+/** Mid-transit depth over the depth a quarter duration later, half-way along the chord to last contact. */
+function bottomRatio(law: LimbDarkeningLaw, b: number, k: number): number {
+  const halfChord = Math.sqrt(Math.max(0, (1 + k) ** 2 - b * b));
+  const depthAt = (distance: number): number => 1 - limbDarkenedCircleVisibility(k, distance, law);
+  const quarterDepth = depthAt(Math.hypot(b, halfChord / 2));
+  return quarterDepth > 0 ? depthAt(b) / quarterDepth : Number.NaN;
+}
+
 /**
- * Small-planet curvature proxy: the occulted intensity at mid-transit (r = b) over the occulted
- * intensity a quarter of the transit duration later, where the planet has covered half of the
- * chord half-length L = sqrt((1 + k)^2 - b^2). A uniform disk gives a flat bottom (ratio 1).
+ * Roundness of the transit bottom that limb darkening causes. A transit near the limb is V-shaped on a
+ * uniform star too, so the ratio of the two depths is taken relative to that star.
  */
 function transitCurvatureRatio(law: LimbDarkeningLaw | undefined, b: number, k: number): number {
-  if (!(Number.isFinite(b) && b < 1 && Number.isFinite(k) && k > 0)) return Number.NaN;
-  const halfChord = Math.sqrt(Math.max(0, (1 + k) ** 2 - b * b));
-  const quarterR = Math.hypot(b, halfChord / 2);
-  const quarterIntensity = limbIntensity(law, quarterR);
-  return quarterIntensity > 0 ? limbIntensity(law, b) / quarterIntensity : Number.NaN;
+  if (!(Number.isFinite(b) && Number.isFinite(k) && k > 0 && b < 1 + k)) return Number.NaN;
+  return bottomRatio(law ?? UNIFORM_DISK, b, k) / bottomRatio(UNIFORM_DISK, b, k);
 }
 
 // The moon's own covered area adds to the geometric depth while it is in transit.
@@ -155,6 +166,8 @@ export function collectNumericSignals(
     depthObserved: options.binary ? combinedDrop : Math.max(0, 1 - fluxTransitFactor),
     combinedFluxDrop: combinedDrop,
     moonLeadLagSec: moonLeadLagSec(step),
+    planetVisibleFraction: finiteValue(step.meta?.planetVisibleFraction),
+    planetLight: options.binary ? Number.NaN : finiteValue(step.meta?.planetLight),
     ...geometry,
   };
 }

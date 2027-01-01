@@ -13,7 +13,11 @@ from typing import Any, Literal
 import numpy as np
 
 from .contracts import Body
-from .errors import CapabilityUnavailableError, CollisionDomainError
+from .errors import (
+    CapabilityUnavailableError,
+    CollisionDomainError,
+    contact_message,
+)
 from .forward_types import CancellationCheck, WorkBudget, raise_if_cancelled
 
 type Interval = tuple[float, float]
@@ -79,9 +83,15 @@ def audit_dop853_dense_solution(
                 )
                 if verdict == "safe":
                     continue
-                names = f"between {bodies[first].id!r} and {bodies[second].id!r}"
                 if verdict == "contact":
-                    raise CollisionDomainError(f"finite-radius contact {names}")
+                    raise CollisionDomainError(
+                        contact_message(
+                            bodies[first].id,
+                            bodies[second].id,
+                            bodies[first].radius_m + bodies[second].radius_m,
+                        )
+                    )
+                names = f"between {bodies[first].id!r} and {bodies[second].id!r}"
                 raise CollisionDomainError(f"collision-safety-indeterminate {names}")
 
 

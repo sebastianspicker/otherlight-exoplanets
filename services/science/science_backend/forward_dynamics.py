@@ -7,7 +7,11 @@ from math import isfinite
 from typing import cast
 
 from .contracts import G_SI, Body, ForwardRunRequest, Vector3
-from .errors import CapabilityUnavailableError, CollisionDomainError
+from .errors import (
+    CapabilityUnavailableError,
+    CollisionDomainError,
+    contact_message,
+)
 from .forward_collectors import compact_sample, rich_sample
 from .forward_observables import norm, subtract
 from .forward_types import (
@@ -264,7 +268,12 @@ def raise_for_contact_events(
         if len(contacts) > 0:
             left, right = (bodies[index] for index in pair)
             raise CollisionDomainError(
-                f"finite-radius contact between {left.id!r} and {right.id!r} at offset {float(contacts[0])} s"
+                contact_message(
+                    left.id,
+                    right.id,
+                    left.radius_m + right.radius_m,
+                    float(contacts[0]),
+                )
             )
 
 

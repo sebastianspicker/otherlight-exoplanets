@@ -2,7 +2,7 @@
  * Reads the UI back into authoring parameters.
  */
 import type { SystemDynamicsParams, BrowserScenarioDraft } from "../../../domain/model/types";
-import { RAD2DEG, clamp } from "../../../domain/model/units";
+import { G_SI, RAD2DEG, SOLAR_MASS_KG, clamp } from "../../../domain/model/units";
 import { cloneParams } from "../../../domain/model/clone";
 import { setPlanetRadius } from "../../../domain/model/planetRadius";
 import { MASS_LIMITS, RADIUS_LIMITS, readCheckbox, readNumberInput, sanitizeFinite } from "../inputs";
@@ -106,16 +106,27 @@ function readMoonFromUI(next: BrowserScenarioDraft, r: UiRefs, scenarioDefaults:
 function ensureMoon(next: BrowserScenarioDraft, scenarioDefaults: BrowserScenarioDraft): MoonParams {
   if (next.moon) return next.moon;
   const templateMoon = cloneParams(scenarioDefaults).moon;
-  next.moon = valueOr(templateMoon, defaultMoon());
+  next.moon = valueOr(templateMoon, defaultMoon(next));
   return next.moon;
 }
 
-/** The moon a moon-less scenario gains when its moon is switched on; the loader shows the same values. */
-export function defaultMoon(): MoonParams {
+/**
+ * The moon a moon-less scenario gains when its moon is switched on; the loader shows the same values.
+ * A quarter of the planet's size, clear of the planet, within a third of its Hill radius where that is
+ * possible, and in the planet's orbital plane so that it crosses the star as well.
+ */
+export function defaultMoon({ star, planet }: BrowserScenarioDraft): MoonParams {
+  const r = planet.r / 4;
+  const planetMass = valueOr(planet.m, 0);
+  const orbit = typeof planet.orbit === "function" ? undefined : planet.orbit;
+  const clearOfPlanet = 1.4 * (planet.r + r);
+  const hillRadius = valueOr(orbit?.a, 0) * Math.cbrt(planetMass / (3 * valueOr(star.m, SOLAR_MASS_KG)));
+  const a = Math.max(clearOfPlanet, Math.min(0.33 * hillRadius, 6 * planet.r));
+  const period = planetMass > 0 ? 2 * Math.PI * Math.sqrt(a ** 3 / (G_SI * planetMass)) : 1e5;
   return {
-    r: 1e6,
+    r,
     m: 0,
-    orbitAroundPlanet: { a: 1e8, e: 0, inc: 0, Omega: 0, omega: 0, period: 1e5, t0: 0 },
+    orbitAroundPlanet: { a, e: 0, inc: valueOr(orbit?.inc, 0), Omega: 0, omega: 0, period, t0: 0 },
   };
 }
 

@@ -7,6 +7,7 @@ import {
   buildVisualizationAccessibleSnapshot,
   formatLightCurveAccessibleSummary,
 } from "./visualizationAccessible";
+import { COVERED_CURVE_TEXT } from "../render/lightCurve/lightCurvePlotRenderer";
 import type { FrameLoopContext } from "./frameLoopControllerTypes";
 
 const accessibleSummaryKeys = new WeakMap<HTMLElement, string>();
@@ -56,12 +57,13 @@ export const updateAccessibleVisualizationSummary = (
   ctx: FrameLoopContext,
   params: BrowserScenarioDraft,
   step: SimulationFrame,
-  plotMode: string,
+  { plotMode, covered }: { plotMode: string; covered: boolean },
 ): void => {
   const elements = accessibleSummaryElements();
   if (!elements) return;
   const skyHidden = ctx.refs.skyCanvas?.classList.contains("skyCanvas--hidden") ?? false;
-  const content = `${accessibleSummaryKey(params, step, plotMode)}:${skyHidden}`;
+  // The generation changes with every new model, also where its radii stay the same.
+  const content = `${accessibleSummaryKey(params, step, plotMode)}:${skyHidden}:${covered}:${ctx.state.previewGeneration ?? 0}`;
   const key = `${content}:${Math.floor(ctx.state.t / 30)}`;
   if (hasCurrentAccessibleSummaries(elements, key)) return;
   // Fast playback passes 30 simulated seconds every frame; while only the time moves on, once a
@@ -83,5 +85,9 @@ export const updateAccessibleVisualizationSummary = (
       ? "Detached-binary sky-plane geometry is hidden. Select a hypothesis and reveal the sky to inspect it."
       : snapshot.sceneGeometry,
   );
-  updateAccessibleSummary(elements.lcSummary, key, formatLightCurveAccessibleSummary(snapshot));
+  updateAccessibleSummary(
+    elements.lcSummary,
+    key,
+    covered ? COVERED_CURVE_TEXT : formatLightCurveAccessibleSummary(snapshot),
+  );
 };

@@ -125,6 +125,16 @@ const resetDynamicPlot = (
   setWarningText(ctx, dynamicWarning || "");
 };
 
+/**
+ * The plotted transit starts well after time zero, where a reset would show no planet and no curve.
+ * A lab opens at mid-transit, since its first questions are about the planet in front of the star.
+ */
+const resetTimeSec = (ctx: FrameLoopContext): number => {
+  const window = ctx.state.computedWindow;
+  if (window?.centreSec === undefined) return 0;
+  return ctx.isLabActive?.() ? window.centreSec : window.startSec;
+};
+
 export function resetSimTimeAndLCForContext(
   ctx: FrameLoopContext,
   opts: { resetNoise?: boolean } = {},
@@ -134,16 +144,31 @@ export function resetSimTimeAndLCForContext(
   resetTimelineState(ctx);
   applyNoiseReset(ctx, opts.resetNoise ?? true);
 
-  const attempt = trySimulationStep(ctx, simulation, 0);
   const { plotMode, trackingMode } = readCurrentPlotModes(ctx);
+  if (trackingMode === "fixed") {
+    const step = trySimulationStep(ctx, simulation, 0);
+    if (step.ok) {
+      resetFixedPlot(ctx, { simulation, params, plotMode, step0: step.step });
+      ctx.state.t = resetTimeSec(ctx);
+    }
+  }
+  const attempt = trySimulationStep(ctx, simulation, ctx.state.t);
   if (!attempt.ok) {
-    setText(ctx.refs.tVal, "0.0");
+    setText(ctx.refs.tVal, ctx.state.t.toFixed(1));
     setText(ctx.refs.fluxVal, "Unavailable");
     setWarningText(ctx, `Simulation unavailable: ${attempt.errorMessage}`);
     return;
   }
   const step0 = attempt.step;
-  const flux0 = ctx.sampleFluxForPlot(simulation, params, plotMode, 0, 0, ctx.state.noise.noiseState, step0);
+  const flux0 = ctx.sampleFluxForPlot(
+    simulation,
+    params,
+    plotMode,
+    ctx.state.t,
+    0,
+    ctx.state.noise.noiseState,
+    step0,
+  );
   const fluxDisplay0 = resolveDisplayFlux(
     flux0,
     displayFluxFromStep(step0, ctx.state.displayFluxScale),
@@ -151,13 +176,11 @@ export function resetSimTimeAndLCForContext(
     { preferLastFinite: false },
   );
 
-  if (trackingMode === "fixed") {
-    resetFixedPlot(ctx, { simulation, params, plotMode, step0 });
-  } else {
+  if (trackingMode !== "fixed") {
     resetDynamicPlot(ctx, { simulation, params, plotMode, trackingMode, step0, flux0 });
   }
 
-  setText(ctx.refs.tVal, "0.0");
+  setText(ctx.refs.tVal, ctx.state.t.toFixed(1));
   setText(ctx.refs.fluxVal, fluxDisplay0.toFixed(6));
   ctx.state.lastFluxForPlot = fluxDisplay0;
   // Treat reset as a meaningful sample so a paused lab starts with an active phase.

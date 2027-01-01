@@ -29,6 +29,31 @@ public enum QuadraticLimbDarkening {
   }
 }
 
+/// The shape of a transit bottom under quadratic limb darkening.
+extension QuadraticLimbDarkening {
+  /// Returns the mid-transit depth over the depth a quarter duration later, relative to a uniform
+  /// star (then 1), as the Browser `transitCurvatureRatio`; nil without a transit.
+  ///
+  /// `impactParameter` and `radiusRatio` are in stellar radii.
+  public static func transitCurvatureRatio(
+    u1: Double, u2: Double, impactParameter b: Double, radiusRatio k: Double
+  ) -> Double? {
+    guard b.isFinite, k.isFinite, k > 0, b < 1 + k else { return nil }
+    let halfChord = sqrt(max(0, (1 + k) * (1 + k) - b * b))
+    /// Returns the depth at mid-transit over the depth half-way to last contact.
+    func bottomRatio(_ u1: Double, _ u2: Double) -> Double? {
+      /// Returns the blocked fraction at a projected distance in stellar radii.
+      func depth(_ distance: Double) -> Double {
+        1 - DiskIntegration.limbDarkenedCircleVisibility(p: k, d: distance, u1: u1, u2: u2)
+      }
+      let quarter = depth(hypot(b, halfChord / 2))
+      return quarter > 0 ? depth(b) / quarter : nil
+    }
+    guard let law = bottomRatio(u1, u2), let uniform = bottomRatio(0, 0) else { return nil }
+    return law / uniform
+  }
+}
+
 /// Produces educational transit snapshots from Keplerian sky-plane geometry in SI units.
 ///
 /// The engine uses fixed Kepler orbits, a sampled limb-darkened stellar disk, circular or oblate
@@ -39,6 +64,9 @@ public struct SimulationEngine: Sendable {
   var transitReferenceCache: TransitReferenceEphemeris?
   var solvedTransitCache: (number: Int, event: SolvedTransitEvent?)?
   var solvedMoonTransitCache: SolvedTransitEvent?
+  var solvedMoonCycleCache: (number: Int, event: SolvedTransitEvent?)?
+  /// The unocculted limb-darkened grid flux of the last patch set; the rest of it is immutable.
+  var unionTotalCache: (patches: [BrightnessPatch], total: Double)?
 
   /// Validates the scenario before accepting it; invalid physical inputs throw `ValidationError`.
   public init(scenario: EducationScenarioV4) throws {
@@ -48,6 +76,8 @@ public struct SimulationEngine: Sendable {
     self.transitReferenceCache = Self.referenceEphemeris(for: scenario)
     self.solvedTransitCache = nil
     self.solvedMoonTransitCache = nil
+    self.solvedMoonCycleCache = nil
+    self.unionTotalCache = nil
   }
 
   /// Evaluates positions, flux components, and timing diagnostics at an absolute SI time in seconds.
@@ -57,50 +87,16 @@ public struct SimulationEngine: Sendable {
     if let binary = scenario.detachedBinary {
       return binaryStep(binary, elapsed: elapsed, at: timeSeconds)
     }
-    let state = Self.kinematics(of: scenario, elapsed: elapsed)
-    let planet = state.planet
-    let relativePlanet = planet - state.star
-    var points = [SkyPoint(body: "planet", position: planet)]
-    var occluders = [
-      Occulter.body(
-        at: relativePlanet, radius: scenario.planet.radiusMetres, shape: scenario.planet.shape,
-        nonSphericalFlux: scenario.nonSphericalFlux)
-    ]
-    let relativeMoon = state.moon.map { $0 - state.star }
-    if let moonPosition = state.moon, let relativeMoon, let moon = scenario.moon {
-      points.append(SkyPoint(body: "moon", position: moonPosition))
-      occluders.append(
-        .body(
-          at: relativeMoon, radius: moon.radiusMetres, shape: moon.shape,
-          nonSphericalFlux: scenario.nonSphericalFlux))
-    }
-
-    // Patches evolve with absolute observer time, as the Browser's `tObsSec`.
-    let patches = StellarSurface.evolvedPatches(
-      scenario.brightnessPatches, spotEvolution: scenario.spotEvolution,
-      starRadius: scenario.star.radiusMetres, atAbsoluteSeconds: timeSeconds)
-    let unionFlux = transitVisibility(occluders, patches: StellarSurface.prepared(patches))
-    let stellar = stellarComponents(
-      unionFlux: unionFlux, patches: patches,
-      variability: stellarSurfaceVariability(state, atAbsoluteSeconds: timeSeconds))
+    let parts = fluxParts(at: timeSeconds)
+    let state = parts.state
+    let stellar = parts.stellar
     let transitFactor = stellar.transitFactor
-    let visibility = visibilityFractions(state)
-    let planetPhase =
-      visibility.planet
-      * phaseFlux(
-        scenario.planetPhase, at: relativePlanet,
-        velocity: state.planetVelocity - state.starVelocity,
-        bodyRadius: scenario.planet.radiusMetres)
-    var moonPhase = 0.0
-    if let relativeMoon, let moon = scenario.moon {
-      moonPhase =
-        visibility.moon
-        * phaseFlux(
-          scenario.moonPhase, at: relativeMoon,
-          velocity: state.moonVelocity.map { $0 - state.starVelocity },
-          bodyRadius: moon.radiusMetres)
+    let visibility = parts.visibility
+    let total = parts.total
+    var points = [SkyPoint(body: "planet", position: state.planet)]
+    if let moonPosition = state.moon, scenario.moon != nil {
+      points.append(SkyPoint(body: "moon", position: moonPosition))
     }
-    let total = stellar.preTransit * transitFactor + planetPhase + moonPhase
     let solvedTiming = timingSample(at: timeSeconds)
     let diagnostics = solvedTiming.diagnostics
     let timingAvailable = solvedTiming.signal.isValid || diagnostics.moonTransitCenterSec != nil
@@ -127,12 +123,12 @@ public struct SimulationEngine: Sendable {
       timeSeconds: timeSeconds, skyPoints: points, flux: total,
       fluxComponents: .init(
         total: total, transitFactor: transitFactor, stellarPreTransit: stellar.preTransit,
-        planetPhase: planetPhase, moonPhase: moonPhase),
+        planetPhase: parts.planetPhase, moonPhase: parts.moonPhase),
       timing: solvedTiming.signal, transitTiming: diagnostics,
       renderSignals: .init(
         phase: phase, dayNightFraction: 0.5 * (1 + cos(2 * .pi * phase)),
         occultedFraction: 1 - transitFactor, events: events), warnings: [],
-      observables: observables(state, patches: patches))
+      observables: observables(state, patches: parts.patches))
   }
 
   /// Wraps elapsed time into an orbital phase in [0, 1); a tiny negative remainder rounds to 1.
@@ -154,9 +150,7 @@ public struct SimulationEngine: Sendable {
     let primaryMass = binary.primary.star.massKilograms
     let secondaryMass = binary.secondary.star.massKilograms
     let totalMass = primaryMass + secondaryMass
-    let relative = binary.relativeOrbit.position(at: elapsed)
-    let primary = relative * (totalMass > 0 ? -secondaryMass / totalMass : 0)
-    let secondary = relative * (totalMass > 0 ? primaryMass / totalMass : 1)
+    let (primary, secondary) = Self.binaryPositions(binary, elapsed: elapsed)
     let relativeVelocity = binary.relativeOrbit.velocity(at: elapsed)
     // As the Browser `planetBody`, the companion star takes the planet's place in the observables.
     let observables = StepObservables(
@@ -165,15 +159,7 @@ public struct SimulationEngine: Sendable {
       rvPlanet: Self.radialVelocity(
         relativeVelocity * (totalMass > 0 ? primaryMass / totalMass : 1)),
       astrometricOffsetStar: SkyOffset(x: primary.x, y: primary.y))
-    let primaryVisible = binaryVisibleFlux(
-      source: binary.primary, position: primary, foreground: binary.secondary,
-      foregroundPosition: secondary)
-    let secondaryVisible = binaryVisibleFlux(
-      source: binary.secondary, position: secondary, foreground: binary.primary,
-      foregroundPosition: primary)
-    let baseline = binary.primary.luminosityScale + binary.secondary.luminosityScale
-    let visible = primaryVisible + secondaryVisible
-    let normalized = baseline > 0 ? visible / baseline : 1
+    let (baseline, normalized) = binaryFlux(binary, primary: primary, secondary: secondary)
     let phase = Self.orbitalPhase(elapsed: elapsed, period: binary.relativeOrbit.periodSeconds)
     return EducationStep(
       timeSeconds: timeSeconds,
@@ -193,132 +179,6 @@ public struct SimulationEngine: Sendable {
             active: normalized < 0.999999)
         ]),
       warnings: [], observables: observables)
-  }
-
-  /// Integrates the source disk once, masking it only when the other luminous star is in front.
-  private func binaryVisibleFlux(
-    source: BinaryStar, position: Vector3, foreground: BinaryStar, foregroundPosition: Vector3
-  ) -> Double {
-    guard source.luminosityScale > 0 else { return 0 }
-    guard foregroundPosition.z > position.z else { return source.luminosityScale }
-    if !source.star.limbDarkeningLawPresent {
-      let occulter = (
-        x: foregroundPosition.x - position.x, y: foregroundPosition.y - position.y,
-        radius: foreground.star.radiusMetres
-      )
-      return source.luminosityScale
-        * DiskIntegration.uniformDiskHardOcculterFlux(
-          starRadius: source.star.radiusMetres, occulters: [occulter], patches: [],
-          gridResolution: scenario.gridResolution)
-    }
-    let radius = source.star.radiusMetres
-    // As the Browser `singleCircleVisibility`, one limb-darkened companion is integrated radially.
-    return source.luminosityScale
-      * DiskIntegration.limbDarkenedCircleVisibility(
-        p: foreground.star.radiusMetres / radius,
-        d: hypot(foregroundPosition.x - position.x, foregroundPosition.y - position.y) / radius,
-        u1: source.star.limbDarkeningU1, u2: source.star.limbDarkeningU2)
-  }
-
-  /// Composes the primary star's pre- and post-transit flux with the spot modulation S(t) and the
-  /// additive stellar variability `var`.
-  ///
-  /// As the Browser `computeStellarComponents`, S multiplies the primary luminosity only with spot
-  /// evolution (static patches give S = 1) and `var` is weighted by the primary's visibility:
-  /// `pre = S + var`, `after = S · unionFlux + var · unionFlux`, and
-  /// `transitFactor = clamp01(after / pre)`, or 1 for a non-positive `pre`.
-  private func stellarComponents(
-    unionFlux: Double, patches: [BrightnessPatch], variability: Double
-  ) -> (preTransit: Double, transitFactor: Double) {
-    let spot =
-      scenario.spotEvolution == nil
-      ? 1
-      : StellarSurface.spottedDiskFluxFactor(
-        starRadius: scenario.star.radiusMetres, patches: patches,
-        u1: scenario.star.limbDarkeningU1, u2: scenario.star.limbDarkeningU2,
-        gridResolution: scenario.gridResolution)
-    let preTransit = spot + variability
-    let afterTransit = spot * unionFlux + variability * unionFlux
-    let transitFactor = preTransit > 0 ? min(1, max(0, afterTransit / preTransit)) : 1
-    return (preTransit, transitFactor)
-  }
-
-  /// Returns the primary star's visible fraction behind the planet and moon silhouettes in front.
-  ///
-  /// As the Browser `starVisibilityFromOcculters`, occulters that do not reach the disk are dropped
-  /// first. A star without a resolved limb-darkening law and only circular occulters then takes the
-  /// uniform-disk Cartesian integrator; a law or an oblate ellipse takes the midpoint chord grid.
-  private func transitVisibility(_ input: [Occulter], patches: [StellarSurface.PreparedPatch])
-    -> Double
-  {
-    let radius = scenario.star.radiusMetres
-    let reaching = input.filter {
-      $0.center.z > 0 && hypot($0.center.x, $0.center.y) < radius + $0.reach
-    }
-    guard !reaching.isEmpty, radius > 0 else { return 1 }
-    var circles: [(x: Double, y: Double, radius: Double)] = []
-    for occulter in reaching {
-      guard case .circle(let center, let radius) = occulter else {
-        return limbDarkenedUnionFlux(reaching, patches: patches)
-      }
-      circles.append((center.x, center.y, radius))
-    }
-    guard scenario.star.limbDarkeningLawPresent else {
-      return DiskIntegration.uniformDiskHardOcculterFlux(
-        starRadius: radius, occulters: circles, patches: patches,
-        gridResolution: scenario.gridResolution)
-    }
-    // As the Browser: circles that do not overlap each other, without patches, are integrated
-    // radially and their losses add up; unions, ellipses and patches take the grid.
-    guard patches.isEmpty, DiskIntegration.areMutuallyDisjoint(circles) else {
-      return limbDarkenedUnionFlux(reaching, patches: patches)
-    }
-    let blocked = circles.reduce(0.0) { sum, circle in
-      sum + 1
-        - DiskIntegration.limbDarkenedCircleVisibility(
-          p: circle.radius / radius, d: hypot(circle.x, circle.y) / radius,
-          u1: scenario.star.limbDarkeningU1, u2: scenario.star.limbDarkeningU2)
-    }
-    return min(1, max(0, 1 - blocked))
-  }
-
-  /// Samples the stellar disk once so overlapping occulters do not double-count blocked flux.
-  ///
-  /// As the Browser mixed-shape integrator, a cell is blocked when it lies strictly inside any
-  /// opaque circle or oblate ellipse; the grid is the same for both shapes. Brightness patches
-  /// multiply the limb-darkened intensity and the flux is normalised to the same patched star:
-  /// `1 − blocked / total` for circles (`normalizedLimbFlux`) and `(total − blocked) / total` with
-  /// an ellipse (`starVisibilityWithShapeOcculters`).
-  private func limbDarkenedUnionFlux(
-    _ input: [Occulter], patches: [StellarSurface.PreparedPatch]
-  ) -> Double {
-    let star = scenario.star
-    let radius = star.radiusMetres
-    let occulters = input.map(PreparedOcculter.init)
-    var total = 0.0
-    var blocked = 0.0
-    DiskIntegration.forEachChordCell(
-      starRadius: radius,
-      resolution: DiskIntegration.resolution(scenario.gridResolution)
-    ) { x, y, mu, area in
-      var intensity = QuadraticLimbDarkening.intensity(
-        mu: mu, u1: star.limbDarkeningU1, u2: star.limbDarkeningU2)
-      if !patches.isEmpty {
-        intensity *= StellarSurface.patchFactor(x: x, y: y, prepared: patches)
-      }
-      let weighted = intensity * area
-      total += weighted
-      if occulters.contains(where: { $0.blocks(x: x, y: y) }) {
-        blocked += weighted
-      }
-    }
-    // As the Browser `normalizedLimbFlux`, a fully dark patched disk counts as unobscured.
-    guard total > 1e-12 else { return 1 }
-    let hasEllipse = input.contains {
-      if case .ellipse = $0 { return true }
-      return false
-    }
-    return min(1, max(0, hasEllipse ? (total - blocked) / total : 1 - blocked / total))
   }
 
 }

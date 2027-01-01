@@ -1,4 +1,4 @@
-/** Builds and HTTP-smokes the real Browser app at its GitHub Pages repository base. */
+/** Builds, HTTP-smokes and renders the real Browser app at its GitHub Pages repository base. */
 
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
@@ -224,6 +224,7 @@ async function runSmokeTransaction(server, logs) {
   await assertPageAssetReferences(chunkSources, styleSources);
   await assertScreenshotTour();
   run("node", ["scripts/check-worker-asset.mjs", pagesUrl]);
+  run("node", ["scripts/check-pages-browser.mjs", pagesUrl]);
 }
 
 run("pnpm", ["build:pages:site"]);

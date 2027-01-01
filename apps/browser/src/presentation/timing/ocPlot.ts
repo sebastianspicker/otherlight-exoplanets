@@ -1,6 +1,7 @@
 /**
  * Formats, exports, and renders the O-C history.
  */
+import { csvHeader } from "../shell/csvHeader";
 import { downloadBlob } from "../shell/download";
 import { figureInk } from "../render/canvas/figureInk";
 import { drawOcPlotFrame, type OcPlotPoint } from "./ocPlotCanvas";
@@ -248,8 +249,13 @@ function csvValue(value: number | undefined): number | "" {
   return value ?? "";
 }
 
-export function exportOcCsv(state: TransitHistoryState, body: OcBody, opts: OcCsvOptions = {}): void {
-  const csv = buildOcCsv(state, body, opts);
+export function exportOcCsv(
+  state: TransitHistoryState,
+  body: OcBody,
+  opts: OcCsvOptions = {},
+  provenance: readonly string[] = [],
+): void {
+  const csv = csvHeader(provenance) + buildOcCsv(state, body, opts);
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
   downloadBlob(blob, `oc-history-${body}.csv`);
 }

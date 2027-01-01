@@ -58,12 +58,12 @@ for local review, use `pnpm build:demo`, which writes `pages-dist/`.
 Requires Python 3.14.6 or a later 3.14 patch release.
 
 ```bash
-python3.14 -m venv services/science/.venv
-source services/science/.venv/bin/activate
-python -m pip install -e './services/science[dev]'
 pnpm science:backend:check
 pnpm science:backend:serve
 ```
+
+Both commands need [uv](https://docs.astral.sh/uv/), which creates
+`services/science/.venv` from the lockfile on first use.
 
 The process listens on `http://127.0.0.1:8765`; stop it with the terminal's
 interrupt signal, and keep it on loopback. Check `GET /v1/capabilities` before

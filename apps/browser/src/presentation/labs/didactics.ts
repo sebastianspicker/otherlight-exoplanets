@@ -6,9 +6,9 @@ import type {
   DidacticSignals,
   LearningState,
   LessonSimMode,
-  StepTimingDiagnostics,
   BrowserScenarioDraft,
 } from "../../domain/model/types";
+import type { LessonEventTiming } from "../../application/runtime/lessonEventTiming";
 import { comparisonOptions } from "../../application/catalog/comparisonScenarios";
 import {
   advanceLearningState,
@@ -18,6 +18,7 @@ import {
   getLessonStepPhases,
   getLessonsForSimMode,
   resolveLearningState,
+  stepCredit,
 } from "../../domain/education";
 import { normalizeLearningState } from "../../domain/education/learningState";
 import type { DidacticComparison } from "../../domain/education/compare";
@@ -38,7 +39,7 @@ export type DidacticsRuntimeState = {
   learningByLesson?: Readonly<Record<string, LearningState>>;
   responses: DidacticResponseStore;
   latestSignals?: DidacticSignals;
-  latestTiming?: StepTimingDiagnostics;
+  latestTiming?: LessonEventTiming;
   latestComparison?: DidacticComparison;
   latestComparisonText?: string;
 };
@@ -155,11 +156,15 @@ export function onDidacticSignals(
   system: BrowserScenarioDraft,
   runtime: DidacticsRuntimeState,
   signals: DidacticSignals | undefined,
-  timing: StepTimingDiagnostics | undefined,
+  timing: LessonEventTiming | undefined,
   tSec: number,
+  options: { checkRequested?: boolean } = {},
 ): DidacticsRuntimeState {
   if (!system.didactics?.enabled) return runtime;
-  const nextLearning = advanceLearningState(runtime.learning, signals, tSec);
+  const credit = stepCredit(runtime.learning, runtime.responses, options.checkRequested);
+  // With automatic assessment off, only the learner's own check counts.
+  if (!options.checkRequested && system.didactics.autoAssess === false) credit.earned = false;
+  const nextLearning = advanceLearningState(runtime.learning, signals, tSec, credit);
   system.didactics.learningState = nextLearning;
   return {
     ...runtime,
@@ -359,8 +364,12 @@ export const renderLabDidacticsSurface = (
   renderDidacticSignals(refs, { ...runtime, latestSignals: undefined, latestTiming: undefined });
 };
 
-export function exportDidacticReport(system: BrowserScenarioDraft, runtime: DidacticsRuntimeState): void {
-  exportDidacticReportView(system, runtime);
+export function exportDidacticReport(
+  system: BrowserScenarioDraft,
+  runtime: DidacticsRuntimeState,
+  provenance: readonly string[],
+): void {
+  exportDidacticReportView(system, runtime, provenance);
 }
 
 export function renderDidacticComparison(refs: UiRefs, text: string): void {

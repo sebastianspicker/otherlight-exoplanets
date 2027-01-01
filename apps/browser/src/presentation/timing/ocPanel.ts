@@ -18,6 +18,7 @@ import {
   type TransitHistoryState,
 } from "../../application/runtime/transitHistory";
 import type { BrowserScenarioDraft } from "../../domain/model/types";
+import { attachCanvasResizeObserver } from "../render/canvas/canvasUtil";
 import { resolveOrbitElements } from "../../domain/simulation/orbits";
 
 type BootstrapOcPanelState = {
@@ -47,6 +48,7 @@ type BootstrapOcPanelDeps = {
   getSuccessMessage: () => string;
   setStatus: (message: string) => void;
   getTimeSec: () => number;
+  provenance?: () => string[];
   signal?: AbortSignal;
 };
 
@@ -109,6 +111,11 @@ export function createBootstrapOcPanelController(deps: BootstrapOcPanelDeps): {
   };
 
   const wireOcControls = (): void => {
+    if (ocCanvas) {
+      // The plot is first drawn inside a closed section, where the canvas has no size.
+      const detach = attachCanvasResizeObserver(ocCanvas, renderOcPanel);
+      signal?.addEventListener("abort", detach, { once: true });
+    }
     if (ocBodySelect) {
       ocBody = ocBodySelect.value === "moon" ? "moon" : "planet";
       ocBodySelect.addEventListener(
@@ -156,11 +163,14 @@ export function createBootstrapOcPanelController(deps: BootstrapOcPanelDeps): {
     ocExportBtn?.addEventListener(
       "click",
       () => {
-        runWithErrorHandling(() => exportOcCsv(state.transitHistory, ocBody, ocOptions()), {
-          statusEl: warnEl ?? null,
-          getSuccessMessage,
-          errorPrefix: "Export failed: ",
-        });
+        runWithErrorHandling(
+          () => exportOcCsv(state.transitHistory, ocBody, ocOptions(), deps.provenance?.()),
+          {
+            statusEl: warnEl ?? null,
+            getSuccessMessage,
+            errorPrefix: "Export failed: ",
+          },
+        );
       },
       listenerOptions,
     );

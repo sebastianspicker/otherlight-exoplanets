@@ -119,7 +119,7 @@ type StepMeta = {
   /** Number of occulters currently considered in front of the star. */
   nOcculters?: number;
 
-  /** Fraction of the planet disk visible when occulted by the moon (mutual events). */
+  /** Fraction of the planet disk left visible by the star and the moon. */
   planetVisibleFraction?: number;
 
   /** Fraction of the moon disk visible when occulted by the planet (mutual events). */
@@ -138,6 +138,8 @@ type StepMeta = {
 
   /** Flux value after applying the same display normalization the UI plot uses. */
   displayFluxValue?: number;
+  /** Light of the planet as a fraction of the light of the star. */
+  planetLight?: number;
 
   /** Planet sky-plane speed diagnostic (units/s). */
   vPlanetSky?: number;

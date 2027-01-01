@@ -51,7 +51,7 @@ export function renderParametersTemplate(): string {
         </div>
         <span class="panel-heading__status mono">V4</span>
       </div>
-      <p class="help parameter-intro">Change values, then press Apply parameters to update the model and figures.</p>
+      <p class="help parameter-intro" data-ui-tier="expert">Change values, then press Apply parameters to update the model and figures.</p>
       <p id="binaryLabParamNotice" class="help" hidden>
         Binary black-box lab uses a curated detached eclipsing-binary scenario. The generic transit/exomoon
         parameter form is hidden here because its labels do not describe the binary-star contract.
@@ -79,7 +79,7 @@ export function renderParametersTemplate(): string {
         <p id="dirtyChangeDescription">Advanced parameter edits have not been applied. Loading another context will discard them.</p>
         <div class="dialog-actions">
           <button id="dirtyKeepEditingBtn" type="button">Keep editing</button>
-          <button id="dirtyDiscardBtn" type="button">Discard edits and load</button>
+          <button id="dirtyDiscardBtn" type="button">Discard changes and load</button>
         </div>
       </dialog>
     </section>

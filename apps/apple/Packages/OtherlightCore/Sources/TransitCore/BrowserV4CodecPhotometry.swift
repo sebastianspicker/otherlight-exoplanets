@@ -6,11 +6,13 @@ import Foundation
 /// star `spin` blocks.
 extension BrowserV4Import {
   /// Keeps the Browser exposure settings, a limb-darkening model that resolves to a law and holds
-  /// more than a plain default, and the stars' passbands, or nil when the file has none.
+  /// more than a plain default, and the stars' passbands and stellar parameters, or nil when the
+  /// file has none.
   static func passthrough(
     _ photometry: BrowserV4ScenarioDTO.PhotometryDTO?,
     limb: (u1: Double, u2: Double, present: Bool), starPassband: String? = nil,
-    companionPassband: String? = nil
+    companionPassband: String? = nil, primaryStellar: StellarParameters? = nil,
+    companionStellar: StellarParameters? = nil
   ) -> BrowserPhotometryPassthrough? {
     var imported: ImportedLimbDarkening?
     if limb.present, let model = photometry?.limbDarkeningModel,
@@ -19,15 +21,16 @@ extension BrowserV4Import {
       imported = .init(
         model: model, u1: limb.u1, u2: limb.u2, starPassband: starPassband)
     }
-    guard
-      photometry?.cadenceSec != nil || photometry?.nSubsamples != nil
-        || photometry?.baselineFlux != nil || imported != nil || starPassband != nil
-        || companionPassband != nil
-    else { return nil }
+    let carried: [Any?] = [
+      photometry?.cadenceSec, photometry?.nSubsamples, photometry?.baselineFlux, imported,
+      starPassband, companionPassband, primaryStellar, companionStellar,
+    ]
+    guard carried.contains(where: { $0 != nil }) else { return nil }
     return .init(
       cadenceSec: photometry?.cadenceSec, nSubsamples: photometry?.nSubsamples,
       baselineFlux: photometry?.baselineFlux, limbDarkening: imported,
-      primaryPassband: starPassband, companionPassband: companionPassband)
+      primaryPassband: starPassband, companionPassband: companionPassband,
+      primaryStellar: primaryStellar, companionStellar: companionStellar)
   }
 
   /// Reads an enabled `photometry.stellarVariability` block with the Browser defaults.

@@ -49,7 +49,7 @@ export function loadMoonIntoUI(p: BrowserScenarioDraft, r: UiRefs): void {
   if (p.moon) {
     loadExistingMoonIntoUI(p.moon, r);
   } else {
-    loadDefaultMoonInputs(r);
+    loadExistingMoonIntoUI(defaultMoon(p), r);
   }
   loadMoonShapeIntoUI(p, r);
   loadMoonRingsIntoUI(p, r);
@@ -63,10 +63,6 @@ function loadExistingMoonIntoUI(moon: NonNullable<BrowserScenarioDraft["moon"]>,
   writeNumberInput(r.moonR, moon.r);
   writeOrbitInputs({ a: r.moonA, e: r.moonE, inc: r.moonInc, period: r.moonPeriod }, mOrbit);
   writeNumberInput(r.moonMass, valueOr(moon.m, 0));
-}
-
-function loadDefaultMoonInputs(r: UiRefs): void {
-  loadExistingMoonIntoUI(defaultMoon(), r);
 }
 
 function loadMoonShapeIntoUI(p: BrowserScenarioDraft, r: UiRefs): void {

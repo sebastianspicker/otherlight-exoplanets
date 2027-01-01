@@ -19,6 +19,10 @@ type LessonReportMarkdownParams = {
   latestComparisonText?: string;
   /** The hint level selected in the panel; the report lists that level's hints. */
   hintLevel?: "L1" | "L2" | "L3";
+  /** False while the prediction of the current step is missing; its score and result stay out then. */
+  attempted?: boolean;
+  /** Scenario, changes and build, one fact each. */
+  provenance?: readonly string[];
 };
 
 const passedStepIds = (state: LearningState): string[] => {
@@ -31,6 +35,7 @@ const appendLessonHeader = (lines: string[], params: LessonReportMarkdownParams)
 
   lines.push(`# ${courseTitle}`);
   lines.push("");
+  for (const fact of params.provenance ?? []) lines.push(`- ${fact}`);
   lines.push(`- Lesson ID: \`${state?.lessonId ?? "unknown"}\``);
   lines.push(`- Lesson Title: ${latestSignals?.lessonTitle ?? "n/a"}`);
   lines.push(
@@ -39,7 +44,9 @@ const appendLessonHeader = (lines: string[], params: LessonReportMarkdownParams)
   lines.push(`- Step Index: ${Number.isFinite(state?.stepIndex) ? state.stepIndex : 0}`);
   lines.push(`- Phase Index: ${Number.isFinite(state?.phaseIndex) ? state.phaseIndex : 0}`);
   lines.push(`- Passed Steps: ${passedIds.length > 0 ? passedIds.join(", ") : "none"}`);
-  lines.push(`- Last Score: ${signalText(state?.lastScore ?? 0)}`);
+  lines.push(
+    `- Last Score: ${state?.lastScore === undefined || params.attempted === false ? "not attempted" : signalText(state.lastScore)}`,
+  );
   lines.push(`- Signal Surface: ${latestSignals?.signalSurface ?? "physical"}`);
   lines.push(`- Recommended UI: ${latestSignals?.recommendedUiMode === "expert" ? "Advanced" : "Essential"}`);
 };
@@ -59,9 +66,17 @@ const appendLessonFraming = (lines: string[], latestSignals: DidacticSignals | u
   lines.push(`- Learner vocabulary: ${commaListOrNone(latestSignals?.learnerVocabulary)}`);
 };
 
-const appendInterpretation = (lines: string[], latestSignals: DidacticSignals | undefined): void => {
+const appendInterpretation = (
+  lines: string[],
+  latestSignals: DidacticSignals | undefined,
+  attempted: boolean,
+): void => {
   lines.push("");
   lines.push("## Interpretation");
+  if (!attempted) {
+    lines.push("- not attempted: the prediction of this step has no answer yet");
+    return;
+  }
   if (!latestSignals?.interpretation) {
     lines.push("- no interpretation");
     return;
@@ -245,7 +260,7 @@ export function buildLessonReportMarkdown(params: LessonReportMarkdownParams): s
 
   appendLessonHeader(lines, params);
   appendLessonFraming(lines, latestSignals);
-  appendInterpretation(lines, latestSignals);
+  appendInterpretation(lines, latestSignals, params.attempted !== false);
   appendActivePhase(lines, latestSignals);
   appendLearnerResponses(lines, state, responses);
   appendComparison(lines, latestComparison, latestComparisonText);

@@ -18,6 +18,10 @@ enum Theme {
   static let lineStrong = Color("Palette/LineStrong")
   static let field = Color("Palette/Field")
   static let modelA = Color("Palette/ModelA")
+  static let modelB = Color("Palette/ModelB")
+  /// The two model colours on the sky, which is black in both themes.
+  static let skyA = Color("Palette/SkyA")
+  static let skyB = Color("Palette/SkyB")
   static let fault = Color("Palette/Fault")
   static let onFault = Color("Palette/OnFault")
   static let sky = Color("Palette/Sky")

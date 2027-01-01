@@ -3,8 +3,13 @@
  * aggregation while keeping numerical state independent of browser controls.
  */
 import { deepClone } from "../../model/clone";
-import type { FluxComponents, SimulationFrame } from "../frames";
-import { nativeFluxSampleAt, stepNativeSimulationV4, type NativeFluxSample } from "./nativeEngine";
+import type { FluxComponents, RenderOcculterGeometry, SimulationFrame } from "../frames";
+import {
+  nativeFluxSampleAt,
+  nativeOcculterGeometryAt,
+  stepNativeSimulationV4,
+  type NativeFluxSample,
+} from "./nativeEngine";
 import type {
   ComputeDidacticSignalsFn,
   EducationScenarioV4,
@@ -26,6 +31,8 @@ export type SimulationRuntimeV4 = {
   step: (tObsSec: number) => SimulationFrame;
   /** The flux of `step(t)` without its timing and velocity work, where the mode allows it. */
   fluxComponentsAt?: (tObsSec: number) => FluxComponents;
+  /** The outlines of `step(t)` alone, for decorations that need no flux and no timing. */
+  occulterGeometryAt?: (tObsSec: number) => RenderOcculterGeometry[];
   setMode: (mode: RuntimeModeV4) => void;
   getMode: () => RuntimeModeV4;
   getConfig: () => EducationScenarioV4;
@@ -270,6 +277,8 @@ export function createSimulationV4(
         times.map((t) => nativeFluxSampleAt(config, t, executionMode).fluxComponents),
       );
     },
+    occulterGeometryAt: (tObsSec: number): RenderOcculterGeometry[] =>
+      nativeOcculterGeometryAt(config, tObsSec, executionMode),
     setMode: (next: RuntimeModeV4): void => {
       mode = next;
     },

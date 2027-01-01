@@ -11,7 +11,8 @@ import TransitVisualization
 final class EducationSession {
   /// Names editable draft fields so validation errors remain attached to user input.
   enum DraftField: String, CaseIterable, Hashable {
-    case planetRadius, moonRadius, moonPhase, gridResolution, limbDarkeningU1, limbDarkeningU2
+    case planetRadius, moonRadius, moonOrbit, moonPhase, gridResolution, limbDarkeningU1,
+      limbDarkeningU2
     case planetPhaseReflectedAmplitude, planetPhaseThermalAmplitude, planetPhaseConstantFlux
     case planetPhaseReflectedOffset, planetPhaseThermalOffset, moonPhaseReflectedAmplitude
     case moonPhaseThermalAmplitude, moonPhaseConstantFlux, moonPhaseReflectedOffset
@@ -26,8 +27,9 @@ final class EducationSession {
 
   var scenario = ScenarioCatalog.default
   var selectedScenarioID = ScenarioCatalog.default.identifier
-  var draftPlanetRadiusMetres: String
-  var draftMoonRadiusMetres: String
+  var draftPlanetRadiusKilometres: String
+  var draftMoonRadiusKilometres: String
+  var draftMoonOrbitKilometres: String
   var draftMoonPhaseRadians: String
   var draftGridResolution: String
   var draftLimbDarkeningU1: String
@@ -53,6 +55,20 @@ final class EducationSession {
   var appliedDraft: EducationDraftPolicy.Values
   /// The answers as of the last saved or opened workspace.
   var savedAnswers = LearnerAnswers()
+  /// The parameters as last loaded from the catalog or a file, or as last saved.
+  var baselineScenario = ScenarioCatalog.default
+  /// A chosen lesson whose system waits for the learner's consent.
+  var pendingLessonChoice: LessonChoice?
+  /// A scenario from the menu that waits for the learner's consent.
+  var pendingScenarioChoice: ScenarioChoice?
+  /// The planet radius of model B; nil while nothing is compared. Never saved.
+  var comparisonRadiusMetres: Double?
+  var draftComparisonRadiusKilometres = ""
+  var comparisonRadiusError: String?
+  /// The section on screen; model B is computed for the simulation only.
+  var shownSection = WorkspaceSection.simulation
+  /// While the slider of B moves, a curve of a slightly older radius is still shown.
+  @ObservationIgnored var isDraggingComparison = false
   var sampleCount = 160
   var frame: PresentationFrame?
   var displayState: DisplayState = .loading
@@ -104,8 +120,9 @@ final class EducationSession {
   init() {
     let draft = EducationDraftPolicy.values(for: ScenarioCatalog.default)
     appliedDraft = draft
-    draftPlanetRadiusMetres = draft.planet
-    draftMoonRadiusMetres = draft.moon
+    draftPlanetRadiusKilometres = draft.planet
+    draftMoonRadiusKilometres = draft.moon
+    draftMoonOrbitKilometres = draft.moonOrbit
     draftMoonPhaseRadians = draft.phase
     draftGridResolution = draft.gridResolution
     draftLimbDarkeningU1 = draft.limbDarkeningU1

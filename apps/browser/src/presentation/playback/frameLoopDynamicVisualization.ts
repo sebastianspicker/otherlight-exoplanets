@@ -54,7 +54,10 @@ export function buildEpochGhosts(
   }
   if (!(periodSec && periodSec > 0)) return [];
   try {
-    return [createGhostGeometry("next epoch", simulation.step(tSec + periodSec), "#a9b2c3")];
+    const geometry =
+      simulation.occulterGeometryAt?.(tSec + periodSec) ??
+      simulation.step(tSec + periodSec).renderSignals.occulterGeometry;
+    return [createGhostGeometry("next epoch", geometry, "#a9b2c3")];
   } catch {
     // Fail-open: the ghost is a decoration; a failed look-ahead step must not break the frame.
     return [];
@@ -210,7 +213,8 @@ function dynamicSceneGhosts(
   params: BrowserScenarioDraft,
   state: FrameLoopVisualizationState,
 ): SceneGhostGeometry[] {
-  return [...(state.comparisonGhosts ?? []), ...buildEpochGhosts(simulation, params, state.t)];
+  const ghosts = state.comparisonGhosts ?? [];
+  return state.labScene ? ghosts : [...ghosts, ...buildEpochGhosts(simulation, params, state.t)];
 }
 
 export type ApplyDynamicVisualizationStateArgs = {
@@ -248,6 +252,7 @@ export function applyDynamicVisualizationState(args: ApplyDynamicVisualizationSt
       tSec: state.t,
       ghosts: dynamicSceneGhosts(simulation, params, state),
       extraBadges: badges,
+      lab: state.labScene,
     }),
   );
 }

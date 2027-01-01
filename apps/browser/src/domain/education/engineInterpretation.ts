@@ -203,10 +203,17 @@ function interpretLimbDarkening(signals: NumericSignals): DidacticInterpretation
       nextAction: "Bring the planet inclination closer to 90° until the planet passes in front of the star.",
     };
   }
+  if (signals.bPlanet > signals.totalEclipseLimit) {
+    return {
+      headline: "This is a grazing transit.",
+      observation: `With b = ${signals.bPlanet.toFixed(2)} the planet never lies fully on the stellar disk. The transit is V-shaped for any star, so its shape says little about limb darkening.`,
+      nextAction: "Bring the planet inclination closer to 90° to get a transit with a bottom.",
+    };
+  }
   return signals.transitCurvatureRatio >= 1.05
     ? {
         headline: "The transit bottom is visibly rounded by limb darkening.",
-        observation: `With u1 + u2 = ${signals.limbDarkeningStrength.toFixed(2)}, mid-transit is ${((signals.transitCurvatureRatio - 1) * 100).toFixed(1)}% deeper than a quarter duration later; a uniform disk would give a flat bottom.`,
+        observation: `With u1 + u2 = ${signals.limbDarkeningStrength.toFixed(2)}, mid-transit is ${((signals.transitCurvatureRatio - 1) * 100).toFixed(1)}% deeper, measured against the depth a quarter duration later, than it would be on a uniform star.`,
         nextAction: "Compare ingress/egress curvature and the mid-transit depth against (Rp/R★)².",
       }
     : {
@@ -215,6 +222,33 @@ function interpretLimbDarkening(signals: NumericSignals): DidacticInterpretation
         nextAction:
           "Set Parameter depth to Advanced and increase u1 and u2 while the planet stays on a transiting chord.",
       };
+}
+
+function interpretPlanetLight(signals: NumericSignals): DidacticInterpretation {
+  const percent = (value: number): string => `${(value * 100).toFixed(2)}%`;
+  if (signals.planetVisibleFraction <= 0.01) {
+    return {
+      headline: "The planet is behind the star.",
+      observation: "Its light is missing, so the curve shows the star alone.",
+      nextAction: "Compare this level with the flux just before the eclipse; the difference is the day side.",
+    };
+  }
+  if (!(signals.planetLight > 1e-6)) {
+    return {
+      headline: "The planet adds no readable light now.",
+      observation:
+        "Either its dark side faces us, as around the transit, or the light of the planet is switched off.",
+      nextAction: "Move towards the secondary eclipse, and check that reflected light is on.",
+    };
+  }
+  return {
+    headline: `The planet adds ${percent(signals.planetLight)} of the star's light.`,
+    observation:
+      signals.planetVisibleFraction >= 0.99
+        ? "The whole planet disk is in view, so this is its phase curve at this point of the orbit."
+        : "The star already covers part of the planet, so less than its full light arrives.",
+    nextAction: "Follow the curve to the secondary eclipse and read how far it falls.",
+  };
 }
 
 /**
@@ -235,6 +269,8 @@ export function buildInterpretation(
       return interpretBinary(evalResult, signals);
     case "curve-reading-lab":
       return interpretCurveReading(signals);
+    case "phase-curve-lab":
+      return interpretPlanetLight(signals);
     default:
       return interpretLimbDarkening(signals);
   }

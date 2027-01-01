@@ -13,7 +13,12 @@ controls, interactive and deterministic reference execution, playback, local
 history, bundled offline system snapshots, and user-selected workspace, CSV, and
 Markdown imports or exports. Advanced controls hold draft grid resolution,
 quadratic limb darkening, and planet or moon phase settings until you apply them,
-and invalid text stays available for correction. Reference mode averages
+and invalid text stays available for correction. Radii and the moon's orbit are
+entered in kilometres. A time slider and jumps to ingress, mid-transit and egress
+sit under the light curve, in Guided Labs too. Simulation can compare the planet
+radius of model A with a model B, which is not saved. The Mac app switches between
+Simulation and Guided Labs, and asks before closing or quitting discards unsaved
+answers or parameter changes. Reference mode averages
 deterministic samples over the V4 observation window. Both paths remain Education
 previews, not scientific execution. The built-in detached-binary catalog adds
 barycentric two-star dynamics, normalized limb-darkened preview photometry,

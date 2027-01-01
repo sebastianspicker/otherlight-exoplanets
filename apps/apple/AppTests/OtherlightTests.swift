@@ -220,11 +220,11 @@ final class OtherlightTests: XCTestCase {
   func testInvalidDraftTextIsRetainedWithoutReplacingAcceptedScenario() {
     let session = EducationSession()
     let acceptedScenario = session.scenario
-    session.draftPlanetRadiusMetres = "not-a-number"
+    session.draftPlanetRadiusKilometres = "not-a-number"
 
     session.applyDraft()
 
-    XCTAssertEqual(session.draftPlanetRadiusMetres, "not-a-number")
+    XCTAssertEqual(session.draftPlanetRadiusKilometres, "not-a-number")
     XCTAssertEqual(session.scenario, acceptedScenario)
     XCTAssertEqual(session.draftValidationErrors[.planetRadius], "Enter a finite number.")
     XCTAssertEqual(
@@ -289,8 +289,8 @@ final class OtherlightTests: XCTestCase {
   /// Ensures reset restores every editable draft field and clears its recoverable validation display.
   func testResetDraftRestoresEveryEditableFieldAndDisplayState() {
     let session = EducationSession()
-    session.draftPlanetRadiusMetres = "1"
-    session.draftMoonRadiusMetres = "2"
+    session.draftPlanetRadiusKilometres = "1"
+    session.draftMoonRadiusKilometres = "2"
     session.draftMoonPhaseRadians = "3"
     session.draftGridResolution = "4"
     session.draftLimbDarkeningU1 = "5"
@@ -316,8 +316,8 @@ final class OtherlightTests: XCTestCase {
     session.resetDraft()
 
     let expected = EducationDraftPolicy.values(for: session.scenario)
-    XCTAssertEqual(session.draftPlanetRadiusMetres, expected.planet)
-    XCTAssertEqual(session.draftMoonRadiusMetres, expected.moon)
+    XCTAssertEqual(session.draftPlanetRadiusKilometres, expected.planet)
+    XCTAssertEqual(session.draftMoonRadiusKilometres, expected.moon)
     XCTAssertEqual(session.draftMoonPhaseRadians, expected.phase)
     XCTAssertEqual(session.draftGridResolution, expected.gridResolution)
     XCTAssertEqual(session.draftLimbDarkeningU1, expected.limbDarkeningU1)
@@ -461,7 +461,7 @@ final class OtherlightTests: XCTestCase {
     let session = EducationSession()
     try session.restore(workspace: document.workspace)
     XCTAssertEqual(session.selectedLessonID, LessonCatalog.lessons[0].id)
-    // The Mac host always asks for the simulation section when it saves.
+    // The kept section wins over the one the host asks for.
     let saved = session.workspace(section: .simulation)
     XCTAssertEqual(saved.productContext.mode, .lab)
     XCTAssertEqual(saved.productContext.lesson, "binary-eclipse-lab")
@@ -500,13 +500,13 @@ final class OtherlightTests: XCTestCase {
     XCTAssertEqual(files.replace(with: pending, in: session), .guidedLabs)
     XCTAssertEqual(session.guidedResponse(for: "kepler-geometry.observe"), "")
 
-    session.draftPlanetRadiusMetres = "1.6e8"
+    session.draftPlanetRadiusKilometres = "1.6e5"
     XCTAssertTrue(session.hasUnsavedWork)
     session.applyDraft()
-    XCTAssertFalse(session.hasUnsavedWork)
+    XCTAssertTrue(session.hasUnsavedWork, "applied parameters are not saved yet")
 
     session.setGuidedResponse("another", for: "kepler-geometry.observe")
-    session.draftPlanetRadiusMetres = "1.7e8"
+    session.draftPlanetRadiusKilometres = "1.7e5"
     files.save(session: session, section: .simulation)
     files.exportFinished(.success(url), session: session)
     XCTAssertEqual(session.savedAnswers, session.learnerAnswers)
@@ -548,7 +548,7 @@ final class OtherlightTests: XCTestCase {
     let session = EducationSession()
     session.scenario.gridResolution = 40
     session.resetDraft()
-    session.draftPlanetRadiusMetres = String(session.scenario.planet.radiusMetres * 1.1)
+    session.draftPlanetRadiusKilometres = String(session.scenario.planet.radiusMetres * 1.1 / 1_000)
     let expectedRadius = session.scenario.planet.radiusMetres * 1.1
     session.applyDraft()
     XCTAssertEqual(session.scenario.planet.radiusMetres, expectedRadius, accuracy: 1e-6)
@@ -564,7 +564,7 @@ final class OtherlightTests: XCTestCase {
     session.selectScenario(id: ScenarioCatalog.limbDarkeningVariation.identifier)
     session.completeCurrentLesson()
     XCTAssertTrue(session.completedLessonIDs.isEmpty)
-    session.draftPlanetRadiusMetres = "not-a-number"
+    session.draftPlanetRadiusKilometres = "not-a-number"
     session.applyDraft()
 
     let document = try OtherlightWorkspaceDocument(
@@ -660,6 +660,9 @@ final class OtherlightTests: XCTestCase {
       data: JSONSerialization.data(withJSONObject: workspace, options: [.sortedKeys]))
 
     var expected = ScenarioCatalog.default
+    // The Browser fixture keeps the moon that the app's default system no longer has.
+    expected.moon = ScenarioCatalog.limbDarkeningVariation.moon
+    expected.moonPhase = ScenarioCatalog.limbDarkeningVariation.moonPhase
     expected.planetPhase?.thermalModel = .cosine
     expected.moonPhase?.thermalModel = .cosine
     expected.dayNightVisibility = .init(
@@ -904,8 +907,8 @@ final class OtherlightTests: XCTestCase {
 
   /// Ensures the packaged real-system catalog can populate native scenario selection.
   func testBundledSnapshotIsAvailable() throws {
-    XCTAssertEqual(BundledRealSystems.labels.count, 18)
-    XCTAssertNoThrow(try BundledRealSystems.scenario(id: "ph1-b"))
+    XCTAssertEqual(BundledRealSystems.labels.count, 17)
+    XCTAssertNoThrow(try BundledRealSystems.scenario(id: "ph2-b"))
   }
 
   /// Awaits a single successful runtime delivery while failing the test on an outcome error.

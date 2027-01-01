@@ -4,7 +4,6 @@ import type {
   DidacticSignals,
   LearningState,
   LessonEventTarget,
-  StepTimingDiagnostics,
 } from "../../domain/model/types";
 import {
   DEFAULT_LESSON_ID,
@@ -15,13 +14,14 @@ import {
 } from "../../domain/education";
 import type { DidacticComparison } from "../../domain/education/compare";
 import { rebuildIfChanged } from "./didacticsViewRebuild";
+import type { LessonEventTiming } from "../../application/runtime/lessonEventTiming";
 import type { UiRefs } from "../shell/refs";
 
 export type DidacticsViewRuntimeState = {
   learning: LearningState;
   responses: DidacticResponseStore;
   latestSignals?: DidacticSignals;
-  latestTiming?: StepTimingDiagnostics;
+  latestTiming?: LessonEventTiming;
   latestComparison?: DidacticComparison;
   latestComparisonText?: string;
 };
@@ -61,7 +61,7 @@ export const resolveSelectedDidacticEventTime = (
 };
 
 export const resolveLessonEventSec = (
-  timing: StepTimingDiagnostics | undefined,
+  timing: LessonEventTiming | undefined,
   target: LessonEventTarget | undefined,
 ): number | undefined => {
   if (!timing || !target) return undefined;
@@ -69,6 +69,7 @@ export const resolveLessonEventSec = (
     planetIngress: timing.planetIngressSec,
     planetMidTransit: timing.planetTransitCenterSec,
     planetEgress: timing.planetEgressSec,
+    planetSecondaryEclipse: timing.planetSecondaryEclipseSec,
     moonIngress: timing.moonIngressSec,
     moonMidTransit: timing.moonTransitCenterSec,
     moonEgress: timing.moonEgressSec,
@@ -125,7 +126,7 @@ const appendNoEventTargetOption = (select: HTMLSelectElement): void => {
 
 const appendEventTargetOption = (
   select: HTMLSelectElement,
-  timing: StepTimingDiagnostics | undefined,
+  timing: LessonEventTiming | undefined,
   target: LessonEventTarget,
   label: string,
 ): void => {

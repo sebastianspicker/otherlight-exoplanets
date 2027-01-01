@@ -19,9 +19,7 @@ The package requires Python `>=3.14.6,<3.15`. From the repository root, create a
 environment and install the development set:
 
 ```bash
-python3.14 -m venv services/science/.venv
-source services/science/.venv/bin/activate
-python -m pip install -e './services/science[dev]'
+uv sync --project services/science --locked --extra dev
 ```
 
 The dependency sets are intentionally separate:
@@ -69,14 +67,15 @@ only the local Vite development, preview, and Pages smoke-test origins on ports
 
 The stable V5 routes live under `/v1`.
 
-| Method   | Route                      | Result                                                                   |
-| -------- | -------------------------- | ------------------------------------------------------------------------ |
-| `GET`    | `/capabilities`            | Current end-to-end capability manifest and unavailable model identifiers |
-| `POST`   | `/jobs`                    | Creates a `forward` job and returns `201` with its initial status        |
-| `GET`    | `/jobs/{job_id}`           | Returns job status                                                       |
-| `GET`    | `/jobs/{job_id}/result`    | Returns the completed result and run manifest                            |
-| `DELETE` | `/jobs/{job_id}`           | Requests cooperative cancellation of a non-terminal job                  |
-| `GET`    | `/artifacts/{artifact_id}` | Serves an Arrow IPC file for a lowercase SHA-256 artifact identifier     |
+| Method   | Route                              | Result                                                                   |
+| -------- | ---------------------------------- | ------------------------------------------------------------------------ |
+| `GET`    | `/capabilities`                    | Current end-to-end capability manifest and unavailable model identifiers |
+| `POST`   | `/jobs`                            | Creates a `forward` job and returns `201` with its initial status        |
+| `GET`    | `/jobs/{job_id}`                   | Returns job status                                                       |
+| `GET`    | `/jobs/{job_id}/result`            | Returns the completed result and run manifest                            |
+| `DELETE` | `/jobs/{job_id}`                   | Requests cooperative cancellation of a non-terminal job                  |
+| `GET`    | `/artifacts/{artifact_id}`         | Serves an Arrow IPC file for a lowercase SHA-256 artifact identifier     |
+| `GET`    | `/artifacts/{artifact_id}/samples` | Returns time and radial velocity of the same artifact as JSON            |
 
 The only successful HTTP output is `radial-velocity`. A request carries a V5
 scenario with two or three finite-radius bodies, barycentric SI Cartesian

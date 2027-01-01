@@ -2,6 +2,7 @@
  * Implements the validated loopback-only V5 client, including
  * abort propagation, and normalization of untrusted service errors.
  */
+import { validateArtifactSamples, type ScienceArtifactSamples } from "./artifactSamples";
 import { MAX_SCIENCE_DATASET_RESPONSE_BYTES } from "./datasetTypes";
 import type { CapabilityManifest, ScienceJobRequest, ScienceJobResult, ScienceJobStatus } from "./types";
 import {
@@ -148,6 +149,19 @@ export class ScienceBackendClient {
       { method: "GET", signal },
       validateScienceJobResult,
     );
+  }
+
+  /** The rows of a radial-velocity artifact, at most 4,097 of them. */
+  async getArtifactSamples(artifactId: string, signal?: AbortSignal): Promise<ScienceArtifactSamples> {
+    const samples = await this.request(
+      `v1/artifacts/${encodePathSegment(artifactId)}/samples`,
+      { method: "GET", signal },
+      validateArtifactSamples,
+    );
+    if (samples.artifactId !== artifactId) {
+      throw new ScienceBackendError("The service returned the samples of another artifact.");
+    }
+    return samples;
   }
 
   private async request<T>(path: string, init: RequestInit, validator: (value: unknown) => T): Promise<T> {

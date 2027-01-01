@@ -70,6 +70,7 @@ export function createFrameLoopController(deps: FrameLoopDeps): FrameLoopControl
     });
   if (typeof document !== "undefined" && document.hidden) state.chromaticOverlay?.suspend(true);
   function configureOverlay(): void {
+    state.labScene = deps.labScene?.();
     state.chromaticOverlay?.configure(deps.getSimulation(), deps.getParams(), deps.isBinaryModeActive());
   }
 
@@ -140,11 +141,14 @@ export function createFrameLoopController(deps: FrameLoopDeps): FrameLoopControl
   function resetSimTimeAndLC(opts: { resetNoise?: boolean } = {}): void {
     configureOverlay();
     resetSimTimeAndLCForContext(ctx, opts);
+    // A paused loop draws nothing by itself, so the old curve and sky would stay on screen.
+    requestFrame();
   }
 
   function seekToTime(targetSec: number, opts: { resetNoise?: boolean } = {}): void {
     configureOverlay();
     seekToTimeForContext(ctx, targetSec, opts);
+    requestFrame();
   }
 
   function frame(now: number): void {

@@ -162,5 +162,10 @@ the Browser is not a goal.
 - The generated colour sets are in `App/Assets.xcassets/Palette/`: the dark value
   is the default, the light value is the projector theme.
 - The system face sets the interface; New York sets equations.
-- Sky and curve are one stacked stage in every size. The apps have no comparison
-  of A and B, so their single curve is a solid line in the colour of model A.
+- Sky and curve are one stacked stage in every size, with a time slider and jumps
+  to ingress, mid-transit and egress. Guided Labs show the same stage above the
+  prompts, on the Mac too.
+- Simulation can compare the planet radius: A dashed and B solid, in the curve
+  and as outlines on the sky. It is off at first and is not saved. Guided Labs and
+  the binary lab have no comparison, and a single curve is a solid line in the
+  colour of model A.

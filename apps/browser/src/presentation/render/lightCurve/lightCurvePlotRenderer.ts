@@ -62,6 +62,9 @@ type LightCurveRenderState = {
   scale: PlotScale;
 };
 
+/** Shown instead of the curve while a lesson waits for the learner's prediction. */
+export const COVERED_CURVE_TEXT = "The light curve appears after you have written your prediction.";
+
 export function drawLightCurvePlot(args: DrawLightCurvePlotArgs): LightCurveDrawResult {
   const {
     canvas,
@@ -84,7 +87,7 @@ export function drawLightCurvePlot(args: DrawLightCurvePlotArgs): LightCurveDraw
   drawPlotBackground(ctx, layout, opts.title);
 
   if (visibleSampleCount(visibleWindow) < 1) {
-    drawAwaitingData(ctx, layout);
+    drawAwaitingData(ctx, layout, "No samples yet \u2014 start the simulation or jump to a transit.");
     return { size };
   }
 
@@ -127,6 +130,7 @@ export function drawLightCurvePlot(args: DrawLightCurvePlotArgs): LightCurveDraw
   });
   drawCurrentTime({ ctx, layout, renderState, traces, tSec: args.cursorSec });
   if (legendAboveFrame) drawLegend(legend);
+  if (revealSec === Number.NEGATIVE_INFINITY) drawAwaitingData(ctx, layout, COVERED_CURVE_TEXT);
   drawComparisonInset({
     ctx,
     inset: comparisonInset,
@@ -205,16 +209,12 @@ function visibleSampleCount(visibleWindow: VisibleWindow): number {
   return Math.max(0, visibleWindow.end - visibleWindow.start);
 }
 
-function drawAwaitingData(ctx: CanvasRenderingContext2D, layout: PlotLayout): void {
+function drawAwaitingData(ctx: CanvasRenderingContext2D, layout: PlotLayout, text: string): void {
   ctx.fillStyle = figureInk().ink3;
   ctx.font = figureFont(14);
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  const lines = wrapCanvasText(
-    ctx,
-    "No samples yet \u2014 start the simulation or jump to a transit.",
-    Math.max(1, layout.plotW - 24),
-  );
+  const lines = wrapCanvasText(ctx, text, Math.max(1, layout.plotW - 24));
   const lineHeight = figureText(18);
   const firstY = layout.marginTop + layout.plotH * 0.5 - ((lines.length - 1) * lineHeight) / 2;
   const centerX = layout.marginLeft + layout.plotW * 0.5;
@@ -394,9 +394,14 @@ const drawClippedPlotContent = (args: {
     drawOverlaySeries({ ctx, series, yOf, timeInfo: renderState.timeInfo });
   if (traces.primaryIsDashedA) ctx.setLineDash([7, 4]);
   drawPrimarySeries(ctx, layout, renderState, traces.primaryColor);
-  ctx.setLineDash([]);
-  drawPlotMarkers(ctx, layout, renderState, markers);
+  ctx.restore();
 
+  // The name of an event at the current time would be cut off where the revealed part ends.
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(layout.marginLeft, layout.marginTop, layout.plotW, layout.plotH);
+  ctx.clip();
+  drawPlotMarkers(ctx, layout, renderState, markers);
   ctx.restore();
 };
 

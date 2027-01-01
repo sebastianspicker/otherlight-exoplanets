@@ -28,6 +28,13 @@ export function applyObserverModeContract(params: BrowserScenarioDraft, mode: Ui
   observer.dir = getObserverDirForMode(params, mode);
 }
 
+/** Essential detail has no observer controls and looks along z, so an authored direction is lost there. */
+export function observerLossText(params: BrowserScenarioDraft, nextMode: UiMode): string | undefined {
+  const dir = params.observer?.dir;
+  if (nextMode !== "normal" || !dir || (dir.x === 0 && dir.y === 0 && dir.z > 0)) return undefined;
+  return "Essential detail looks along the z axis. The observer direction of this scenario will be reset.";
+}
+
 export function syncUiModeVisibility(mode: UiMode, root: ParentNode = document): void {
   if (root instanceof Document) root.documentElement.dataset.uiMode = mode;
 

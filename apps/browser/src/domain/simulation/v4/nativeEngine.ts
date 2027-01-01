@@ -35,8 +35,8 @@ import {
   detachedBinaryBaselineFlux as resolveDetachedBinaryBaselineFlux,
   displayFluxValueForConfig,
 } from "./binaryBaseline";
-import { appendBodyOcculter } from "./nativeBodySilhouette";
-import { computeTimingAndObservables, skyVelocity } from "./nativeEngineTiming";
+import { computeTimingAndObservables } from "./nativeEngineTiming";
+import { occulterGeometryFromVisualBodies, visualBodiesFromSnapshot } from "./nativeVisualBodies";
 
 /** Flux threshold below 1 that marks an active transit or mutual event (planet or moon occults star). */
 const TRANSIT_FLUX_THRESHOLD = 0.999999;
@@ -47,17 +47,6 @@ type ConservationResult = {
   physicsEnergyDrift?: number;
   physicsAngularMomentumDrift?: number;
   baseline: ConservationBaseline;
-};
-
-type RelativeSky = { x: number; y: number; z: number };
-
-type VisualBodies = {
-  planet?: NativeBodyState;
-  moon?: NativeBodyState;
-  planetSky?: RelativeSky;
-  moonSky?: RelativeSky;
-  planetSkyVelocity?: RelativeSky;
-  moonSkyVelocity?: RelativeSky;
 };
 
 type NativeTimingDiagnostics = ReturnType<typeof computeTimingAndObservables>;
@@ -179,43 +168,6 @@ function detachedBinaryBaselineFlux(config: EducationScenarioV4, flux: FluxBundl
     return Math.max(0, flux.stellarPreTransit - flux.stellarVariability);
   }
   return resolveDetachedBinaryBaselineFlux(config);
-}
-
-function relativeSky(
-  body: NativeBodyState | undefined,
-  starRef: NativeBodyState | undefined,
-): RelativeSky | undefined {
-  if (!body || !starRef) return undefined;
-  return {
-    x: body.sky.x - starRef.sky.x,
-    y: body.sky.y - starRef.sky.y,
-    z: body.sky.z - starRef.sky.z,
-  };
-}
-
-function visualBodiesFromSnapshot(snap: NativeSnapshot): VisualBodies {
-  const starRef = snap.stars[0];
-  const planet = snap.planets[0] ?? snap.stars[1];
-  const moon = snap.moons[0];
-  return {
-    planet,
-    moon,
-    planetSky: relativeSky(planet, starRef),
-    moonSky: relativeSky(moon, starRef),
-    planetSkyVelocity: planet && starRef ? skyVelocity(planet, starRef, snap.observerDir) : undefined,
-    moonSkyVelocity: moon && starRef ? skyVelocity(moon, starRef, snap.observerDir) : undefined,
-  };
-}
-
-function occulterGeometryFromVisualBodies(
-  config: EducationScenarioV4,
-  visual: VisualBodies,
-): BrowserRenderSignals["occulterGeometry"] {
-  const occulterGeometry: BrowserRenderSignals["occulterGeometry"] = [];
-  const planetLabel = visual.planet?.kind === "star" ? "star" : "planet";
-  appendBodyOcculter(occulterGeometry, config, visual.planet, visual.planetSky, planetLabel);
-  appendBodyOcculter(occulterGeometry, config, visual.moon, visual.moonSky, "moon");
-  return occulterGeometry;
 }
 
 function timingMarkersFromDiagnostics(
@@ -457,6 +409,16 @@ export function nativeFluxSampleAt(
     flux: fluxResultFromBundle(bundle, fluxDecompositionFromBundle(bundle)),
     fluxComponents: fluxComponentsFromBundle(bundle),
   };
+}
+
+/** The outlines drawn at one moment, without the flux, timing and velocity work of a step. */
+export function nativeOcculterGeometryAt(
+  config: EducationScenarioV4,
+  tObsSec: number,
+  executionMode?: RuntimeExecutionModeV4,
+): BrowserRenderSignals["occulterGeometry"] {
+  const snap = buildNativeSnapshot(runtimeConfigForStep(config, executionMode), tObsSec);
+  return occulterGeometryFromVisualBodies(config, visualBodiesFromSnapshot(snap));
 }
 
 export function stepNativeSimulationV4(args: {

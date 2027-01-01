@@ -12,9 +12,14 @@ import {
 } from "./presetEdgeCaseUtils";
 import { ADVANCED_ATMOSPHERE_EDGE_CASE_PRESETS } from "./presetsAtmosphereAdvanced";
 
+/** Phase at which the moon leads by about 110 s at a = 4e8 m and by more than 1000 s at 5e8 m. */
+const EXOMOON_LAB_PHASE = 0.7;
+
 // Exomoon edge cases widen the planet orbit 4x (P = 5.9 d) so the Hill radius
 // a_p (m_p / 3 M*)^(1/3) = 1.7e9 m holds moons at a = 4e8-6.2e8 m (< 0.4 r_H).
 const EXOMOON_PLANET_ORBIT_SCALE = 4;
+
+const OBLATE_PLANET_FLATTENING = 0.22;
 
 function keplerPeriodSec(a: number, totalMassKg: number): number {
   return 2 * Math.PI * Math.sqrt(a ** 3 / (G_SI * totalMassKg));
@@ -24,7 +29,7 @@ function widenPlanetOrbitForMoon(p: BrowserScenarioDraft): void {
   const orbit = p.planet.orbit;
   if (!("a" in orbit) || !("period" in orbit)) return;
   orbit.a *= EXOMOON_PLANET_ORBIT_SCALE;
-  orbit.period = keplerPeriodSec(orbit.a, (p.star.m ?? 0) + (p.planet.m ?? 0));
+  orbit.period = keplerPeriodSec(orbit.a, (p.star.m ?? 0) + (p.planet.m ?? 0) + (p.moon?.m ?? 0));
 }
 
 /** Sets a face-on moon orbit with a Kepler-consistent period and phase (fraction of the moon period). */
@@ -38,7 +43,25 @@ function setMoonOrbit(p: BrowserScenarioDraft, a: number, phase: number): void {
   orbit.t0 = phase * orbit.period;
 }
 
+/** The system of the Exomoon lab; the lab loads it when the chosen scenario has no moon. */
+export const EXOMOON_LAB_PRESET_ID = "exomoon-lab";
+
 export const SURFACE_EDGE_CASE_PRESETS = [
+  makeEdgeCasePreset(
+    EXOMOON_LAB_PRESET_ID,
+    "Exomoon lab: moon close to its planet",
+    "Planet and moon transit almost together. The orbit is wide enough to hold the moon, so its spacing can be increased until the two signals separate.",
+    (p) => {
+      stripToTransitCase(p, { keepMoon: true });
+      const moon = ensureMoon(p);
+      moon.r = 6e7;
+      // About as dense as rock and ice, so that the planet's tides do not pull it apart.
+      moon.m = 1.8e27;
+      widenPlanetOrbitForMoon(p);
+      setPlanetImpactParameter(p, 0.08);
+      setMoonOrbit(p, 4e8, EXOMOON_LAB_PHASE);
+    },
+  ),
   makeEdgeCasePreset(
     "ec-geometry-central-transit",
     "Edge Case: central transit",
@@ -122,11 +145,13 @@ export const SURFACE_EDGE_CASE_PRESETS = [
   makeEdgeCasePreset(
     "ec-geometry-oblate-planet",
     "Edge Case: oblate planet",
-    "Central transit of an oblate planet so the learner can compare a flattened silhouette against the spherical baseline.",
+    "Central transit of a strongly flattened planet that covers the same area as the sphere of the central-transit case, so only ingress and egress differ.",
     (p) => {
       stripToTransitCase(p);
       setPlanetImpactParameter(p, 0.15);
-      p.planet.shape = { oblateness: 0.22, angle: 0.55 };
+      // Equal covered area, so the difference to the sphere is shape alone: Re² (1 − f) = R².
+      p.planet.r /= Math.sqrt(1 - OBLATE_PLANET_FLATTENING);
+      p.planet.shape = { oblateness: OBLATE_PLANET_FLATTENING, angle: 0.55 };
       enableAccuratePhysics(p, { nonSphericalFlux: true });
     },
   ),

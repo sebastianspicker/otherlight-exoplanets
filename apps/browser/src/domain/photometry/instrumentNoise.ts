@@ -98,6 +98,8 @@ export function applyInstrumentNoiseAndSystematics(args: {
   dtSec?: number; // if omitted we infer from state.lastT
   cfg?: InstrumentNoiseSystematicsParams;
   state: InstrumentNoiseState;
+  /** A body covers part of the star; a detrending line leaves such samples out of its fit. */
+  inTransit?: boolean;
 }): number {
   const cfg = args.cfg;
   // Contract: no cfg or disabled => strict no-op, no state mutation.
@@ -121,7 +123,7 @@ export function applyInstrumentNoiseAndSystematics(args: {
 
   if (isGapSample(cfg.observer, t)) return Number.NaN;
 
-  fluxOut = applyDetrend(fluxOut, t, cfg.postprocess, state);
+  fluxOut = applyDetrend(fluxOut, t, cfg.postprocess, state, args.inTransit);
   // Fall back first: the clamp maps NaN to its lower bound, which would hide a non-finite result.
   return clampMeasuredFlux(finiteNoiseOutputOrFallback(fluxOut, fluxPreNoise), cfg);
 }

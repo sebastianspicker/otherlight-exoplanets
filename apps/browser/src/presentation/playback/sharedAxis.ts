@@ -14,6 +14,7 @@ const NOTES = {
   tracking: "This plot follows playback, so the sky view keeps its own scale.",
   zoom: "Manual zoom is on, so the sky view keeps its own scale.",
   noTransit: "The planet does not cross the star here, so the sky view keeps its own scale.",
+  orbit: "The plot shows a whole orbit, so the sky view keeps its own scale.",
   outside: "The planet is outside the plotted time, so the sky view keeps its own scale.",
   curved: "This orbit bends too much during the transit for one time axis. The sky view keeps its own scale.",
 } as const;
@@ -31,7 +32,7 @@ function resolveAxisState(
   if (params.binaryStars?.secondary || ctx.isBinaryModeActive()) return separate(NOTES.binary);
   if (trackingMode !== "fixed") return separate(NOTES.tracking);
   if ((ctx.renderer.getZoomMultiplier?.() ?? 1) !== 1) return separate(NOTES.zoom);
-  if (!window?.track) return separate(NOTES.noTransit);
+  if (!window?.track) return separate(ctx.state.labScene?.wholeOrbit ? NOTES.orbit : NOTES.noTransit);
   if (step.tObsSec < window.startSec || step.tObsSec > window.endSec) return separate(NOTES.outside);
   const axis = ctx.plot.timeAxis?.();
   const shared = axis && sharedTimeAxis(window.track, axis, step.tObsSec);

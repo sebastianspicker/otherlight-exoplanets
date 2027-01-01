@@ -1,7 +1,8 @@
 /** Computes native V4 geometric overlap and stellar visibility. */
 import { limbDarkenedCircleVisibility } from "../../photometry/limbDarkenedCircleTransit";
 import { clamp01, clamp11 } from "../../model/units";
-import { integrateDiskMidpointShapes } from "../../photometry/diskMidpoint";
+import { integrateCoveredByShapes, integrateDiskMidpointShapes } from "../../photometry/diskMidpoint";
+import { diskReferenceTotal } from "../../photometry/diskReference";
 import { clampGridRes, DEFAULT_TRANSIT_GRID_RES, type CircleOcculter } from "../../photometry/occulterCircle";
 import type { OcculterShape } from "../../photometry/occulterTypes";
 import {
@@ -199,12 +200,6 @@ function spectralVisibilityByBand(
   return clamp01(broadbandVisibility);
 }
 
-// The un-occulted reference depends only on the star radius, grid, limb darkening and patch list.
-// Static patches keep the config's array (evolving ones get a new array per time), so the
-// reference is integrated once per scenario instead of once per in-transit frame.
-const NO_PATCHES: object = {};
-const referenceIntegrals = new WeakMap<object, Map<string, number>>();
-
 /**
  * Mixed-shape path used when any occulter carries a ring or an oblate silhouette. Opaque disks
  * (circles, or ellipses for oblate bodies) and ring annuli go
@@ -238,26 +233,32 @@ const starVisibilityWithShapeOcculters = (args: {
     else transmissive.push(...transmissiveOccultersForStar(star, [occulter], [opacities[index]]));
   });
   const gridRes = clampGridRes(args.gridRes, DEFAULT_TRANSIT_GRID_RES);
-  const referenceKey = `${star.r}|${gridRes}|${JSON.stringify(limbDarkeningLaw ?? null)}`;
-  const references =
-    referenceIntegrals.get(args.brightnessPatches ?? NO_PATCHES) ?? new Map<string, number>();
-  referenceIntegrals.set(args.brightnessPatches ?? NO_PATCHES, references);
-  const reference =
-    references.get(referenceKey) ??
-    integrateDiskMidpointShapes({
-      rStar: star.r,
-      occulters: [],
-      gridRes,
+  const grid = { rStar: star.r, gridRes };
+  const reference = diskReferenceTotal(
+    args.brightnessPatches,
+    ["shapes", star.r, gridRes, limbDarkeningLaw],
+    () =>
+      integrateDiskMidpointShapes({
+        ...grid,
+        occulters: [],
+        intensityAt: ({ x, y, mu }) => surfaceIntensity(x, y, mu),
+      }).total,
+  );
+  if (!(reference > 1e-12)) return 1;
+  if (transmissive.length === 0) {
+    const covered = integrateCoveredByShapes({
+      ...grid,
+      occulters: shapes,
       intensityAt: ({ x, y, mu }) => surfaceIntensity(x, y, mu),
-    }).total;
-  references.set(referenceKey, reference);
+    });
+    return clamp01((reference - covered) / reference);
+  }
   const occulted = integrateDiskMidpointShapes({
-    rStar: star.r,
+    ...grid,
     occulters: shapes,
-    gridRes,
     intensityAt: ({ x, y, mu }) => surfaceIntensity(x, y, mu) * radialTransmissionAt(x, y, transmissive),
   });
-  return reference > 1e-12 ? clamp01((occulted.total - occulted.blocked) / reference) : 1;
+  return clamp01((occulted.total - occulted.blocked) / reference);
 };
 
 const transmissiveOccultersForStar = (

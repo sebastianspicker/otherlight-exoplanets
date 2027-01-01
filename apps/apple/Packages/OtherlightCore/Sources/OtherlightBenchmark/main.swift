@@ -6,7 +6,7 @@ import TransitEducation
 
 /// Measures fixed interactive, reference, and retained-series workloads without performance gates.
 private enum OtherlightBenchmark {
-  static let workloadVersion = "education-v1"
+  static let workloadVersion = "education-v2"
   static let seed: UInt64 = 0
   static let warmupCount = 5
   static let repeatCount = 20
@@ -14,14 +14,14 @@ private enum OtherlightBenchmark {
 
   /// Keeps each benchmark output alive until its work and retention assertions have been checked.
   private struct WorkloadOutput {
-    let steps: [EducationStep]
+    let fluxes: [Double]
     let checksum: Double
   }
 
   /// Describes one deterministic workload and the exact work it must retain.
   private struct Workload {
     let name: String
-    let expectedStepCount: Int
+    let expectedSampleCount: Int
     let execute: () throws -> WorkloadOutput
   }
 
@@ -30,19 +30,19 @@ private enum OtherlightBenchmark {
     let scenario = ScenarioCatalog.default
     let transitCenter = scenario.epochSeconds + scenario.planet.orbit.periodSeconds / 4
     let workloads = [
-      Workload(name: "interactive", expectedStepCount: 1) {
+      Workload(name: "interactive", expectedSampleCount: 1) {
         var engine = try SimulationEngine(scenario: scenario)
         let step = try engine.step(at: transitCenter)
-        return .init(steps: [step], checksum: step.flux)
+        return .init(fluxes: [step.flux], checksum: step.flux)
       },
-      Workload(name: "reference", expectedStepCount: 1) {
+      Workload(name: "reference", expectedSampleCount: 1) {
         var engine = try ReferenceSimulationEngine(
           scenario: scenario,
           configuration: .init(mode: .reference, referenceSubsteps: 5))
         let step = try engine.step(at: transitCenter)
-        return .init(steps: [step], checksum: step.flux)
+        return .init(fluxes: [step.flux], checksum: step.flux)
       },
-      Workload(name: "series", expectedStepCount: seriesSampleCount) {
+      Workload(name: "series", expectedSampleCount: seriesSampleCount) {
         var engine = try SimulationEngine(scenario: scenario)
         let span = scenario.planet.orbit.periodSeconds * 0.18
         let lastIndex = Double(seriesSampleCount - 1)
@@ -50,10 +50,8 @@ private enum OtherlightBenchmark {
           let fraction = Double(index) / lastIndex
           return transitCenter + (-0.5 + fraction) * span
         }
-        let steps = try engine.sample(times: times)
-        return .init(
-          steps: steps,
-          checksum: steps.reduce(0) { $0 + $1.flux })
+        let fluxes = try times.map { try engine.flux(at: $0) }
+        return .init(fluxes: fluxes, checksum: fluxes.reduce(0, +))
       },
     ]
 
@@ -100,8 +98,8 @@ private enum OtherlightBenchmark {
 
   /// Ensures timing only describes completed, retained workload outputs instead of eliminated work.
   private static func assertRequiredWork(_ output: WorkloadOutput, workload: Workload) throws {
-    let retainedChecksum = output.steps.reduce(0) { $0 + $1.flux }
-    guard output.steps.count == workload.expectedStepCount,
+    let retainedChecksum = output.fluxes.reduce(0, +)
+    guard output.fluxes.count == workload.expectedSampleCount,
       output.checksum.isFinite,
       output.checksum == retainedChecksum
     else {

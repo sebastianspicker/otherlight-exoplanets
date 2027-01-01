@@ -162,6 +162,8 @@ struct SeriesSnapshot: Sendable, Equatable {
   /// Actual event diagnostics sampled around neighboring epochs.
   /// This remains separate from `oc`, which is an illustrative teaching proxy.
   let timingDiagnosticSteps: [EducationStep]
+  /// Flux at the centre of each moon event, by that centre's time.
+  let moonEventFluxes: [Double: Double]
   let lightCurveDomain: LightCurveDomain
   /// The planet's motion across the star, when the sky view can share the time axis.
   let track: TransitTrack?
@@ -194,6 +196,8 @@ struct PresentationFrame: Sendable, Equatable {
   let starRadiusMetres: Double
   /// Physical radius of each drawn sky body, keyed by its `SkyPoint.body` identifier.
   let bodyRadiiMetres: [String: Double]
+  /// The curve of model B, when one was asked for.
+  var comparison: ComparisonCurve? = nil
 
   /// Exposes the reusable light-curve plot for presentation convenience.
   var plot: PlotSnapshot { series.plot }
@@ -208,13 +212,17 @@ struct CalculationRequest: Sendable, Equatable {
   let timeSeconds: Double
   let runtimeMode: NativeRuntimeMode
   let referenceSubsteps: Int
+  /// The planet radius of model B, or nil to compute no comparison.
+  let comparisonRadiusMetres: Double?
 
   /// Preserves the request identity and runtime mode for stale-result filtering.
   init(
     generation: Int, seriesKey: SeriesKey, timeSeconds: Double,
     runtimeMode: NativeRuntimeMode = .interactive,
-    referenceSubsteps: Int = EducationRuntimeConfiguration.defaultReferenceSubsteps
+    referenceSubsteps: Int = EducationRuntimeConfiguration.defaultReferenceSubsteps,
+    comparisonRadiusMetres: Double? = nil
   ) {
+    self.comparisonRadiusMetres = comparisonRadiusMetres
     self.generation = generation
     self.seriesKey = seriesKey
     self.timeSeconds = timeSeconds
@@ -233,6 +241,7 @@ struct CalculationRequestBuilder: Sendable {
   let runtimeMode: NativeRuntimeMode
   let referenceSubsteps: Int
   let centerSeconds: Double?
+  let comparisonRadiusMetres: Double?
 
   /// Captures the active runtime inputs while retaining the interactive default for existing callers.
   /// A caller that already holds the scenario's transit focus passes it as `centerSeconds`.
@@ -240,8 +249,9 @@ struct CalculationRequestBuilder: Sendable {
     generation: Int, seriesRevision: Int, scenario: EducationScenarioV4, sampleCount: Int,
     timeSeconds: Double, runtimeMode: NativeRuntimeMode = .interactive,
     referenceSubsteps: Int = EducationRuntimeConfiguration.defaultReferenceSubsteps,
-    centerSeconds: Double? = nil
+    centerSeconds: Double? = nil, comparisonRadiusMetres: Double? = nil
   ) {
+    self.comparisonRadiusMetres = comparisonRadiusMetres
     self.generation = generation
     self.seriesRevision = seriesRevision
     self.scenario = scenario
@@ -261,7 +271,8 @@ struct CalculationRequestBuilder: Sendable {
         centerSeconds: centerSeconds ?? PlaybackClockPolicy.transitFocus(for: scenario),
         runtimeMode: runtimeMode,
         referenceSubsteps: referenceSubsteps),
-      timeSeconds: timeSeconds, runtimeMode: runtimeMode, referenceSubsteps: referenceSubsteps)
+      timeSeconds: timeSeconds, runtimeMode: runtimeMode, referenceSubsteps: referenceSubsteps,
+      comparisonRadiusMetres: comparisonRadiusMetres)
   }
 }
 
@@ -423,4 +434,5 @@ struct SimulationRuntimeMetrics: Sendable, Equatable {
   var completedFrames = 0
   var seriesBuilds = 0
   var engineBuilds = 0
+  var comparisonBuilds = 0
 }

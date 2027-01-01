@@ -21,7 +21,7 @@ struct OtherlightWorkspaceToolbar: ToolbarContent {
             ?? "Scenario"
         ) {
           ForEach(session.scenarioOptions, id: \.id) { option in
-            Button(option.title) { session.selectScenario(id: option.id) }
+            Button(option.title) { session.chooseScenario(id: option.id) }
           }
         }
         Button(
@@ -81,7 +81,7 @@ struct OtherlightWorkspaceToolbar: ToolbarContent {
       Menu("More", systemImage: "ellipsis.circle") {
         Menu("Scenario") {
           ForEach(session.scenarioOptions, id: \.id) { option in
-            Button(option.title) { session.selectScenario(id: option.id) }
+            Button(option.title) { session.chooseScenario(id: option.id) }
           }
         }
         Menu("Playback Speed") {

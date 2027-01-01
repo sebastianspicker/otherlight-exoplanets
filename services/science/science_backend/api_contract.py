@@ -117,7 +117,8 @@ def samples(start: float, end: float, cadence: float) -> tuple[float, ...]:
     count = floor(intervals) + 1
     if count > MAX_FORWARD_SAMPLES:
         raise ContractError(
-            f"forward jobs support at most {MAX_FORWARD_SAMPLES} samples"
+            f"forward jobs support at most {MAX_FORWARD_SAMPLES} samples; at a cadence of {cadence:g} s "
+            f"the longest duration is {(MAX_FORWARD_SAMPLES - 1) * cadence / 3600:,.1f} h"
         )
     result = tuple(start + index * cadence for index in range(count))
     if any(
@@ -311,8 +312,9 @@ def forward_request(payload: dict[str, Any]) -> tuple[ForwardRunRequest, int]:
         or ceil(positive_steps) + ceil(negative_steps) > step_limit
     ):
         raise ContractError(
-            "request.scenario.integrator.maxStepSec and requested span require more than "
-            f"{step_limit} integration steps for {body_count} bodies"
+            f"the requested duration needs more than {step_limit} integration steps for {body_count} bodies; "
+            f"with request.scenario.integrator.maxStepSec = {max_step:g} s the longest is "
+            f"{step_limit * max_step / 3600:,.0f} h"
         )
     request = ForwardRunRequest(
         bodies=parse_bodies(scenario["bodies"]),

@@ -4,7 +4,9 @@ import { readProductMode, syncProductModeVisibility } from "../shell/productMode
 import type { UiRefs } from "../shell/refs";
 import { runWithErrorHandling } from "../shell/runWithErrorHandling";
 import {
+  alignPresetWithLesson,
   applyScenarioParams,
+  isBinaryModeActive,
   isLabProductModeActive,
   LAB_PRODUCT_MODE_VALUE,
   PRESET_MODE_VALUE,
@@ -16,7 +18,7 @@ import {
 } from "./scenarioFlow";
 import { uiWarningText } from "../../application/runtime/warnings";
 
-type ScenarioControlState = Pick<ScenarioFlowState, "params">;
+type ScenarioControlState = Pick<ScenarioFlowState, "params" | "didacticsRuntime">;
 
 export type BootstrapScenarioControlsDeps = {
   refs: UiRefs;
@@ -47,7 +49,9 @@ export type BootstrapScenarioControlsDeps = {
   signal: AbortSignal;
 };
 
-export function wireBootstrapScenarioControls(deps: BootstrapScenarioControlsDeps): void {
+export function wireBootstrapScenarioControls(deps: BootstrapScenarioControlsDeps): {
+  loadLessonScenario: () => void;
+} {
   const {
     refs,
     state,
@@ -229,4 +233,23 @@ export function wireBootstrapScenarioControls(deps: BootstrapScenarioControlsDep
       listenerOptions,
     );
   }
+
+  /** Loads the system a newly chosen lesson needs, if the current one cannot serve it. */
+  const loadLessonScenario = (): void => {
+    if (!isLabProductModeActive(refs) || isBinaryModeActive(refs)) return;
+    const previous = presetSelect.value;
+    const { lessonId } = state.didacticsRuntime.learning;
+    if (!alignPresetWithLesson(refs, lessonId, state.params.moon !== undefined)) return;
+    const requested = presetSelect.value;
+    // The selection names the loaded scenario until the learner agrees to replace it.
+    presetSelect.value = previous;
+    requestContextChange(() => {
+      presetSelect.value = requested;
+      syncModeNavigation();
+      const label = presetSelect.selectedOptions[0]?.textContent ?? requested;
+      setAppStatus(`This lesson uses its own system: ${label}.`);
+      applySelection();
+    });
+  };
+  return { loadLessonScenario };
 }

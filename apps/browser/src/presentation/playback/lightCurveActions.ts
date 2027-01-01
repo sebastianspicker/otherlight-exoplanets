@@ -7,9 +7,13 @@ import {
   type FixedPreviewKey,
   type FixedPreviewPresentation,
 } from "./fixedPreviewCache";
+import { csvHeader } from "../shell/csvHeader";
 import type { ChromaticOverlay } from "./chromaticOverlay";
 import type { LightCurvePlot } from "../render/lightCurve/lightCurvePlot";
-import type { LightCurveOverlayPoint } from "../render/lightCurve/lightCurvePlotTypes";
+import type {
+  LightCurveOverlayPoint,
+  LightCurveOverlaySeries,
+} from "../render/lightCurve/lightCurvePlotTypes";
 
 /** Every overlay history the dynamic visualization redraws next to the primary trace. */
 const OVERLAY_HISTORY_KEYS = [
@@ -29,6 +33,9 @@ type LightCurveActionState = OverlayHistories & {
   previewGeneration?: number;
   chromaticOverlay?: ChromaticOverlay;
   lastPlotTrackingMode?: string | null;
+  comparisonCurveSeries?: LightCurveOverlaySeries[];
+  displayFluxTitle: string;
+  noise: { noiseSeed: number };
   lastPlottedT: number;
   lastPlotMode: string | null;
   fixedPlotYRange?: { lo: number; hi: number };
@@ -44,6 +51,8 @@ type BootstrapLightCurveActionDeps = {
   plotMode: HTMLSelectElement | null;
   invalidate: () => void;
   setStatus: (message: string) => void;
+  /** Where the numbers come from, for the first lines of the file. */
+  provenance: () => string[];
   signal: AbortSignal;
 };
 
@@ -158,12 +167,34 @@ export function wireBootstrapLightCurveActions(deps: BootstrapLightCurveActionDe
         return;
       }
       const series = plotMode?.value === "measured" ? "measured" : "physical";
-      downloadCsv(plot.buildCsv(), series);
-      setStatus(`${snapshot.sampleCount} samples of the ${series} flux exported as CSV.`);
+      const curves = state.comparisonCurveSeries ?? [];
+      const curveB = curves.length === 2 ? curves[1] : undefined;
+      const header = csvHeader([
+        ...deps.provenance(),
+        "Time: seconds from the epoch of the model",
+        `Flux: ${state.displayFluxTitle}, ${series}`,
+        ...(series === "measured" ? [`Noise seed: ${state.noise.noiseSeed}`] : []),
+        ...(curveB
+          ? [`flux_b: computed curve ${curveB.label}, interpolated linearly to the times of the first curve`]
+          : []),
+      ]);
+      const csv = plot.buildCsv(curveB?.samples);
+      downloadCsv(header + csv, series);
+      setStatus(
+        `${snapshot.sampleCount} samples of the ${series} fluxexported as CSV.${curveB ? ` Curve B has a value in ${rowsWithLastColumn(csv)} of them.` : ""}`,
+      );
     },
     options,
   );
 }
+
+/** Data rows whose last column is filled; curve B can cover less time than the plot. */
+const rowsWithLastColumn = (csv: string): number =>
+  csv
+    .trim()
+    .split("\n")
+    .slice(1)
+    .filter((row) => !row.trimEnd().endsWith(",")).length;
 
 /** Detaches the overlay histories for undo and leaves empty ones behind. */
 function takeOverlayHistories(state: OverlayHistories): OverlayHistories {

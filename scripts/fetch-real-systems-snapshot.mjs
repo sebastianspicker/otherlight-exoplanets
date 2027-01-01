@@ -104,8 +104,8 @@ export function normalizeNasaRow(row) {
     inclinationDeg: inRange(toFinite(row.pl_orbincl), 0, 180),
   };
   if (!entry.id) return null;
-  // A circumbinary orbit follows the binary's total mass, which st_mass does not give.
-  if (toFinite(row.cb_flag) !== 1 && !isKeplerConsistent(entry)) return null;
+  // The app shows one star, so a planet that orbits two would be drawn and timed wrongly.
+  if (toFinite(row.cb_flag) === 1 || !isKeplerConsistent(entry)) return null;
   return entry;
 }
 

@@ -50,6 +50,10 @@ export function createSimulationRuntimeV4FromParams(
       assertLive();
       return sampleFluxComponents(rt, tObsSec);
     },
+    occulterGeometryAt: (tObsSec) => {
+      assertLive();
+      return rt.occulterGeometryAt?.(tObsSec) ?? rt.step(tObsSec).renderSignals.occulterGeometry;
+    },
     dispose: () => {
       disposed = true;
     },

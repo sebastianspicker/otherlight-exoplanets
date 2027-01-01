@@ -1,10 +1,18 @@
 /**
  * Holds the binary-lab hypothesis and reveal state machine.
  */
-export type BinaryLabHypothesis =
-  | "primary-eclipse-deepest"
-  | "secondary-eclipse-dominates"
-  | "eccentricity-shifts-eclipse-spacing";
+import type { DidacticResponseStore } from "../model/types";
+
+const BINARY_HYPOTHESES = [
+  "primary-eclipse-deepest",
+  "secondary-eclipse-dominates",
+  "eccentricity-shifts-eclipse-spacing",
+] as const;
+
+export type BinaryLabHypothesis = (typeof BINARY_HYPOTHESES)[number];
+
+export const isBinaryHypothesis = (value: string): value is BinaryLabHypothesis =>
+  BINARY_HYPOTHESES.some((hypothesis) => hypothesis === value);
 
 export type BinaryLabState = {
   skyVisible: boolean;
@@ -69,4 +77,14 @@ export function revealSky(state: BinaryLabState): BinaryLabState {
     skyVisible: true,
     revealed: true,
   };
+}
+
+/** A reset lab starts hidden again but keeps the hypothesis that the learner's answers still hold. */
+export function resetBinaryLabState(
+  options: BinaryLabStateOptions | undefined,
+  responses: DidacticResponseStore,
+): BinaryLabState {
+  const fresh = createBinaryLabState(options);
+  const answer = responses["binary-eclipse-lab:hypothesis"]?.primary ?? "";
+  return isBinaryHypothesis(answer) ? setHypothesis(fresh, answer) : fresh;
 }

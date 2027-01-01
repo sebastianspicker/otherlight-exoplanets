@@ -52,13 +52,15 @@ export const measuredFluxForPlot = (args: {
   dtSec: number;
   noiseState: NoiseState["noiseState"];
   fluxPhysical: number;
+  inTransit: boolean;
 }): number => {
-  const { params, tSec, dtSec, noiseState } = args;
+  const { params, tSec, dtSec, noiseState, inTransit } = args;
   return applyInstrumentNoiseAndSystematics({
     flux: smearedMeasuredFlux(args),
     tSec,
     dtSec,
     cfg: getInstrumentCfgFromPhotometry(params.star.photometry),
     state: noiseState,
+    inTransit,
   });
 };

@@ -29,11 +29,13 @@ import type {
   LightCurveComparisonInset,
   LightCurveHistoryState,
   LightCurveMarker,
+  LightCurveOverlayPoint,
   LightCurveOverlaySeries,
   LightCurveWindowOverlay,
   LightCurvePlotOptions,
   ResolvedLightCurvePlotOptions,
 } from "./lightCurvePlotTypes";
+import { interpolateFlux } from "./interpolateFlux";
 import { getVisibleWindowInfo } from "./lightCurvePlotViewport";
 
 export type { LightCurvePlotOptions } from "./lightCurvePlotTypes";
@@ -149,14 +151,15 @@ export class LightCurvePlot {
     return snapshot;
   }
 
-  buildCsv(): string {
+  /** The plotted samples. Curve B, when given, is read at the same times and left empty outside its own. */
+  buildCsv(curveB?: readonly LightCurveOverlayPoint[]): string {
     const snapshot = this.createHistorySnapshot();
-    const rows = snapshot.flux.flatMap((flux, index) =>
-      Number.isFinite(flux) && this.isRevealed(snapshot.timeSec[index])
-        ? [`${snapshot.timeSec[index]},${flux}`]
-        : [],
-    );
-    return `time_s,flux\n${rows.join("\n")}${rows.length > 0 ? "\n" : ""}`;
+    const rows = snapshot.flux.flatMap((flux, index) => {
+      const time = snapshot.timeSec[index];
+      if (!Number.isFinite(flux) || !this.isRevealed(time)) return [];
+      return [curveB ? `${time},${flux},${interpolateFlux(curveB, time) ?? ""}` : `${time},${flux}`];
+    });
+    return `time_s,flux${curveB ? ",flux_b" : ""}\n${rows.join("\n")}${rows.length > 0 ? "\n" : ""}`;
   }
 
   setOverlaySeries(series: LightCurveOverlaySeries[]): void {
@@ -184,7 +187,10 @@ export class LightCurvePlot {
     this.cursorSec = tSec;
   }
 
-  /** Shows a computed curve only up to a time, so that a lesson does not give its answer away. */
+  /**
+   * Shows a computed curve only up to a time, so that a lesson does not give its answer away.
+   * Negative infinity covers all of it and says why.
+   */
   setReveal(tSec: number | undefined): void {
     this.revealSec = tSec;
   }
@@ -204,7 +210,9 @@ export class LightCurvePlot {
   private revealedOptions(): ResolvedLightCurvePlotOptions {
     if (this.revealSec === undefined) return this.opts;
     const { fluxMin, fluxMax } = this.getAccessibleSnapshot();
-    if (fluxMin === undefined || fluxMax === undefined) return { ...this.opts, manualYRange: undefined };
+    // With nothing revealed, an automatic range would still print the depth on the axis.
+    if (fluxMin === undefined || fluxMax === undefined)
+      return { ...this.opts, manualYRange: { lo: 0.98, hi: 1.002 } };
     const span = Math.max(fluxMax - fluxMin, MIN_REVEALED_SPAN * Math.abs(fluxMax));
     return { ...this.opts, manualYRange: { lo: fluxMax - 1.08 * span, hi: fluxMax + 0.08 * span } };
   }

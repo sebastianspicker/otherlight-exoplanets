@@ -12,12 +12,13 @@ export function renderDidacticControls(): string {
               Hypothesis
               <select id="didHypothesisSelect" aria-label="Choose hypothesis">
                 <option value="" selected>-- select a hypothesis --</option>
-                <option value="primary-eclipse-deepest">Primary eclipse is deepest</option>
-                <option value="secondary-eclipse-dominates">Secondary eclipse dominates</option>
-                <option value="eccentricity-shifts-eclipse-spacing">Eccentricity shifts eclipse spacing</option>
+                <option value="primary-eclipse-deepest">Primary deeper, even spacing</option>
+                <option value="secondary-eclipse-dominates">Secondary deeper</option>
+                <option value="eccentricity-shifts-eclipse-spacing">Primary deeper, uneven spacing</option>
               </select>
             </label>
             <button id="didRevealSkyBtn" type="button">Reveal sky</button>
+            <p id="didHypothesisVerdict" class="help" hidden></p>
           </div>
           <details class="lesson-settings">
             <summary>Lesson setup &amp; background</summary>
@@ -84,7 +85,7 @@ export function renderComparisonControls(): string {
           <p class="help help--compact">
             Compare the current scenario (A) with a variant of it or a preset (B) at a given time to find
             which parameter change causes the flux difference. Leave t empty to compare at the
-            mid-transit (or mid-eclipse) of A.
+            mid-transit (or mid-eclipse) of A, or shortly before the secondary eclipse in the phase-curve lesson.
           </p>
           <div class="lab-compare__row">
             <label class="inline">

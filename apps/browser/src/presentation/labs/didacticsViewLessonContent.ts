@@ -24,9 +24,15 @@ export const selectedHintLevel = (refs: UiRefs): HintLevel => {
 export const resolveHintsForLevel = (signals: DidacticSignals | undefined, level: HintLevel): string[] =>
   signals?.hintLevels?.[level] ?? [];
 
-export const renderLessonHeader = (refs: UiRefs, signals: DidacticSignals | undefined): void => {
-  if (refs.didLessonStatus) refs.didLessonStatus.textContent = lessonStatusText(signals);
-  if (refs.didLessonSummary) refs.didLessonSummary.textContent = lessonSummaryText(signals);
+type Credit = { attempted: boolean; missing: string[]; blockedBy?: string };
+
+export const renderLessonHeader = (
+  refs: UiRefs,
+  signals: DidacticSignals | undefined,
+  credit: Credit,
+): void => {
+  if (refs.didLessonStatus) setTextIfChanged(refs.didLessonStatus, lessonStatusText(signals, credit));
+  if (refs.didLessonSummary) setTextIfChanged(refs.didLessonSummary, lessonSummaryText(signals));
   if (refs.didLessonMeta) renderLessonVocabulary(refs.didLessonMeta, signals);
 };
 
@@ -40,14 +46,22 @@ export const renderPhaseProgress = (
   const phases = getLessonStepPhases(lesson, runtime.learning.stepIndex);
   const phaseIndex = Math.max(0, Math.min(runtime.learning.phaseIndex ?? 0, Math.max(phases.length - 1, 0)));
   const stepNumber = Math.max(0, runtime.learning.stepIndex) + 1;
-  progress.textContent = signals
-    ? `Step ${stepNumber} of ${lesson.steps.length}, phase ${phaseIndex + 1} of ${Math.max(phases.length, 1)}`
-    : "Choose a lesson to begin.";
+  setTextIfChanged(
+    progress,
+    signals
+      ? `Step ${stepNumber} of ${lesson.steps.length}, phase ${phaseIndex + 1} of ${Math.max(phases.length, 1)}`
+      : "Choose a lesson to begin.",
+  );
 };
 
-export const renderLessonPreResponseContent = (refs: UiRefs, signals: DidacticSignals | undefined): void => {
+export const renderLessonPreResponseContent = (
+  refs: UiRefs,
+  signals: DidacticSignals | undefined,
+  attempted: boolean,
+): void => {
   renderPhaseText(refs, signals);
-  renderInterpretation(refs, signals);
+  // The result would answer the prediction that the learner has not made yet.
+  renderInterpretation(refs, attempted ? signals : undefined);
   renderWorkedExample(refs, signals);
   renderObservationList(refs, signals);
 };
@@ -56,21 +70,31 @@ export const renderLessonPostResponseContent = (
   refs: UiRefs,
   signals: DidacticSignals | undefined,
   visibleHints: string[],
+  attempted: boolean,
 ): void => {
   renderFocusList(refs, signals);
   syncQuickControlFocusUi(refs, signals?.focusControls ?? []);
   renderHintList(refs, visibleHints);
   renderMisconceptionList(refs, signals);
-  renderCheckList(refs, signals);
-  renderFormulaList(refs, signals);
+  // Observed values and results answer the prediction, like the interpretation.
+  const result = attempted ? signals : undefined;
+  renderCheckList(refs, result);
+  renderFormulaList(refs, result);
 };
 
-const lessonStatusText = (signals: DidacticSignals | undefined): string => {
+const lessonStatusText = (
+  signals: DidacticSignals | undefined,
+  { attempted, missing, blockedBy }: Credit,
+): string => {
   if (!signals) return "Didactics disabled.";
-  const score = (toFiniteNumber(signals.score, 0) * 100).toFixed(0);
   const rubric = signals.rubricV2 ? ` · rubric ${(signals.rubricV2.score * 100).toFixed(0)}%` : "";
+  const score = attempted
+    ? `criteria met ${(toFiniteNumber(signals.score, 0) * 100).toFixed(0)}%${rubric}`
+    : "not attempted yet";
+  const open = missing.length > 0 ? ` · still to answer: ${missing.join(", ")}` : "";
+  const blocked = blockedBy ? ` · counts after: ${blockedBy}` : "";
   const family = signals.lessonFamily ? LESSON_FAMILY_LABELS[signals.lessonFamily] : "Lesson";
-  return `${family} · ${signals.lessonTitle ?? "Lesson"} · ${signals.stepTitle ?? ""} · ${signals.phaseTitle ?? ""} · score ${score}%${rubric}`;
+  return `${family} · ${signals.lessonTitle ?? "Lesson"} · ${signals.stepTitle ?? ""} · ${signals.phaseTitle ?? ""} · ${score}${open}${blocked}`;
 };
 
 const lessonSummaryText = (signals: DidacticSignals | undefined): string => {

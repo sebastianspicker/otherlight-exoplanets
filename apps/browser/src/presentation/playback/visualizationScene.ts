@@ -7,6 +7,7 @@ import type { BrowserScenarioDraft } from "../../domain/model/types";
 import type { SimulationFrame } from "../../domain/simulation/frames";
 import type { LightCurveBadge } from "../render/lightCurve/lightCurvePlotTypes";
 import type { SceneDidacticOverlayState, SceneGhostGeometry } from "../render/sky/sceneTypes";
+import type { LabScene } from "./labSceneTypes";
 import {
   sceneTransitPaths,
   sceneFeatureBadges,
@@ -24,14 +25,22 @@ export function buildSceneDidacticOverlay(args: {
   tSec: number;
   ghosts?: SceneGhostGeometry[];
   extraBadges?: LightCurveBadge[];
+  /** In a guided lab only what the current phase asks about is labelled. */
+  lab?: LabScene;
 }): SceneDidacticOverlayState {
-  const { params, step, tSec, ghosts = [], extraBadges = [] } = args;
+  const { params, step, tSec, ghosts = [], extraBadges = [], lab } = args;
   const overlay: SceneDidacticOverlayState = { lines: [], points: [], badges: [], ghosts };
   const planet = step.renderSignals.occulterGeometry.find((item) => item.body === "planet");
   const moon = step.renderSignals.occulterGeometry.find((item) => item.body === "moon");
 
   const paths = sceneTransitPaths(params, step, planet, moon);
   overlay.lines?.push(...paths.lines);
+  if (lab) {
+    if (lab.marksContacts) overlay.points?.push(...paths.points);
+    if (!lab.covered) overlay.badges?.push(...sceneTimingBadges(step));
+    for (const badge of extraBadges) overlay.badges?.push({ label: badge.label, color: badge.color });
+    return overlay;
+  }
   overlay.points?.push(...paths.points);
   overlay.badges?.push(...sceneOccultedPatchBadges(params, planet, step.tObsSec));
   overlay.badges?.push(...sceneVisibilityBadges(step));
@@ -48,10 +57,14 @@ export function buildSceneDidacticOverlay(args: {
   return overlay;
 }
 
-export function createGhostGeometry(label: string, step: SimulationFrame, color: string): SceneGhostGeometry {
+export function createGhostGeometry(
+  label: string,
+  geometry: SimulationFrame["renderSignals"]["occulterGeometry"],
+  color: string,
+): SceneGhostGeometry {
   return {
     label,
     color,
-    geometry: step.renderSignals.occulterGeometry.map((item) => ({ ...item })),
+    geometry: geometry.map((item) => ({ ...item })),
   };
 }

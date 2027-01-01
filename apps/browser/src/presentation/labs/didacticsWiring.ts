@@ -2,14 +2,16 @@
  * Connects the didactics controller to its UI.
  */
 import type { BrowserScenarioDraft } from "../../domain/model/types";
-import { interpretDidacticComparison } from "../../domain/education";
+import { interpretDidacticComparison, PHASE_CURVE_LESSON_ID, stepCredit } from "../../domain/education";
 import { compareScenarioConfigsAtTime, nearestPrimaryTransitCentreSec } from "../../domain/education/compare";
 import {
+  isBinaryHypothesis,
   isHypothesisLocked,
   revealSky,
   setHypothesis,
   type BinaryLabState,
 } from "../../domain/education/binaryLab";
+import type { ComputedWindow } from "../playback/transitWindow";
 import type { UiRefs } from "../shell/refs";
 import type {
   LightCurveBadge,
@@ -40,9 +42,9 @@ import { comparisonScenarioB } from "../../application/catalog/comparisonScenari
 import { DEFAULT_BINARY_LAB_CONFIG_V4 } from "../../application/catalog/binaryLab";
 import { toEducationScenarioV4 } from "../../application/browserScenarioAdapter";
 import { currentDidacticSignals } from "../../application/runtime/didacticSignals";
-import { lessonEventTiming } from "../../application/runtime/lessonEventTiming";
+import { brightPlanetTimeSec, lessonEventTiming } from "../../application/runtime/lessonEventTiming";
+import { renderBinaryVerdict } from "./binaryVerdictView";
 import { runWithErrorHandling } from "../shell/runWithErrorHandling";
-import { isBinaryHypothesis } from "../scenario/scenarioFlow";
 import type { AppSimulationRuntime } from "../../application/runtime/v4Runtime";
 
 type DidacticsUiState = {
@@ -50,6 +52,7 @@ type DidacticsUiState = {
   didacticsRuntime: DidacticsRuntimeState;
   binaryLabState: BinaryLabState;
   t: number;
+  computedWindow?: ComputedWindow;
   comparisonCurveSeries?: LightCurveOverlaySeries[];
   comparisonInset?: LightCurveComparisonInset;
   comparisonGhosts?: SceneGhostGeometry[];
@@ -66,6 +69,7 @@ export type WireDidacticsUiDeps = {
   syncBinaryUi: () => void;
   warnEl: HTMLElement | null;
   getSuccessMessage: () => string;
+  provenance: () => string[];
   signal?: AbortSignal;
 };
 
@@ -129,6 +133,8 @@ function wireLessonSelection(context: DidacticsWireContext): void {
       state.comparisonGhosts = undefined;
       state.comparisonBadges = undefined;
       renderDidacticComparison(refs, "");
+      const centreSec = state.computedWindow?.centreSec;
+      if (centreSec !== undefined) context.seekToTime(centreSec, { resetNoise: false });
       renderAfterLessonMove(context);
       announceDidacticResult(
         `Lesson changed. ${state.didacticsRuntime.latestSignals?.phaseTitle ?? "First phase"}.`,
@@ -166,6 +172,16 @@ function wireResponseInputs(context: DidacticsWireContext): void {
     },
     listenerOptions,
   );
+
+  // A finished answer can complete the step and uncover the curve, so both follow at once.
+  for (const field of [primary, secondary])
+    field?.addEventListener(
+      "change",
+      () => {
+        renderAfterLessonMove(context);
+      },
+      listenerOptions,
+    );
 }
 
 function wireHintControls(context: DidacticsWireContext): void {
@@ -232,7 +248,7 @@ function wireAssessmentControls(context: DidacticsWireContext): void {
  * Rebuilds lesson signals for the current phase at the current time. The frame loop only
  * resamples while time advances, so paused navigation must refresh signals itself.
  */
-function refreshLessonSignals(context: DidacticsWireContext): void {
+function refreshLessonSignals(context: DidacticsWireContext, checkRequested = false): void {
   const { state, getSimulation } = context;
   // Grade against the live lesson/step in app state; the runtime's didactics
   // config is a build-time clone that lesson navigation does not update.
@@ -242,12 +258,15 @@ function refreshLessonSignals(context: DidacticsWireContext): void {
     state.params,
     state.didacticsRuntime,
     currentDidacticSignals(state.params, frame, { skyHidden: !state.binaryLabState.skyVisible }),
-    lessonEventTiming(simulation, frame),
+    lessonEventTiming(simulation, frame, state.didacticsRuntime.learning.lessonId),
     state.t,
+    { checkRequested },
   );
 }
 
 function renderAfterLessonMove(context: DidacticsWireContext): void {
+  // Another phase can cover or uncover the curve.
+  context.invalidate?.();
   runWithErrorHandling(() => refreshLessonSignals(context), { statusEl: context.warnEl });
   renderDidacticSignals(context.refs, context.state.didacticsRuntime);
 }
@@ -259,12 +278,21 @@ function wireCheckButton(context: DidacticsWireContext): void {
     () => {
       runWithErrorHandling(
         () => {
-          refreshLessonSignals(context);
+          refreshLessonSignals(context, true);
           renderDidacticSignals(refs, state.didacticsRuntime);
           showLessonEvidence();
           const checks = state.didacticsRuntime.latestSignals?.checks ?? [];
           const passed = checks.filter((check) => check.passed).length;
-          announceDidacticResult(`Check complete. ${passed} of ${checks.length} criteria are on target.`);
+          const { missing, blockedBy } = stepCredit(
+            state.didacticsRuntime.learning,
+            state.didacticsRuntime.responses,
+          );
+          const open =
+            missing.length > 0 ? ` The step counts once these are answered: ${missing.join(", ")}.` : "";
+          const blocked = blockedBy ? ` It counts once the earlier step has passed: ${blockedBy}.` : "";
+          announceDidacticResult(
+            `Check complete. ${passed} of ${checks.length} criteria are on target.${open}${blocked}`,
+          );
         },
         { statusEl: warnEl, getSuccessMessage },
       );
@@ -306,12 +334,15 @@ function wireReportAndJumpControls(context: DidacticsWireContext): void {
   refs.didExportBtn?.addEventListener(
     "click",
     () => {
-      runWithErrorHandling(() => exportDidacticReport(state.params, state.didacticsRuntime), {
-        statusEl: document.getElementById("didExportStatus") ?? warnEl,
-        getSuccessMessage: () =>
-          "Report download started. Check your browser downloads. Save the workspace separately.",
-        errorPrefix: "Export failed: ",
-      });
+      runWithErrorHandling(
+        () => exportDidacticReport(state.params, state.didacticsRuntime, context.provenance()),
+        {
+          statusEl: document.getElementById("didExportStatus") ?? warnEl,
+          getSuccessMessage: () =>
+            "Report download started. Check your browser downloads. Save the workspace separately.",
+          errorPrefix: "Export failed: ",
+        },
+      );
     },
     listenerOptions,
   );
@@ -365,6 +396,18 @@ function comparisonTimeSec(
   return nearestPrimaryTransitCentreSec(configA, tNowSec);
 }
 
+const showsWholeOrbit = (state: DidacticsUiState): boolean =>
+  state.didacticsRuntime.learning.lessonId === PHASE_CURVE_LESSON_ID;
+
+/** A lesson on the whole orbit compares where the planet is bright, unless the learner names a time. */
+function brightPlanetTime(context: DidacticsWireContext): number | undefined {
+  const { refs, state } = context;
+  const centreSec = state.computedWindow?.centreSec;
+  const named = refs.didCompareTime?.value.trim();
+  if (!showsWholeOrbit(state) || centreSec === undefined || named) return undefined;
+  return brightPlanetTimeSec(context.getSimulation(), centreSec);
+}
+
 function runDidacticComparison(context: DidacticsWireContext): {
   comparison: DidacticComparisonResult;
   text: string;
@@ -381,12 +424,12 @@ function runDidacticComparison(context: DidacticsWireContext): {
   const comparison = compareScenarioConfigsAtTime(
     configA,
     configB,
-    comparisonTimeSec(refs, configA, state.t),
+    brightPlanetTime(context) ?? comparisonTimeSec(refs, configA, state.t),
+    showsWholeOrbit(state) ? state.computedWindow : undefined,
   );
   return {
     comparison,
     text: interpretDidacticComparison(comparison, {
-      lessonId: state.didacticsRuntime.learning.lessonId,
       comparisonPrompt: state.didacticsRuntime.latestSignals?.comparisonPrompt,
     }),
   };
@@ -423,6 +466,7 @@ function wireBinaryLabControls(context: DidacticsWireContext): void {
       state.didacticsRuntime = updateDidacticHypothesis(state.didacticsRuntime, hypothesis ?? "", state.t);
       if (hypothesis && warnEl) warnEl.textContent = "";
       syncBinaryUi();
+      renderAfterLessonMove(context);
     },
     listenerOptions,
   );
@@ -433,7 +477,8 @@ function wireBinaryLabControls(context: DidacticsWireContext): void {
       syncBinaryUi();
       syncHypothesisLock(refs, state.binaryLabState);
       renderAfterLessonMove(context);
-      announceDidacticResult("Sky geometry revealed. Compare it with your hypothesis and the light curve.");
+      const verdict = renderBinaryVerdict(state.binaryLabState, context.getSimulation());
+      announceDidacticResult(`Sky geometry revealed. ${verdict}`);
     },
     listenerOptions,
   );

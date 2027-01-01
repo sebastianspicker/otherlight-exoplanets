@@ -46,6 +46,7 @@ export function sampleFluxForPlotForContext(
           dtSec,
           noiseState,
           fluxPhysical,
+          inTransit: (sampledStep.flux.transitFactor ?? 1) < 0.999999,
         })
       : fluxPhysical;
   return scaleFluxForDisplay(fluxForPlot, ctx.state.displayFluxScale);

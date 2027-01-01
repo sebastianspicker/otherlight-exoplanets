@@ -30,6 +30,14 @@ function withoutPatches(p: BrowserScenarioDraft): void {
   delete ph.spotEvolution;
 }
 
+/** A moon would change both dips of the first experiment, which compares two planet radii. */
+function withoutMoon(p: BrowserScenarioDraft): BrowserScenarioDraft {
+  delete p.moon;
+  delete p.star.photometry?.moonPhaseCurve;
+  if (p.dynamics?.exomoonTimingShape) p.dynamics.exomoonTimingShape.enabled = false;
+  return p;
+}
+
 const EDGE_CASE_PRESETS: ScenarioPreset[] = [...SURFACE_EDGE_CASE_PRESETS, ...MEASUREMENT_EDGE_CASE_PRESETS];
 
 export const PRESETS: ScenarioPreset[] = [
@@ -37,8 +45,8 @@ export const PRESETS: ScenarioPreset[] = [
     id: "default",
     label: "Default (didactic transit model)",
     description:
-      "Didactically exaggerated planet-moon transit model from the application catalog default, with enlarged bodies and compact orbits for readable canvas geometry and flux changes.",
-    params: base(),
+      "One enlarged planet on a close orbit, so that geometry and flux changes are easy to read. Switch the moon on to add a second body.",
+    params: withoutMoon(base()),
   },
   (() => {
     const p = base();

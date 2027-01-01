@@ -1,6 +1,7 @@
 // Shares workspace file open/save, its file panels and its alerts between the app hosts.
 import Foundation
 import SwiftUI
+import TransitCore
 import UniformTypeIdentifiers
 
 /// Holds one host's workspace file presentation state and restores files into a session.
@@ -13,7 +14,8 @@ final class WorkspaceFiles {
   var notice: String?
   /// A parsed workspace waiting for the learner to agree to replacing unsaved work.
   var pendingDocument: OtherlightWorkspaceDocument?
-  private var exportedState: (answers: LearnerAnswers, omitsEdits: Bool)?
+  private var exportedState:
+    (answers: LearnerAnswers, scenario: EducationScenarioV4, omitsEdits: Bool)?
 
   /// Presents the workspace importer.
   func open() { showsImporter = true }
@@ -22,19 +24,20 @@ final class WorkspaceFiles {
   func save(session: EducationSession, section: WorkspaceSection) {
     do {
       document = try OtherlightWorkspaceDocument(workspace: session.workspace(section: section))
-      exportedState = (session.learnerAnswers, session.hasUnappliedDrafts)
+      exportedState = (session.learnerAnswers, session.scenario, session.hasUnappliedDrafts)
       showsExporter = true
     } catch {
       errorMessage = error.localizedDescription
     }
   }
 
-  /// Marks the answers as saved after a successful export and says when edits were left out.
+  /// Marks the answers and parameters as saved after a successful export and says when edits were left out.
   func exportFinished(_ result: Result<URL, Error>, session: EducationSession) {
     switch result {
     case .success:
       guard let exportedState else { return }
       session.savedAnswers = exportedState.answers
+      session.baselineScenario = exportedState.scenario
       if exportedState.omitsEdits {
         notice = "The saved file does not include parameter edits that were not applied."
       }
@@ -129,7 +132,7 @@ private struct WorkspaceFilePresentation: ViewModifier {
         Text(files.errorMessage ?? "The current workspace was not changed.")
       }
       .alert(
-        "Replace your answers and unapplied edits?",
+        "Replace your answers and parameter changes?",
         isPresented: Binding(
           get: { files.pendingDocument != nil },
           set: { if !$0 { files.pendingDocument = nil } }),
@@ -139,6 +142,18 @@ private struct WorkspaceFilePresentation: ViewModifier {
           if let section = files.replace(with: document, in: session) { onRestore(section) }
         }
         Button("Keep", role: .cancel) {}
+      }
+      .alert(
+        "Replace your parameter changes?",
+        isPresented: Binding(
+          get: { session.pendingScenarioChoice != nil },
+          set: { if !$0 { session.pendingScenarioChoice = nil } }),
+        presenting: session.pendingScenarioChoice
+      ) { choice in
+        Button("Replace", role: .destructive) { session.selectScenario(id: choice.scenarioID) }
+        Button("Keep", role: .cancel) {}
+      } message: { _ in
+        Text("To keep them, save the workspace before you load another scenario.")
       }
       .alert(
         "About this workspace",

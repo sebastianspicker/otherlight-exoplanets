@@ -15,6 +15,18 @@ extension SimulationEngine {
       scenario.detachedBinary?.relativeOrbit.periodSeconds ?? scenario.planet.orbit.periodSeconds
     let fallback = scenario.epochSeconds + period / 4
     guard period.isFinite, period > 0 else { return fallback }
+    let closest = planetClosestApproachSeconds(for: scenario)
+    let separation = frontSeparation(of: scenario)(closest - scenario.epochSeconds)
+    return separation < contactDistance(of: scenario) ? closest : fallback
+  }
+
+  /// Returns the epoch-nearest instant of the transiting body's closest front-of-star approach,
+  /// also when it misses the star, or the quarter-period focus when it is never in front.
+  static func planetClosestApproachSeconds(for scenario: EducationScenarioV4) -> Double {
+    let period =
+      scenario.detachedBinary?.relativeOrbit.periodSeconds ?? scenario.planet.orbit.periodSeconds
+    let fallback = scenario.epochSeconds + period / 4
+    guard period.isFinite, period > 0 else { return fallback }
     let separation = frontSeparation(of: scenario)
     let sampleCount = 96
     var bestElapsed = 0.0
@@ -31,7 +43,6 @@ extension SimulationEngine {
     let halfBracket = period / Double(sampleCount)
     let refined = goldenSectionMinimum(
       separation, lower: bestElapsed - halfBracket, upper: bestElapsed + halfBracket)
-    guard separation(refined) < contactDistance(of: scenario) else { return fallback }
     return scenario.epochSeconds + refined
   }
 

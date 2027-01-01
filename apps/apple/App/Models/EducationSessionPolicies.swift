@@ -13,6 +13,7 @@ enum EducationScenarioPolicy {
       (ScenarioCatalog.keplerPlanetOnly.identifier, "Kepler planet only"),
       (ScenarioCatalog.limbDarkeningVariation.identifier, "Limb-darkening variation"),
       (ScenarioCatalog.detachedBinaryLab.identifier, "Detached binary lab"),
+      (ScenarioCatalog.exomoonLab.identifier, "Exomoon lab"),
     ] + BundledRealSystems.labels.map { ($0.0, $0.1) }
   }
 
@@ -23,6 +24,7 @@ enum EducationScenarioPolicy {
     case ScenarioCatalog.keplerPlanetOnly.identifier: ScenarioCatalog.keplerPlanetOnly
     case ScenarioCatalog.limbDarkeningVariation.identifier: ScenarioCatalog.limbDarkeningVariation
     case ScenarioCatalog.detachedBinaryLab.identifier: ScenarioCatalog.detachedBinaryLab
+    case ScenarioCatalog.exomoonLab.identifier: ScenarioCatalog.exomoonLab
     default: try? BundledRealSystems.scenario(id: id)
     }
   }
@@ -41,6 +43,7 @@ enum EducationDraftPolicy {
   struct Values: Equatable {
     let planet: String
     let moon: String
+    let moonOrbit: String
     let phase: String
     let gridResolution: String
     let limbDarkeningU1: String
@@ -65,7 +68,9 @@ enum EducationDraftPolicy {
   static func values(for scenario: EducationScenarioV4) -> Values {
     let editableStar = scenario.detachedBinary?.primary.star ?? scenario.star
     return .init(
-      planet: text(scenario.planet.radiusMetres), moon: text(scenario.moon?.radiusMetres ?? 0),
+      planet: kilometres(scenario.planet.radiusMetres),
+      moon: kilometres(scenario.moon?.radiusMetres ?? 0),
+      moonOrbit: kilometres(scenario.moon?.orbit.semiMajorAxisMetres ?? 0),
       phase: text(scenario.moon?.orbit.meanAnomalyAtEpochRadians ?? 0),
       gridResolution: scenario.gridResolution.map(text) ?? "",
       limbDarkeningU1: text(editableStar.limbDarkeningU1),
@@ -85,6 +90,53 @@ enum EducationDraftPolicy {
       reflectedModel: curve?.reflectedModel ?? .lambert,
       thermalModel: curve?.thermalModel ?? .constant)
   }
+
+  /// Formats a length in metres as the kilometres that the learner reads and enters.
+  static func kilometres(_ metres: Double) -> String { text(metres / 1_000) }
+
+  /// Places a rejected value at the field that caused it, worded in that field's unit; nil for a
+  /// value that has no field.
+  static func fieldError(for issue: ValidationIssue)
+    -> (field: EducationSession.DraftField, message: String)?
+  {
+    switch issue {
+    case .nonFinite(let name):
+      issueFields[name].map { ($0, "Enter a finite number.") }
+    case .nonPositive(let name):
+      issueFields[name].map {
+        let isLength = [.planetRadius, .moonRadius, .moonOrbit].contains($0)
+        return ($0, isLength ? "Enter a value above 0 km." : "Enter a value above 0.")
+      }
+    case .outOfRange(let name, _):
+      issueFields[name].map {
+        let isLimbDarkening = [.limbDarkeningU1, .limbDarkeningU2].contains($0)
+        return (
+          $0,
+          isLimbDarkening
+            ? "This star has no limb-darkening law; enter 0." : "Enter a value of 0 or more."
+        )
+      }
+    case .invalidIdentifier: nil
+    }
+  }
+
+  /// Maps the model's field names to the editable fields.
+  private static let issueFields: [String: EducationSession.DraftField] = [
+    "planet.radiusMetres": .planetRadius, "moon.radiusMetres": .moonRadius,
+    "moon.orbit.semiMajorAxisMetres": .moonOrbit, "moon.orbit.periodSeconds": .moonOrbit,
+    "moon.orbit.meanAnomalyAtEpochRadians": .moonPhase, "gridResolution": .gridResolution,
+    "star.limbDarkeningU1": .limbDarkeningU1, "star.limbDarkeningU2": .limbDarkeningU2,
+    "photometry.phaseCurve.reflectedAmplitude": .planetPhaseReflectedAmplitude,
+    "photometry.phaseCurve.thermalAmplitude": .planetPhaseThermalAmplitude,
+    "photometry.phaseCurve.constantFlux": .planetPhaseConstantFlux,
+    "photometry.phaseCurve.reflectedOffsetRadians": .planetPhaseReflectedOffset,
+    "photometry.phaseCurve.thermalOffsetRadians": .planetPhaseThermalOffset,
+    "photometry.moonPhaseCurve.reflectedAmplitude": .moonPhaseReflectedAmplitude,
+    "photometry.moonPhaseCurve.thermalAmplitude": .moonPhaseThermalAmplitude,
+    "photometry.moonPhaseCurve.constantFlux": .moonPhaseConstantFlux,
+    "photometry.moonPhaseCurve.reflectedOffsetRadians": .moonPhaseReflectedOffset,
+    "photometry.moonPhaseCurve.thermalOffsetRadians": .moonPhaseThermalOffset,
+  ]
 
   /// Formats a numeric draft without locale-dependent grouping or precision loss: the shortest
   /// text that parses back to the same Double, so an unedited Apply keeps the accepted scenario.
@@ -133,14 +185,17 @@ enum GuidedLearningProjection {
   ) -> Bool {
     guard let phase, !phase.prompts.isEmpty else { return true }
     return phase.prompts.allSatisfy {
-      !(responses[$0.responseKey]?.primary ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        .isEmpty
+      !(GuidedLearning.response(for: $0.responseKey, in: responses)?.primary ?? "")
+        .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
   }
 
-  /// Requires both the simulation check and guided-response rubric to pass.
-  static func canComplete(report: LessonReport?, rubric: GuidedRubricResult) -> Bool {
-    report?.isComplete == true && rubric.score == 1
+  /// Requires every step of the lesson to be recorded as passed and a full response rubric.
+  static func canComplete(
+    lessonID: String, passedStepIDs: [String], rubric: GuidedRubricResult
+  ) -> Bool {
+    guard let steps = LessonCatalog.browserStepIDs[lessonID] else { return false }
+    return Set(passedStepIDs).isSuperset(of: steps) && rubric.score == 1
   }
   /// Converts the app hint level into the education framework's hint level.
   static func hintLevel(for level: HintLevel) -> GuidedHintLevel {
@@ -179,7 +234,8 @@ enum GuidedLearningProjection {
   ) -> GuidedLabSession {
     var promptResponses: [String: String] = [:]
     for prompt in phases.flatMap(\.prompts) {
-      promptResponses[prompt.responseKey] = responses[prompt.responseKey]?.primary ?? ""
+      promptResponses[prompt.responseKey] =
+        GuidedLearning.response(for: prompt.responseKey, in: responses)?.primary ?? ""
     }
     let passedPhases = Set(
       phases.compactMap { phase in
@@ -278,7 +334,9 @@ enum EducationHistoryPolicy {
           TransitEvent(body: .planet, centerSeconds: $0, observedFlux: step.flux, series: .raw)
         },
         step.transitTiming.moonTransitCenterSec.map {
-          TransitEvent(body: .moon, centerSeconds: $0, observedFlux: step.flux, series: .raw)
+          TransitEvent(
+            body: .moon, centerSeconds: $0,
+            observedFlux: candidate.series.moonEventFluxes[$0] ?? step.flux, series: .raw)
         },
       ].compactMap { $0 }
     }

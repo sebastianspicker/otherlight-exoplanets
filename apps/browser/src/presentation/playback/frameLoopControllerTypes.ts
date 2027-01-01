@@ -1,6 +1,7 @@
 /**
  * Shared frame-loop controller types used by reset/seek/frame orchestration.
  */
+import type { LabScene } from "./labSceneTypes";
 import type { ChromaticSampler } from "../../application/runtime/chromaticSampler";
 import type { FixedPreviewKey, FixedPreviewPresentation } from "./fixedPreviewCache";
 import type { ChromaticOverlay } from "./chromaticOverlay";
@@ -45,6 +46,8 @@ export type FrameLoopState = {
   previewGeneration?: number;
   /** Time window of the computed curve and the transit in it. */
   computedWindow?: ComputedWindow;
+  /** Set for each frame while a guided lab is open. */
+  labScene?: LabScene;
   chromaticOverlay?: ChromaticOverlay;
   fixedPlotYRange?: { lo: number; hi: number };
   fixedPlotYRangeMode?: string | null;
@@ -78,6 +81,8 @@ export type FrameLoopDeps = {
   renderOcPanel: () => void;
   /** Whether a guided lab is open, which reveals the curve only as time passes. */
   isLabActive?: () => boolean;
+  /** What the open lab phase lets the figures show; undefined outside a guided lab. */
+  labScene?: () => LabScene | undefined;
   /** Playback stopped at the end of the plotted window. */
   onWindowEnd?: () => void;
 };
@@ -97,7 +102,9 @@ export type FrameLoopControllerApi = {
 };
 
 /** What a plot sample needs of a step: a full frame, or only its flux. */
-export type SampledFlux = Pick<SimulationFrame, "tObsSec" | "debug"> & { flux: { total: number } };
+export type SampledFlux = Pick<SimulationFrame, "tObsSec" | "debug"> & {
+  flux: { total: number; transitFactor?: number };
+};
 
 export type SampleFluxForPlot = (
   simulation: AppSimulationRuntime,

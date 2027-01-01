@@ -117,6 +117,7 @@ export function wireObservatory(deps: ObservatoryDeps) {
     sliderB.min = inputB.min;
     sliderB.max = inputB.max;
     sliderB.value = inputB.value;
+    describeSlider(sliderB);
   }
 
   /** Follows the slider or the number field; heavy scenarios wait for the release. */
@@ -277,6 +278,10 @@ function headingFor(binary: boolean, lab: boolean): { title: string; subtitle: s
   };
 }
 
+function describeSlider(slider: HTMLInputElement | null): void {
+  slider?.setAttribute("aria-valuetext", `${format(Math.round(Number(slider.value)))} km`);
+}
+
 /** Slider and number field are two views of one value; the newest input wins within a frame. */
 function wireRadiusFields(args: {
   inputB: HTMLInputElement;
@@ -304,7 +309,10 @@ function wireRadiusFields(args: {
     source.addEventListener(
       "input",
       () => {
+        // A slider moves in fractions of a kilometre, which would fill the number field with decimals.
+        if (source === sliderB) source.value = String(Math.round(Number(source.value)));
         if (mirror) mirror.value = source.value;
+        describeSlider(sliderB);
         follow();
       },
       { signal },

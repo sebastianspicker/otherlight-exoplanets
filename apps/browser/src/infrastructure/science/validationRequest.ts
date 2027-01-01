@@ -55,6 +55,10 @@ function assertPrior(value: unknown, path: string): asserts value is PriorV5 {
   lowerUpper();
 }
 
+/** Rounded down, so that the duration named is one that fits. */
+const inHours = (seconds: number): string =>
+  `${(Math.floor(seconds / 360) / 10).toLocaleString("en-US", { maximumFractionDigits: 1 })} h`;
+
 function assertForwardSampleGrid(request: UnknownRecord): readonly [number, number] {
   const start = assertFinite(request.startOffsetSec, "request.startOffsetSec");
   const end = assertFinite(request.endOffsetSec, "request.endOffsetSec");
@@ -63,7 +67,10 @@ function assertForwardSampleGrid(request: UnknownRecord): readonly [number, numb
   const span = end - start;
   const sampleCount = Math.floor(span / cadence) + 1;
   if (!Number.isFinite(span) || !Number.isSafeInteger(sampleCount) || sampleCount > MAX_FORWARD_SAMPLES) {
-    fail("request", `at most ${MAX_FORWARD_SAMPLES} finite forward samples`);
+    fail(
+      "request",
+      `at most ${MAX_FORWARD_SAMPLES} samples long; at a cadence of ${cadence} s the longest duration is ${inHours((MAX_FORWARD_SAMPLES - 1) * cadence)}`,
+    );
   }
   let previousSample = start;
   for (let index = 1; index < sampleCount; index += 1) {
@@ -91,7 +98,7 @@ function assertForwardIntegratorBudget(
   if (!Number.isSafeInteger(minimumStepCount) || minimumStepCount > stepLimit) {
     fail(
       "request.scenario.integrator.maxStepSec",
-      `a requested span requiring at most ${stepLimit} integration steps for ${bodyCount} bodies`,
+      `large enough for the duration: with at most ${stepLimit} integration steps for ${bodyCount} bodies of ${maxStepSec} s each, the longest duration is ${inHours(stepLimit * maxStepSec)}`,
     );
   }
 }

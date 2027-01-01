@@ -1,7 +1,7 @@
 /** Owns didactics view orchestration and its stable controller exports. */
 import { downloadBlob } from "../shell/download";
 import type { BrowserScenarioDraft } from "../../domain/model/types";
-import { buildLessonReportMarkdown } from "../../domain/education";
+import { buildLessonReportMarkdown, stepCredit } from "../../domain/education";
 import {
   renderLessonHeader,
   renderLessonPostResponseContent,
@@ -18,19 +18,22 @@ export type { DidacticsViewRuntimeState } from "./didacticsViewNavigation";
 
 export function renderDidacticSignalsView(refs: UiRefs, runtime: DidacticsViewRuntimeState): void {
   const signals = runtime.latestSignals;
-  const visibleHints = resolveHintsForLevel(signals, selectedHintLevel(refs));
+  const credit = stepCredit(runtime.learning, runtime.responses);
+  // Hints are chosen from the checks, so they too would say whether the scenario already fits.
+  const visibleHints = credit.attempted ? resolveHintsForLevel(signals, selectedHintLevel(refs)) : [];
 
-  renderLessonHeader(refs, signals);
+  renderLessonHeader(refs, signals, credit);
   renderPhaseProgress(runtime, signals);
-  renderLessonPreResponseContent(refs, signals);
+  renderLessonPreResponseContent(refs, signals, credit.attempted);
   renderResponseComposer(refs, runtime, signals);
-  renderLessonPostResponseContent(refs, signals, visibleHints);
+  renderLessonPostResponseContent(refs, signals, visibleHints, credit.attempted);
   renderLessonNavigation(refs, runtime, signals);
 }
 
 export function exportDidacticReportView(
   system: BrowserScenarioDraft,
   runtime: DidacticsViewRuntimeState,
+  provenance: readonly string[],
 ): void {
   const md = buildLessonReportMarkdown({
     courseTitle: "Exoplanet/Exomoon Guided Lab Report",
@@ -40,6 +43,8 @@ export function exportDidacticReportView(
     latestComparison: runtime.latestComparison,
     latestComparisonText: runtime.latestComparisonText,
     hintLevel: system.didactics?.hintLevel,
+    provenance,
+    attempted: stepCredit(runtime.learning, runtime.responses).attempted,
   });
   const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
   downloadBlob(blob, `lesson-report-${system.didactics?.activeLessonId ?? "default"}.md`);

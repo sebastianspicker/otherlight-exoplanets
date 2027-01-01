@@ -16,16 +16,47 @@ enum DiskIntegration {
     return Int(max(60, min(1024, value.rounded(.down))))
   }
 
-  /// Visits every cell of the Browser `integrateDiskMidpoint` chord grid of a star.
+  /// One row of the chord grid: its height, half-chord, cell width, and cell area.
+  struct ChordRow {
+    let y: Double
+    let xMax: Double
+    let dx: Double
+    let area: Double
+    let resolution: Int
+    fileprivate let y2: Double
+    fileprivate let r2: Double
+
+    /// Returns the centre of a cell.
+    func x(_ column: Int) -> Double { -xMax + (Double(column) + 0.5) * dx }
+
+    /// Returns `mu` at a sky-plane x of this row.
+    func mu(_ x: Double) -> Double { sqrt(max(0, 1 - (x * x + y2) / r2)) }
+
+    /// Returns, sorted by their start, column ranges holding every cell whose centre can lie
+    /// within `reach` of one of the points; the ranges may overlap and are padded.
+    func columns(within discs: [(x: Double, y: Double, reach: Double)]) -> [Range<Int>] {
+      let count = Double(resolution)
+      let ranges: [Range<Int>] = discs.compactMap { disc in
+        let reach = disc.reach * (1 + 1e-9)
+        let height = abs(y - disc.y)
+        guard height < reach else { return nil }
+        let half = sqrt((reach - height) * (reach + height))
+        let first = ((disc.x - half + xMax) / dx - 0.5).rounded(.down) - 1
+        let end = ((disc.x + half + xMax) / dx - 0.5).rounded(.up) + 2
+        let lower = Int(max(0, min(count, first)))
+        let upper = Int(max(0, min(count, end)))
+        return lower < upper ? lower..<upper : nil
+      }
+      return ranges.sorted { $0.lowerBound < $1.lowerBound }
+    }
+  }
+
+  /// Visits every row of the Browser `integrateDiskMidpoint` chord grid of a star.
   ///
-  /// Rows are outer and chords inner: row `iy` sits at `y = −R + (iy + 0.5) dy` with
-  /// `dy = 2R / N`, rows without a positive half-chord are skipped, and each row is split into N
-  /// cells of width `dx = 2 x_max / N`. The visitor receives the cell centre, its `mu`, and its
-  /// area `dx · dy`, so callers keep the Browser's `weighted = intensity · area` order.
-  static func forEachChordCell(
-    starRadius: Double, resolution: Int,
-    _ visit: (_ x: Double, _ y: Double, _ mu: Double, _ area: Double) -> Void
-  ) {
+  /// Row `iy` sits at `y = −R + (iy + 0.5) dy` with `dy = 2R / N`, rows without a positive
+  /// half-chord are skipped, and each row is split into N cells of width `dx = 2 x_max / N` and
+  /// area `dx · dy`.
+  static func forEachChordRow(starRadius: Double, resolution: Int, _ visit: (ChordRow) -> Void) {
     let dy = 2 * starRadius / Double(resolution)
     let r2 = starRadius * starRadius
     for iy in 0..<resolution {
@@ -34,10 +65,24 @@ enum DiskIntegration {
       let xMax = sqrt(max(0, r2 - y2))
       guard xMax > 0 else { continue }
       let dx = 2 * xMax / Double(resolution)
-      let area = dx * dy
-      for ix in 0..<resolution {
-        let x = -xMax + (Double(ix) + 0.5) * dx
-        visit(x, y, sqrt(max(0, 1 - (x * x + y2) / r2)), area)
+      visit(
+        ChordRow(
+          y: y, xMax: xMax, dx: dx, area: dx * dy, resolution: resolution, y2: y2, r2: r2))
+    }
+  }
+
+  /// Visits every cell of the chord grid, rows outer and chords inner.
+  ///
+  /// The visitor receives the cell centre, its `mu`, and its area, so callers keep the Browser's
+  /// `weighted = intensity · area` order.
+  static func forEachChordCell(
+    starRadius: Double, resolution: Int,
+    _ visit: (_ x: Double, _ y: Double, _ mu: Double, _ area: Double) -> Void
+  ) {
+    forEachChordRow(starRadius: starRadius, resolution: resolution) { row in
+      for ix in 0..<row.resolution {
+        let x = row.x(ix)
+        visit(x, row.y, row.mu(x), row.area)
       }
     }
   }

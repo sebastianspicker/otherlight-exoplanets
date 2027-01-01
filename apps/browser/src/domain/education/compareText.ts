@@ -7,6 +7,7 @@ type ComparisonScalars = {
   fluxTransitDelta: number;
   rvStarDelta?: number;
   rvPlanetDelta?: number;
+  changed: readonly string[];
 };
 
 // Non-finite deltas are left out, as in the exported report (appendComparisonScalars).
@@ -29,36 +30,27 @@ export function appendScalarDeltas(lines: string[], cmp: ComparisonScalars): voi
   lines.push("");
 }
 
-function exomoonInterpretation(absTransit: number): string {
-  return absTransit > 1e-4
-    ? "Interpretation: The moon or planet transit timing/geometry changed enough to alter the visible transit morphology."
-    : "Interpretation: The moon contribution remains subtle; compare lead/lag and moon visibility.";
+function listed(items: readonly string[]): string {
+  if (items.length < 2) return items[0] ?? "";
+  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 }
 
-function binaryInterpretation(absDisplay: number): string {
-  return absDisplay > 1e-4
-    ? "Interpretation: The displayed binary eclipse depth changed, so the stellar flux balance or eclipse chord is different."
-    : "Interpretation: The two binary cases are photometrically similar near this event.";
+/** Flux alone cannot tell geometry from brightness, so the cause comes from what was changed. */
+function causeSentence(changed: readonly string[], differs: boolean): string {
+  if (changed.length === 0)
+    return differs
+      ? "The flux differs, but not through one of the settings that this comparison names."
+      : "No setting that shapes the light curve differs between A and B.";
+  if (!differs) return `A and B differ in ${listed(changed)}, which has hardly any effect at this time.`;
+  return changed.length === 1
+    ? `Only ${changed[0]} differs, so it causes the change in flux.`
+    : `A and B differ in ${listed(changed)}. Change one of them at a time to see which one causes the difference.`;
 }
 
-function defaultInterpretation(absTransit: number, absTotal: number): string {
-  if (absTransit > 1e-4) {
-    return "Interpretation: Transit geometry changed significantly (impact parameter / radius / inclination).";
-  }
-  if (absTotal > 1e-4) {
-    return "Interpretation: Additive photometry dominates the change (reflection / emission / stellar variability).";
-  }
-  return "Interpretation: Only minor photometric differences; the two scenarios are similar.";
-}
-
-export function interpretationLine(cmp: ComparisonScalars, lessonId: string | undefined): string {
-  const absTransit = Math.abs(cmp.fluxTransitDelta);
-  const absTotal = Math.abs(cmp.fluxTotalDelta);
-  const absDisplay = Math.abs(cmp.fluxDisplayDelta ?? cmp.fluxTotalDelta);
-
-  if (lessonId === "exomoon-transit-lab") return exomoonInterpretation(absTransit);
-  if (lessonId === "binary-eclipse-lab") return binaryInterpretation(absDisplay);
-  return defaultInterpretation(absTransit, absTotal);
+export function interpretationLine(cmp: ComparisonScalars): string {
+  const deltas = [cmp.fluxTransitDelta, cmp.fluxTotalDelta, cmp.fluxDisplayDelta ?? 0];
+  const differs = deltas.some((delta) => Math.abs(delta) > 1e-4);
+  return `Interpretation: ${causeSentence(cmp.changed, differs)}`;
 }
 
 export function dynamicsNote(cmp: ComparisonScalars): string {

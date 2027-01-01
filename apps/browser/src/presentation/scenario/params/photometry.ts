@@ -200,7 +200,8 @@ function readSpotEvolutionFromUI(ph: PhotometryParams, r: UiRefs): void {
 
 function readPlanetPhaseFromUI(ph: PhotometryParams, r: UiRefs): void {
   if (!readCheckbox(r.planetPhaseEnabled)) {
-    delete ph.phaseCurve;
+    // Kept while off: the block holds fields without an input, which the curve needs when it comes back.
+    if (ph.phaseCurve) ph.phaseCurve = { ...ph.phaseCurve, enabled: false };
     return;
   }
 
@@ -330,7 +331,7 @@ function readAtmosphereTransmissionFromUI(ph: PhotometryParams, r: UiRefs): void
 
 function readMoonPhaseFromUI(next: BrowserScenarioDraft, ph: PhotometryParams, r: UiRefs): void {
   if (!readCheckbox(r.moonPhaseEnabled) || !next.moon) {
-    delete ph.moonPhaseCurve;
+    if (ph.moonPhaseCurve) ph.moonPhaseCurve = { ...ph.moonPhaseCurve, enabled: false };
     return;
   }
 

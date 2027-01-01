@@ -80,22 +80,13 @@ export function perifocalToInertial(rPQW: Vec3, Omega: number, inc: number, omeg
 //   r_PQW = Rz(-omega) * Rx(-inc) * Rz(-Omega) * r_IJK
 
 /**
- * Pick a stable reference vector not nearly parallel to ez.
- * Strategy:
- * - Choose the axis corresponding to the smallest absolute component of ez.
- * This maximizes cross-product magnitude and improves numerical stability.
+ * Reference vector for the sky basis: the X-axis, and the Y-axis within about 2.6° of it.
+ * One reference for nearly the whole sphere keeps the sky from turning when the observer moves a
+ * little: brightness patches are fixed in sky coordinates, so a turn would move them over the star.
  */
+const REFERENCE_POLE_COSINE = 0.999;
 function pickReferenceAxisForEz(ez: Vec3): Vec3 {
-  const ax = Math.abs(ez.x);
-  const ay = Math.abs(ez.y);
-  const az = Math.abs(ez.z);
-
-  // If x component is smallest (or tied), use X-axis.
-  if (ax <= ay && ax <= az) return { x: 1, y: 0, z: 0 };
-  // If y component is smallest (or tied), use Y-axis.
-  if (ay <= ax && ay <= az) return { x: 0, y: 1, z: 0 };
-  // Otherwise use Z-axis.
-  return { x: 0, y: 0, z: 1 };
+  return Math.abs(ez.x) < REFERENCE_POLE_COSINE ? { x: 1, y: 0, z: 0 } : { x: 0, y: 1, z: 0 };
 }
 
 /**
@@ -111,7 +102,7 @@ function buildSkyBasis(observerDir: Vec3): SkyBasis {
   // Require a non-zero LOS direction.
   const ez = vNormalizeOrThrow(observerDir, 1e-15, "buildSkyBasis: observerDir must be non-zero.");
 
-  // Choose a robust reference axis and compute ex = normalize(ref × ez).
+  // Compute ex = normalize(ref × ez).
   const ref = pickReferenceAxisForEz(ez);
 
   // If ez is exactly parallel to ref (rare but possible with ties), cross will be zero.

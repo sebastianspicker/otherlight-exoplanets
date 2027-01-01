@@ -2,26 +2,10 @@
   "meta": {
     "source": "NASA Exoplanet Archive (pscomppars via TAP)",
     "fetchedAt": "2026-07-11T18:08:50.544Z",
-    "rowCount": 18,
+    "rowCount": 17,
     "selectionPolicy": "transit-only, required-fields, score-ranked top 20"
   },
   "systems": [
-    {
-      "id": "ph1-b",
-      "label": "PH1 b",
-      "hostname": "PH1",
-      "starRadiusSolar": 1.734,
-      "semiMajorAxisAu": 0.652,
-      "periodDays": 138.317,
-      "planetRadiusJupiter": 0.551,
-      "planetRadiusEarth": 6.18,
-      "discYear": 2012,
-      "starMassSolar": 1.528,
-      "planetMassJupiter": 0.531,
-      "planetMassEarth": 169,
-      "eccentricity": 0.0702,
-      "inclinationDeg": 90.05
-    },
     {
       "id": "ph2-b",
       "label": "PH2 b",

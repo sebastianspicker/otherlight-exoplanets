@@ -113,23 +113,8 @@ jobs:
           python -m pip install 'uv==0.10.7'
           uv sync --project services/science --locked --extra dev
 
-      - name: Ruff format and lint
-        run: |
-          uv run --project services/science ruff format --check services/science
-          uv run --project services/science ruff check services/science
-          uv run --project services/science ruff format --check --config services/science/pyproject.toml scripts
-          uv run --project services/science ruff check --config services/science/pyproject.toml scripts
-
-      - name: Complexity check
-        run: bash scripts/check-complexity.sh
-
-      - name: Check V7 runtime schema parity
-        run: uv run --project services/science python scripts/export-research-contracts.py --check
-
-      - name: Pyright
-        run: |
-          uv run --project services/science pyright services/science
-          uv run --project services/science pyright scripts/*.py
+      - name: Format, lint, complexity, schema parity and types
+        run: bash scripts/check-science-backend.sh
 
       - name: Benchmark imports and scientific retention
         run: |
@@ -191,3 +176,6 @@ jobs:
 
       - name: Build
         run: pnpm ci:build
+
+      - name: Build, serve and open the Pages artifact in Chrome
+        run: pnpm smoke:pages

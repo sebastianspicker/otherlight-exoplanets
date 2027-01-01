@@ -4,7 +4,7 @@ import { downloadBlob } from "../shell/download";
 import { toEducationScenarioV4 } from "../../application/browserScenarioAdapter";
 import type { BinaryLabConfigV4 } from "../../domain/simulation/v4/types";
 import { readBootstrapRuntimeMode } from "../../application/runtime/runtimeArgs";
-import { readUiMode, syncUiModeVisibility } from "../shell/mode";
+import { observerLossText, readUiMode, syncUiModeVisibility } from "../shell/mode";
 import { readProductMode, syncProductModeVisibility } from "../shell/productMode";
 import {
   parseProductViewState,
@@ -31,7 +31,9 @@ import {
   type ReadWorkspace,
   type WorkspaceSettingsState,
 } from "./workspaceRestore";
-import { responseText, wireUnloadGuard } from "./unloadGuard";
+import { hasUnsavedParameters, scenarioKey, type ScenarioWorkState } from "./scenarioWork";
+import { hasProgressOutsideFile, lessonWorkText, wireUnloadGuard } from "./unloadGuard";
+import type { BootstrapDirtyGuard } from "../scenario/dirtyGuard";
 import {
   isBinaryModeActive,
   type ScenarioApplyGuard,
@@ -45,7 +47,8 @@ export const WORKSPACE_DOWNLOAD_FILENAME = "otherlight-workspace.otherlight";
 const MAX_WORKSPACE_FILE_BYTES = 8 * 1024 * 1024;
 
 type PersistenceState = Pick<ScenarioFlowState, "params" | "didacticsRuntime" | "binaryLabState"> &
-  WorkspaceSettingsState;
+  WorkspaceSettingsState &
+  ScenarioWorkState;
 
 type BootstrapPersistenceArgs = {
   refs: UiRefs;
@@ -66,15 +69,17 @@ type BootstrapPersistenceArgs = {
   writeProductHistory: (kind: "push" | "replace") => void;
   hasUnappliedEdits: () => boolean;
   setParamsDirty: (dirty: boolean) => void;
-  requestContextChange: (action: () => void) => void;
+  requestContextChange: BootstrapDirtyGuard["requestContextChange"];
   warnEl: HTMLElement | null;
   signal: AbortSignal;
 };
 
-/** Opening a workspace replaces Guided Lab answers, so unsaved ones need consent like unapplied edits. */
-function confirmReplacingResponses(): boolean {
+/** Opening a workspace replaces Guided Lab work, so unsaved work needs consent like unapplied edits. */
+function confirmReplacingLessonWork(): boolean {
   if (typeof window.confirm !== "function") return true;
-  return window.confirm("Guided Lab answers have not been saved. Opening a workspace may replace them.");
+  return window.confirm(
+    "Guided Lab answers or passed steps have not been saved. Opening a workspace may replace them.",
+  );
 }
 
 function isScientificProfile(args: BootstrapPersistenceArgs): boolean {
@@ -152,14 +157,19 @@ function saveWorkspace(args: BootstrapPersistenceArgs): void {
   };
   const blob = new Blob([encodeWorkspaceDocument(workspaceDocument)], { type: "application/json" });
   downloadBlob(blob, WORKSPACE_DOWNLOAD_FILENAME);
+  state.savedParamsKey = scenarioKey(state.params);
   const unapplied = args.hasUnappliedEdits()
     ? " Unapplied parameter edits are not included; apply them and save again."
+    : "";
+  const otherLessons = hasProgressOutsideFile(state.didacticsRuntime)
+    ? " The file holds the passed steps of the current lesson only, and the answers of all lessons."
     : "";
   args.setAppStatus(
     (omitted === undefined
       ? "Workspace saved as a portable .otherlight document."
       : `Workspace saved as an Education workspace because the Scientific request could not be built (${omitted}). The scenario and Guided Lab state are included.`) +
-      unapplied,
+      unapplied +
+      otherLessons,
   );
 }
 
@@ -195,8 +205,8 @@ function restoreBrowserHistory(args: BootstrapPersistenceArgs): void {
   const parsed = parseProductViewState(new URLSearchParams(window.location.search));
   const current = readCurrentProductView(args);
   if (scenarioContext(current) !== scenarioContext(parsed.state)) {
-    // If the learner keeps their unapplied edits, the address must keep naming this scenario.
-    if (args.hasUnappliedEdits()) args.writeProductHistory("replace");
+    // If the learner keeps their changes, the address must keep naming this scenario.
+    if (args.hasUnappliedEdits() || hasUnsavedParameters(args.state)) args.writeProductHistory("replace");
     args.requestContextChange(() => restoreHistoryEntry(args, parsed, true));
     return;
   }
@@ -207,14 +217,18 @@ function restoreBrowserHistory(args: BootstrapPersistenceArgs): void {
     current.runtime === runtime &&
     current.lesson === lesson;
   if (unchanged) return;
-  if (current.ui === ui || !args.hasUnappliedEdits()) {
+  const loses = (): string | undefined => observerLossText(args.state.params, readUiMode(ui));
+  if (current.ui === ui || !(args.hasUnappliedEdits() || loses())) {
     restoreHistoryEntry(args, parsed, false);
     return;
   }
-  // Another parameter depth hides the form that holds the unapplied edits. The address names this view
+  // Another parameter depth hides the form that holds the unapplied edits and can reset the observer. The address names this view
   // while the learner decides, and the restored one after they discard.
   args.writeProductHistory("replace");
-  args.requestContextChange(() => restoreHistoryEntry(args, parsed, false, true));
+  args.requestContextChange(() => restoreHistoryEntry(args, parsed, false, true), {
+    keepsScenario: true,
+    loses,
+  });
 }
 
 function restoreHistoryEntry(
@@ -294,8 +308,9 @@ export function wireBootstrapPersistence(args: BootstrapPersistenceArgs): void {
   };
   const errorTarget = (): HTMLElement | null => (isScientificProfile(args) ? workspaceStatus : args.warnEl);
   const unloadGuard = wireUnloadGuard({
-    responses: () => args.state.didacticsRuntime.responses,
+    lessonWork: () => args.state.didacticsRuntime,
     hasUnappliedEdits: args.hasUnappliedEdits,
+    hasUnsavedParameters: () => hasUnsavedParameters(args.state),
     signal: args.signal,
   });
 
@@ -325,14 +340,14 @@ export function wireBootstrapPersistence(args: BootstrapPersistenceArgs): void {
       const restore = async (read: ReadWorkspace, unsavedText: string | undefined): Promise<void> => {
         if (!(await openingWorkspace(reportingArgs, () => restoreWorkspace(reportingArgs, read)))) return;
         // A file without Guided Lab progress keeps the unsaved answers, so they stay unsaved.
-        if (unsavedText !== responseText(args.state.didacticsRuntime.responses)) unloadGuard.markSaved();
+        if (unsavedText !== lessonWorkText(args.state.didacticsRuntime)) unloadGuard.markSaved();
       };
       runWithErrorHandling(async () => {
         const read = await openingWorkspace(reportingArgs, () => readWorkspaceFile(file));
-        const unsavedText = unloadGuard.hasUnsavedResponses()
-          ? responseText(args.state.didacticsRuntime.responses)
+        const unsavedText = unloadGuard.hasUnsavedLessonWork()
+          ? lessonWorkText(args.state.didacticsRuntime)
           : undefined;
-        if (unsavedText !== undefined && !confirmReplacingResponses()) return;
+        if (unsavedText !== undefined && !confirmReplacingLessonWork()) return;
         // Restoring reloads the form, so unapplied edits need the same confirmation as a preset change.
         args.requestContextChange(() => runWithErrorHandling(() => restore(read, unsavedText), importErrors));
       }, importErrors);

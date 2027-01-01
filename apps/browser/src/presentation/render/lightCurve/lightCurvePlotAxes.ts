@@ -41,7 +41,9 @@ function timeUnit(
   if (originSec !== undefined) return { origin: originSec, seconds: 3600, title: "Hours from mid-transit" };
   return spanSec >= 2 * 86_400
     ? { origin: 0, seconds: 86_400, title: "Time (days)" }
-    : { origin: 0, seconds: 1, title: "Time (s)" };
+    : spanSec >= 3 * 3600
+      ? { origin: 0, seconds: 3600, title: "Time (hours)" }
+      : { origin: 0, seconds: 1, title: "Time (s)" };
 }
 
 const fluxTicks = (lo: number, hi: number, plotH: number): number[] =>

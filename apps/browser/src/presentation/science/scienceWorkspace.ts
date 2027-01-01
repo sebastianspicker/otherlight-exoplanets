@@ -7,7 +7,6 @@ import {
   createScienceBackendClient,
   type CapabilityManifest,
   type ForwardRunRequest,
-  type ScienceJobResult,
   type ScienceJobStatus,
   DEFAULT_SCIENCE_BASE_URL,
   ScienceBackendError,
@@ -22,15 +21,19 @@ import {
   withRequestTimeout,
   type SciencePollOutcome,
 } from "./sciencePolling";
+import { scenarioKey } from "../workspace/scenarioWork";
+import type { AcceptedRun } from "./scienceResultText";
+import { createScienceResultView, type ScienceResultElements } from "./scienceResultView";
 import { createScienceRequestSource, type ScienceRequestSource } from "./scienceRequestSource";
 
 type ScienceWorkspaceClient = Pick<
   ReturnType<typeof createScienceBackendClient>,
-  "getCapabilities" | "submitJob" | "getJob" | "getResult" | "cancelJob"
+  "getCapabilities" | "submitJob" | "getJob" | "getResult" | "getArtifactSamples" | "cancelJob"
 > & { readonly baseUrl?: string };
 
 type ScienceWorkspaceArgs = {
   getSystem: () => BrowserScenarioDraft;
+  getScenarioName: () => string;
   isBinaryMode: () => boolean;
   signal: AbortSignal;
   client?: ScienceWorkspaceClient;
@@ -42,13 +45,17 @@ export type ScienceWorkspaceController = {
   refreshCapabilities: () => Promise<void>;
   refreshDatasets: () => Promise<void>;
   cancelCurrentJob: () => Promise<void>;
+  /** True while an accepted job has not ended. */
+  hasRunningJob: () => boolean;
+  /** Draws the curve again, for instance after a theme change. */
+  redraw: () => void;
   /** Pins a validated workspace request (or clears it) as the next submission. */
   restoreRequest: (request: ForwardRunRequest | undefined) => void;
   /** The request the next run would submit; throws when the run form is invalid. */
   currentRequest: () => ForwardRunRequest;
 };
 
-type ScienceWorkspaceElements = {
+type ScienceWorkspaceElements = ScienceResultElements & {
   capabilityStatus: HTMLElement;
   scenarioSummary: HTMLElement;
   durationHours: HTMLInputElement;
@@ -58,9 +65,6 @@ type ScienceWorkspaceElements = {
   runButton: HTMLButtonElement;
   cancelButton: HTMLButtonElement;
   runStatus: HTMLElement;
-  artifactLink: HTMLAnchorElement;
-  result: HTMLElement;
-  replay: HTMLElement;
   replaySource: HTMLElement;
   replayMetadata: HTMLElement;
 };
@@ -84,6 +88,9 @@ type ScienceWorkspaceContext = {
   elements: ScienceWorkspaceElements;
   state: ScienceWorkspaceState;
   requests: ScienceRequestSource;
+  view: ReturnType<typeof createScienceResultView>;
+  /** The education parameters behind the shown result. */
+  shownSystem?: BrowserScenarioDraft;
 };
 
 const RESTORED_REQUEST_NOTE = "The next run submits the restored workspace request unchanged.";
@@ -107,6 +114,11 @@ function getElements(): ScienceWorkspaceElements {
     runStatus: requiredElement("scienceRunStatus", HTMLElement),
     artifactLink: requiredElement("scienceArtifactLink", HTMLAnchorElement),
     result: requiredElement("scienceResult", HTMLElement),
+    figure: requiredElement("scienceVelocityFigure", HTMLElement),
+    canvas: requiredElement("scienceVelocityCanvas", HTMLCanvasElement),
+    summary: requiredElement("scienceVelocitySummary", HTMLElement),
+    stale: requiredElement("scienceResultStale", HTMLElement),
+    csvButton: requiredElement("scienceVelocityCsvBtn", HTMLButtonElement),
     replay: requiredElement("scienceContractReplay", HTMLElement),
     replaySource: requiredElement("scienceReplaySource", HTMLElement),
     replayMetadata: requiredElement("scienceReplayMetadata", HTMLElement),
@@ -124,25 +136,6 @@ function errorMessage(error: unknown): string {
   if (error instanceof DOMException && error.name === "AbortError")
     return "The scientific request was cancelled.";
   return error instanceof Error ? error.message : String(error);
-}
-
-function renderResult(result: ScienceJobResult): string {
-  return JSON.stringify(
-    {
-      kind: result.kind,
-      arrowArtifactId: result.arrowArtifactId,
-      runManifest: result.runManifest,
-    },
-    null,
-    2,
-  );
-}
-
-function clearRunResult(elements: ScienceWorkspaceElements): void {
-  elements.artifactLink.hidden = true;
-  elements.artifactLink.removeAttribute("href");
-  elements.replay.hidden = true;
-  elements.result.textContent = "No scientific result has been accepted yet.";
 }
 
 function renderScienceContractReplay(
@@ -185,16 +178,30 @@ function renderGitHubPagesReplay(elements: ScienceWorkspaceElements): void {
   renderScienceContractReplay(elements, replay);
 }
 
-function renderCompletedRun(
-  elements: ScienceWorkspaceElements,
-  baseUrl: string,
+/** The run is accepted before its curve arrives, so a failed curve never hides a valid result. */
+async function renderCompletedRun(
+  { client, elements, view }: ScienceWorkspaceContext,
   jobId: string,
-  result: ScienceJobResult,
-): void {
-  elements.result.textContent = renderResult(result);
-  elements.artifactLink.href = `${baseUrl}/v1/artifacts/${encodeURIComponent(result.arrowArtifactId)}`;
-  elements.artifactLink.hidden = false;
-  elements.runStatus.textContent = `Scientific job ${jobId} completed; provenance is shown below.`;
+  run: AcceptedRun,
+  signal: AbortSignal,
+): Promise<void> {
+  const { arrowArtifactId, runManifest } = run.result;
+  view.showRun(run, client.baseUrl ?? DEFAULT_SCIENCE_BASE_URL);
+  elements.runStatus.textContent = `Scientific job ${jobId} completed; its curve is loading.`;
+  try {
+    const samples = await withRequestTimeout(
+      signal,
+      SCIENCE_REQUEST_TIMEOUT_MS,
+      "fetching the radial velocity",
+      (limited) => client.getArtifactSamples(arrowArtifactId, limited),
+    );
+    if ("artifact" in runManifest && runManifest.artifact.rowCount !== samples.rowCount)
+      throw new Error("the curve does not have the number of samples the run reports.");
+    view.showCurve(run, samples);
+    elements.runStatus.textContent = `Scientific job ${jobId} completed; its curve and provenance are shown below.`;
+  } catch (error) {
+    elements.runStatus.textContent = `Scientific job ${jobId} completed; provenance is shown below. The curve could not be shown: ${errorMessage(error)}`;
+  }
 }
 
 function createScienceWorkspaceState(elements: ScienceWorkspaceElements): ScienceWorkspaceState {
@@ -338,14 +345,17 @@ function submitCancellably(
 }
 
 async function runScienceJob(context: ScienceWorkspaceContext): Promise<void> {
-  const { args, client, elements, state, requests } = context;
+  const { args, client, elements, state, requests, view } = context;
   if (!state.isCapabilitiesReady() || args.signal.aborted) return;
   const signal = state.startRequest();
   try {
     const restored = requests.hasRestoredRequest();
     // Read (and validate) the run form first, so an invalid field keeps the accepted result.
     const request = requests.current();
-    clearRunResult(elements);
+    const scenario = args.getScenarioName();
+    const system = args.getSystem();
+    view.clear();
+    context.shownSystem = undefined;
     elements.scenarioSummary.textContent = describeSubmission(restored, args.isBinaryMode());
     elements.runStatus.textContent = "Submitting the validated V5 request…";
     const submitted = await submitCancellably(context, request, signal);
@@ -367,7 +377,8 @@ async function runScienceJob(context: ScienceWorkspaceContext): Promise<void> {
       (limited) => client.getResult(submitted.id, limited),
     );
     await assertResultMatchesRequest(result, request);
-    renderCompletedRun(elements, client.baseUrl ?? DEFAULT_SCIENCE_BASE_URL, submitted.id, result);
+    context.shownSystem = system;
+    await renderCompletedRun(context, submitted.id, { scenario, request, result }, signal);
   } catch (error) {
     cancelOrphanedJob(context, signal);
     // A user Cancel owns the job id and the status line until its DELETE answers.
@@ -414,6 +425,12 @@ async function cancelScienceJob({ args, client, elements, state }: ScienceWorksp
   }
 }
 
+/** A result stays when the scenario changes, so it has to say that it belongs to the earlier one. */
+function noteScenarioChange({ args, elements, shownSystem }: ScienceWorkspaceContext): void {
+  const stale = shownSystem !== undefined && scenarioKey(shownSystem) !== scenarioKey(args.getSystem());
+  elements.stale.hidden = !stale;
+}
+
 export function wireScienceWorkspace(args: ScienceWorkspaceArgs): ScienceWorkspaceController {
   const elements = getElements();
   const requests = createScienceRequestSource(args, elements);
@@ -423,6 +440,8 @@ export function wireScienceWorkspace(args: ScienceWorkspaceArgs): ScienceWorkspa
       refreshCapabilities: async () => renderGitHubPagesReplay(elements),
       refreshDatasets: async () => {},
       cancelCurrentJob: async () => {},
+      hasRunningJob: () => false,
+      redraw: () => {},
       restoreRequest: requests.restore,
       currentRequest: requests.current,
     };
@@ -434,14 +453,19 @@ export function wireScienceWorkspace(args: ScienceWorkspaceArgs): ScienceWorkspa
     elements,
     state: createScienceWorkspaceState(elements),
     requests,
+    view: createScienceResultView(elements, args.signal),
   };
 
   args.signal.addEventListener("abort", context.state.abortActiveRequest, { once: true });
 
-  const refreshCapabilities = (): Promise<void> => refreshScienceCapabilities(context);
+  const refreshCapabilities = (): Promise<void> => {
+    noteScenarioChange(context);
+    return refreshScienceCapabilities(context);
+  };
   const cancelCurrentJob = (): Promise<void> => cancelScienceJob(context);
   const restoreRequest = (request: ForwardRunRequest | undefined): void => {
     requests.restore(request);
+    noteScenarioChange(context);
     if (request && context.state.isCapabilitiesReady()) {
       elements.runStatus.textContent = RESTORED_REQUEST_NOTE;
     }
@@ -454,6 +478,8 @@ export function wireScienceWorkspace(args: ScienceWorkspaceArgs): ScienceWorkspa
     refreshCapabilities,
     refreshDatasets: datasets.refresh,
     cancelCurrentJob,
+    hasRunningJob: () => context.state.getCurrentJobId() !== null,
+    redraw: context.view.redraw,
     restoreRequest,
     currentRequest: requests.current,
   };

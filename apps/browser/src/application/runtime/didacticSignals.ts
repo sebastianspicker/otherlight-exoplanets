@@ -3,6 +3,9 @@ import { computeDidacticSignals } from "../../domain/education";
 import type { BrowserScenarioDraft, DidacticSignals, StepResult } from "../../domain/model/types";
 import type { SimulationFrame } from "../../domain/simulation/frames";
 
+const planetLight = ({ flux }: SimulationFrame): number =>
+  flux.stellarPreTransit > 0 ? flux.planetPhase / flux.stellarPreTransit : Number.NaN;
+
 function didacticStepFromFrame(frame: SimulationFrame): StepResult {
   return {
     fluxTotal: frame.flux.total,
@@ -17,6 +20,8 @@ function didacticStepFromFrame(frame: SimulationFrame): StepResult {
       observables: frame.observables,
       baselineFluxUsed: frame.debug?.baselineFluxUsed,
       displayFluxValue: frame.debug?.displayFluxValue,
+      planetVisibleFraction: frame.renderSignals.visibilityFractions.planet,
+      planetLight: planetLight(frame),
     },
   };
 }
